@@ -45,9 +45,9 @@
 | Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML disabled); CodeMirror 6 for editing |
 | Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index) |
 | Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
-| Rust crates | `ignore` (fast gitignore-aware walking), `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Rust crates | `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
-| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
+| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
 ## Repository layout
 
@@ -179,14 +179,16 @@ The provider registry runs every provider. A project's `stacks` is the combined 
 
 ## Scanning
 
-1. **Rust `scan_roots`** walks each root with the `ignore` crate:
-   - It skips hidden folders, the default ignore list and every provider's `artifactDirs`.
+1. **Rust `scan_roots`** walks each root (a depth-bounded `std::fs` walk; the boundary rules below keep it small, so no gitignore support is needed):
+   - It skips hidden folders, the default ignore list and every provider's `artifactDirs`, and never follows symlinks or junctions.
+   - Markers are file names (`package.json`), file-name globs with `*` (`*.csproj`) or relative paths (`src-tauri/tauri.conf.json`), matched case-insensitively.
    - It finds **project boundaries**, in this order:
      1. A folder containing `.git` is a project.
      2. Otherwise, a folder containing any provider marker is a project.
      3. Once a boundary is found, the walk does not go deeper for new projects. It only collects markers inside that project, up to **depth 2** (so `frontend/package.json`, `backend/*.csproj` and `src-tauri/Cargo.toml` all belong to one project).
-   - It respects `maxDepth` (default 4) and sends progress events (`scan://progress`).
-2. It returns `ScanCandidate { path, markersFound[], hasGit, dirMtime }[]`.
+   - It respects `maxDepth` (default 4, max 8), sends progress events (`scan://progress` with `{ scanId, rootId, rootIndex, rootCount, dirsVisited, candidatesFound }`) and stops early on `scan_cancel(scanId)`.
+   - Projects reached through nested roots are returned once.
+2. It returns `{ candidates: ScanCandidate[], cancelled }`, where `ScanCandidate` is `{ rootId, path, markersFound[], hasGit, dirModifiedAt }`. (Rust sends times as epoch milliseconds; `src/lib/ipc` converts them to ISO 8601.)
 3. **TS `core/scanning`** runs the providers on each candidate, adds the git summary (a Rust call) and the activity, and produces `Project` drafts.
 4. The UI shows the drafts for review. Import writes them to SQLite.
 
@@ -207,11 +209,11 @@ Re-scan updates known projects by path and marks projects whose folder is gone a
 
 | Command | Purpose |
 |---|---|
-| `roots_add()` | Opens the native folder picker **in Rust**, adds the chosen folder to the allowlist, returns it |
+| `roots_add()` | Opens the native folder picker **in Rust**, adds the chosen folder to the allowlist, returns it (`null` if cancelled; refuses files and whole drives; re-adding returns the existing root) |
 | `roots_list()` / `roots_remove(id)` | Manage the allowlist |
-| `scan_roots(rootIds, maxDepth, markers, skipDirs)` | Walks the roots and returns candidates |
-| `fs_read_text(path, maxBytes)` | Reads a text file within an allowed root (size-capped) |
-| `fs_stat(paths[])` | Checks whether paths exist and gets their times |
+| `scan_roots(scanId, rootIds, maxDepth, markers, skipDirs)` / `scan_cancel(scanId)` | Walks the roots and returns candidates; cancellable |
+| `fs_read_text(path, maxBytes)` | Reads a UTF-8 text file within an allowed root (`maxBytes` ≤ 1 MiB; returns `truncated`) |
+| `fs_stat(paths[])` | Checks whether paths exist and gets size and modified time (≤ 2,000 paths; one path outside the roots fails the whole call) |
 | `activity_newest_mtime(path, skipDirs, limit)` | Bounded walk for file-based activity |
 | `git_summary(path)` | Read-only summary (porcelain v2 + log -1) |
 | `launch_editor(path, editorId)` / `launch_terminal(path, terminalId)` / `reveal_path(path)` | Hand-off |
@@ -266,13 +268,13 @@ devlab-library/
 Harvest uses the stored project list plus `fs_read_text`. Grouping uses the normalized content hash for exact duplicates and line similarity (Jaccard ≥ 0.8) for near-duplicates. A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
-1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder. A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
+1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
 2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root (the library folder counts as one). Otherwise `NOT_ALLOWED`.
 3. **No general shell access.** Only specific commands with fixed programs: `git`, configured editor and terminal launchers, and (Phase 4) the scaffolding CLIs. Arguments are passed as arrays and never interpolated into a shell string.
 4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
 5. **Webview hardening:** a strict CSP; the markdown renderer has raw HTML disabled; links open in the system browser through `opener`; remote images are blocked by default (a setting can allow them).
 6. **Secrets:** GitHub tokens live only in the OS keychain and are used only from Rust; they never reach the webview.
-7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus the dialog, sql, window-state and opener permissions. The `fs` and `shell` plugins are **not** granted to the webview.
+7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus the sql, window-state and opener permissions. The dialog plugin is used from Rust only (`roots_add`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
 
 ## Platform notes
 | Concern | Windows | macOS |
