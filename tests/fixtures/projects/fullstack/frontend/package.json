@@ -1,0 +1,6 @@
+{
+  "name": "shop-frontend",
+  "dependencies": {
+    "react": "^19.0.0"
+  }
+}

@@ -1,0 +1,9 @@
+[
+  "src-tauri/tauri.conf.json",
+  "*.sln",
+  "*.slnx",
+  "*.csproj",
+  "*.fsproj",
+  "global.json",
+  "package.json"
+]

@@ -3,8 +3,12 @@
 //! Boundary rules, in order:
 //! 1. A folder containing `.git` is a project.
 //! 2. Otherwise a folder containing any provider marker is a project.
-//! 3. Below a project the walk looks for no further projects; it only collects marker
-//!    files up to two folder levels deep (`frontend/package.json`, `backend/Api/Api.csproj`).
+//! 3. Otherwise a folder with both a `frontend/` and a `backend/` sub-folder is one
+//!    full-stack project (docs/LEGACY-NOTES.md).
+//! 4. Below a project, marker files are collected up to two folder levels deep
+//!    (`frontend/package.json`, `backend/Api/Api.csproj`); they belong to that project.
+//! 5. A repository (`.git`) nested more than two levels inside a project is a separate
+//!    project. Shallower ones (submodules) belong to the outer project.
 //!
 //! Hidden folders, the built-in skip list and the caller's `skip_dirs` are never entered,
 //! and symlinks / junctions are never followed. The markers themselves come from the
@@ -267,9 +271,10 @@ pub fn scan_root(
     }
 
     let mut scan = RootScan::default();
-    let mut stack: Vec<(PathBuf, u32)> = vec![(root_path.to_path_buf(), 0)];
+    // (folder, depth below the root, depth below the enclosing project if inside one)
+    let mut stack: Vec<(PathBuf, u32, Option<u32>)> = vec![(root_path.to_path_buf(), 0, None)];
 
-    while let Some((dir, depth)) = stack.pop() {
+    while let Some((dir, depth, inside)) = stack.pop() {
         if cancel.load(Ordering::Relaxed) {
             scan.cancelled = true;
             break;
@@ -287,30 +292,30 @@ pub fn scan_root(
         }
 
         let has_git = entries.iter().any(|e| e.name == ".git");
-        let has_marker = entries
-            .iter()
-            .any(|e| e.is_file && matcher.name_matches(&e.name))
-            || matcher.markers.iter().any(|marker| match marker {
-                Marker::Path(rel) => dir.join(rel).is_file(),
-                Marker::Name(_) => false,
-            });
+        let is_project = match inside {
+            // Inside a project only a deeply nested repository starts a new one (rule 5).
+            Some(level) => has_git && level > MARKER_DEPTH,
+            None => has_git || has_marker(&dir, &entries, matcher) || is_fullstack(&entries),
+        };
 
-        if has_git || has_marker {
+        let child_inside = if is_project {
             scan.candidates.push(ScanCandidate {
                 root_id: root_id.to_string(),
                 markers_found: collect_markers(&entries, matcher),
                 has_git,
                 dir_mtime_ms: mtime_ms(&dir),
-                path: dir,
+                path: dir.clone(),
             });
-            continue; // rule 3: no projects inside projects
-        }
+            Some(1)
+        } else {
+            inside.map(|level| level + 1)
+        };
 
         if depth < matcher.max_depth {
             // Reverse so the stack pops folders in name order.
             for entry in entries.iter().rev() {
                 if entry.is_dir && !matcher.skips(&entry.name) {
-                    stack.push((entry.path.clone(), depth + 1));
+                    stack.push((entry.path.clone(), depth + 1, child_inside));
                 }
             }
         }
@@ -319,6 +324,26 @@ pub fn scan_root(
     progress(scan.dirs_visited, scan.candidates.len());
     scan.candidates.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(scan)
+}
+
+fn has_marker(dir: &Path, entries: &[Entry], matcher: &Matcher) -> bool {
+    entries
+        .iter()
+        .any(|e| e.is_file && matcher.name_matches(&e.name))
+        || matcher.markers.iter().any(|marker| match marker {
+            Marker::Path(rel) => dir.join(rel).is_file(),
+            Marker::Name(_) => false,
+        })
+}
+
+/// Rule 3: `frontend/` + `backend/` side by side.
+fn is_fullstack(entries: &[Entry]) -> bool {
+    let has = |name: &str| {
+        entries
+            .iter()
+            .any(|e| e.is_dir && e.name.eq_ignore_ascii_case(name))
+    };
+    has("frontend") && has("backend")
 }
 
 /// Marker files inside a project, up to [`MARKER_DEPTH`] folder levels down.
@@ -463,6 +488,54 @@ mod tests {
     }
 
     #[test]
+    fn treats_frontend_plus_backend_as_one_project() {
+        let (_d, base) = tree(&[
+            "shop/frontend/package.json",
+            "shop/backend/package.json",
+            "lonely/frontend/package.json",
+        ]);
+        let result = scan(&base, options(4));
+        assert_eq!(rel_paths(&base, &result), ["lonely/frontend", "shop"]);
+        let shop = result
+            .candidates
+            .iter()
+            .find(|c| c.path.ends_with("shop"))
+            .unwrap();
+        assert_eq!(
+            shop.markers_found,
+            ["backend/package.json", "frontend/package.json"]
+        );
+        assert!(!shop.has_git);
+    }
+
+    #[test]
+    fn splits_off_repos_nested_deeper_than_two_levels() {
+        let (_d, base) = tree(&[
+            "outer/.git/",
+            "outer/package.json",
+            "outer/libs/sub/.git/",
+            "outer/vendor/a/b/inner/.git/",
+            "outer/vendor/a/b/inner/package.json",
+        ]);
+        let result = scan(&base, options(6));
+        assert_eq!(
+            rel_paths(&base, &result),
+            ["outer", "outer/vendor/a/b/inner"],
+            "libs/sub is a submodule at depth 2 and stays part of outer"
+        );
+    }
+
+    #[test]
+    fn nested_repo_search_respects_max_depth() {
+        let (_d, base) = tree(&["outer/.git/", "outer/a/b/c/inner/.git/"]);
+        assert_eq!(rel_paths(&base, &scan(&base, options(4))), ["outer"]);
+        assert_eq!(
+            rel_paths(&base, &scan(&base, options(5))),
+            ["outer", "outer/a/b/c/inner"]
+        );
+    }
+
+    #[test]
     fn collects_path_markers_and_nested_markers_up_to_depth_two() {
         let (_d, base) = tree(&[
             "app/package.json",
@@ -566,6 +639,44 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.code, crate::error::ErrorCode::NotFound);
+    }
+
+    /// Copies a fixture tree, renaming `_git` folders to `.git` (see tests/fixtures/projects/README.md).
+    fn copy_fixture(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name();
+            let target_name = if name == "_git" { ".git".into() } else { name };
+            let target = to.join(target_name);
+            if entry.file_type().unwrap().is_dir() {
+                copy_fixture(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn finds_the_expected_projects_in_the_fixtures() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/projects");
+        let markers: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(fixtures.join("markers.json")).unwrap())
+                .unwrap();
+        let expected: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(fixtures.join("expected.json")).unwrap())
+                .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
+        copy_fixture(&fixtures, &base);
+
+        let opts = ScanOptions {
+            max_depth: 4,
+            markers,
+            skip_dirs: vec![],
+        };
+        assert_eq!(rel_paths(&base, &scan(&base, opts)), expected);
     }
 
     #[cfg(unix)]

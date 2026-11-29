@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- <OutputType>Exe</OutputType> -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Shop.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

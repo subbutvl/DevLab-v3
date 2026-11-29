@@ -1,0 +1,7 @@
+{
+  "name": "shop-backend",
+  "description": "Express API",
+  "dependencies": {
+    "express": "^5.0.0"
+  }
+}

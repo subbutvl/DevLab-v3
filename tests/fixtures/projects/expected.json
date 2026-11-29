@@ -1,0 +1,11 @@
+[
+  "dotnet-sln",
+  "fullstack",
+  "git-only-docs",
+  "nested-repos",
+  "nested-repos/vendor/deep/inner",
+  "next-pnpm",
+  "pnpm-monorepo",
+  "tauri-react",
+  "vite-react-ts"
+]
