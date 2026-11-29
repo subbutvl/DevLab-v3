@@ -1,14 +1,27 @@
 //! DevLab's system layer. Rust does system access and enforces safety; everything else
 //! lives in TypeScript (docs/ARCHITECTURE.md, ADR-0002).
 
+mod commands;
+mod error;
 mod menu;
+mod scanner;
+mod security;
 
-use tauri::Emitter;
+use security::roots::RootsStore;
+use tauri::{Emitter, Manager};
 
 /// Builds and runs the app.
 pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Used from Rust only (roots_add); the webview is not granted dialog permissions.
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(RootsStore::load(data_dir.join("roots.json")));
+            app.manage(commands::scan::ScanRegistry::default());
+            Ok(())
+        })
         .menu(menu::build)
         .on_menu_event(|app, event| {
             if let Some(action) = menu::action_for(event.id().as_ref()) {
@@ -17,6 +30,15 @@ pub fn run() {
                 }
             }
         })
+        .invoke_handler(tauri::generate_handler![
+            commands::roots::roots_add,
+            commands::roots::roots_list,
+            commands::roots::roots_remove,
+            commands::scan::scan_roots,
+            commands::scan::scan_cancel,
+            commands::fs::fs_read_text,
+            commands::fs::fs_stat,
+        ])
         .run(tauri::generate_context!());
 
     if let Err(error) = result {
