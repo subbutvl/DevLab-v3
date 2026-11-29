@@ -109,7 +109,7 @@ interface Project {
   workspaceId: string;
   description: string;        // README summary → manifest description → ""
   stacks: StackInfo[];        // one or more; ordered by importance
-  primaryStack: StackId;
+  primaryStack: StackId | null; // null = no known stack, shown as "Other"
   git: GitSummary | null;     // null = not a repo
   lastActivityAt: string;     // see "Activity" below
   activitySource: "git" | "files";
@@ -128,9 +128,12 @@ interface StackInfo {
   language: string;           // "TypeScript", "C#", "Rust"…
   packageManager: string | null; // npm | pnpm | yarn | bun | nuget | cargo
   manifestName: string | null;   // package.json name, csproj AssemblyName…
+  manifestDescription: string | null; // fallback for the project description
+  version: string | null;        // package.json version, Tauri crate version…
+  targetFramework: string | null; // .NET: net8.0 …
+  monorepo: boolean;             // one stack managing several packages (workspaces)
   scripts: Record<string, string>;
   dependencies: Dependency[];    // { name, version, dev: boolean }
-  targetFramework?: string;      // .NET: net8.0 …
 }
 
 interface GitSummary {
@@ -154,9 +157,11 @@ Every stack is a provider. The core never mentions npm or dotnet directly.
 interface StackProvider {
   id: StackId;
   displayName: string;
-  /** File names/globs that suggest this stack lives in a folder. Sent to Rust's scanner. */
+  /** Higher sorts first and decides primaryStack (tauri 30 > dotnet 20 > node 10). */
+  priority: number;
+  /** File names, `*` globs or relative paths that make a folder a project. Sent to Rust's scanner. */
   markers: string[];
-  /** Folder names this stack produces; skipped while scanning and shown as artifacts. */
+  /** Folders this stack produces, relative to each stack root; skipped while scanning and shown as artifacts. */
   artifactDirs: string[];
   /** Given the marker files found in a project, return details for this stack, or null. */
   detect(ctx: DetectContext): Promise<StackInfo[] | null>;
@@ -166,16 +171,17 @@ interface DetectContext {
   projectPath: string;
   markersFound: string[];                     // relative paths, e.g. "frontend/package.json"
   readText(relPath: string): Promise<string | null>;   // IPC → Rust (size-capped, scoped)
+  exists(relPath: string): Promise<boolean>;           // lockfiles, tsconfig.json… (fs_stat)
 }
 ```
 
 | Provider | Markers | Artifact folders | Notes |
 |---|---|---|---|
 | `node` | `package.json` (+ lockfile → package manager) | `node_modules`, `dist`, `build`, `.next`, `.nuxt`, `.turbo`, `.vite`, `out`, `coverage` | Framework order: Electron, Next.js, Nuxt, Angular, Vue, Svelte/SvelteKit, React, Node.js |
-| `dotnet` | `*.sln`, `*.slnx`, `*.csproj`, `*.fsproj`, `global.json` | `bin`, `obj` | Parse csproj XML: SDK, TargetFramework, PackageReference; project type from SDK and packages (Web API, Blazor, MAUI, console, library) |
-| `tauri` | `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` | `src-tauri/target` | Claims the Rust part; the JS frontend is still reported by `node` |
+| `dotnet` | `*.sln`, `*.slnx`, `*.csproj`, `*.fsproj`, `global.json` | `bin`, `obj` | One stack per csproj/fsproj (found by the scanner or referenced from a root `.sln`/`.slnx`), apps before consoles before libraries. Parse csproj XML: SDK, TargetFramework, PackageReference; project type from SDK and packages (Web API, Blazor, MAUI, console, library) |
+| `tauri` | `src-tauri/tauri.conf.json` | `target` (inside `src-tauri/`) | Claims the Rust part; the JS frontend is still reported by `node`. Version from `tauri` in `src-tauri/Cargo.toml` |
 
-The provider registry runs every provider. A project's `stacks` is the combined list, and `primaryStack` follows this order: tauri > dotnet > node.
+The provider registry (`core/providers/registry.ts`) is the only place that lists providers. A project's `stacks` is the combined list in priority order, and `primaryStack` is the first one (tauri > dotnet > node). A provider that throws is recorded in the draft's `detectionErrors`; the project is still listed.
 
 ## Scanning
 
@@ -185,11 +191,13 @@ The provider registry runs every provider. A project's `stacks` is the combined 
    - It finds **project boundaries**, in this order:
      1. A folder containing `.git` is a project.
      2. Otherwise, a folder containing any provider marker is a project.
-     3. Once a boundary is found, the walk does not go deeper for new projects. It only collects markers inside that project, up to **depth 2** (so `frontend/package.json`, `backend/*.csproj` and `src-tauri/Cargo.toml` all belong to one project).
+     3. Otherwise, a folder with both `frontend/` and `backend/` sub-folders is one full-stack project.
+     4. Inside a project, markers are collected up to **depth 2** (so `frontend/package.json`, `backend/Api/Api.csproj` and `src-tauri/tauri.conf.json` all belong to one project). Marker folders inside a project never become projects of their own.
+     5. A repository (`.git`) nested **more than two levels** inside a project is a separate project; shallower ones (submodules) belong to the outer project.
    - It respects `maxDepth` (default 4, max 8), sends progress events (`scan://progress` with `{ scanId, rootId, rootIndex, rootCount, dirsVisited, candidatesFound }`) and stops early on `scan_cancel(scanId)`.
    - Projects reached through nested roots are returned once.
 2. It returns `{ candidates: ScanCandidate[], cancelled }`, where `ScanCandidate` is `{ rootId, path, markersFound[], hasGit, dirModifiedAt }`. (Rust sends times as epoch milliseconds; `src/lib/ipc` converts them to ISO 8601.)
-3. **TS `core/scanning`** runs the providers on each candidate, adds the git summary (a Rust call) and the activity, and produces `Project` drafts.
+3. **TS `core/scanning`** (`detectProjects`, 8 at a time) runs the providers on each candidate, reads the README summary and checks which artifact folders exist, producing `ProjectDraft`s. The git summary and activity are added in M6. Its I/O (`ScanIO`) is injected: `src/lib/ipc/scanIO.ts` in the app, the real file system in fixture tests.
 4. The UI shows the drafts for review. Import writes them to SQLite.
 
 Re-scan updates known projects by path and marks projects whose folder is gone as `missing` (they are never removed automatically).
@@ -288,7 +296,7 @@ Harvest uses the stored project list plus `fs_read_text`. Grouping uses the norm
 Editors and terminals are a registry of `{ id, label, platform, detect(), command, args }`, plus a "custom command" entry where `{path}` is replaced (passed as an argument array).
 
 ## Testing strategy
-- **Core (TS):** unit tests for every provider against `tests/fixtures/projects/*` (e.g. `vite-react`, `next-app`, `dotnet-webapi-sln`, `tauri-react`, `fullstack-frontend-backend`, `monorepo-pnpm`, `no-manifest-git-only`). Also status rules, placeholder rendering and the drift table.
+- **Core (TS):** unit tests for every provider against `tests/fixtures/projects/*` (`vite-react-ts`, `next-pnpm`, `fullstack`, `dotnet-sln`, `tauri-react`, `pnpm-monorepo`, `git-only-docs`, `nested-repos`; the Rust scanner test checks the same folders against `expected.json`). Also status rules, placeholder rendering and the drift table.
 - **Rust:** unit tests for path containment (including symlink and `..` escape attempts), git output parsing, and scanner boundary rules on temp folders.
 - **UI:** Testing Library for components; Playwright flows against `@tauri-apps/api/mocks`.
 - **CI:** lint, typecheck, test and `tauri build` on `windows-latest` and `macos-latest`.

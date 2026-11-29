@@ -1,0 +1,13 @@
+{
+  "name": "tauri-react",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "@tauri-apps/api": "^2.0.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.0"
+  }
+}

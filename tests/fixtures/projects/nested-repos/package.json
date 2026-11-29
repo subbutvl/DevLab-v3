@@ -1,0 +1,6 @@
+{
+  "name": "outer-app",
+  "dependencies": {
+    "vue": "^3.5.0"
+  }
+}
