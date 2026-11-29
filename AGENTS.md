@@ -8,7 +8,7 @@ DevLab is a Tauri 2 desktop app (React 19 + TypeScript frontend, a small Rust sy
 ## Current phase
 **Phase 1: Foundation.** Don't build features from later phases unless asked. If a task seems to need one, stop and ask.
 
-## Commands (available once M1 scaffolding lands)
+## Commands
 ```bash
 pnpm install
 pnpm tauri dev        # run the app
@@ -17,6 +17,7 @@ pnpm lint             # ESLint + Prettier check
 pnpm typecheck        # tsc --noEmit
 pnpm test             # Vitest
 pnpm test:e2e         # Playwright (mocked IPC)
+pnpm ui:add <name>    # add a shadcn component (never call the shadcn CLI directly)
 cd src-tauri && cargo fmt --check && cargo clippy -- -D warnings && cargo test
 ```
 Before saying a task is done: lint, typecheck and tests pass (and the Rust checks if `src-tauri/` changed).

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the main window. Never add the fs or shell plugins here (ADR-0007).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

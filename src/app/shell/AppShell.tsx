@@ -1,0 +1,27 @@
+import { Outlet } from "@tanstack/react-router";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { useLayoutStore } from "@/lib/stores/layout";
+import { Sidebar } from "./Sidebar";
+import { useMenuActions } from "./useMenuActions";
+
+/** Below 1100 px window width the sidebar is forced to icons (DESIGN-SYSTEM.md §3). */
+const NARROW_QUERY = "(max-width: 1099px)";
+
+export function AppShell() {
+  useMenuActions();
+  const isNarrow = useMediaQuery(NARROW_QUERY);
+  const userCollapsed = useLayoutStore((state) => state.sidebarCollapsed);
+  const toggleSidebar = useLayoutStore((state) => state.toggleSidebar);
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <Sidebar
+        collapsed={isNarrow || userCollapsed}
+        {...(isNarrow ? {} : { onToggle: toggleSidebar })}
+      />
+      <main className="flex min-w-180 flex-1 flex-col overflow-hidden">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

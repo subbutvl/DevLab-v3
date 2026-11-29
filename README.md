@@ -4,7 +4,7 @@ A desktop control center for your local development projects. It finds every pro
 
 DevLab is **not** a replacement for your file explorer, IDE or git host. It handles the common light actions itself and hands anything heavy to the real tool.
 
-> Status: **pre-development.** This repo currently holds the product and engineering docs. Code starts with Phase 1.
+> Status: **Phase 1 in progress.** M1 (scaffold and app shell) is in place; see [docs/SPEC-phase-1.md](docs/SPEC-phase-1.md) §13 for the milestones.
 
 ## Platforms
 - Windows 10/11
@@ -27,4 +27,20 @@ Tauri 2 desktop shell · React 19 + TypeScript · Vite · Tailwind CSS 4 · shad
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents working in this repo |
 
 ## Development
-Setup instructions will be added once Phase 1 scaffolding lands. See [AGENTS.md](AGENTS.md) for the planned commands.
+Prerequisites: Node 24+ and pnpm 11 (`corepack enable`), the Rust stable toolchain, and the [Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 on Windows, Xcode command line tools on macOS).
+
+```bash
+pnpm install
+pnpm tauri dev      # run the desktop app
+pnpm dev            # frontend only in a browser, with mocked IPC (http://localhost:1420)
+```
+
+Checks (CI runs the same on Windows and macOS):
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test
+pnpm exec playwright install chromium && pnpm test:e2e --project=chromium
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+See [AGENTS.md](AGENTS.md) for where code goes and the project rules.
