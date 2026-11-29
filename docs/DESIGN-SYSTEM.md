@@ -1,0 +1,162 @@
+# DevLab — Design System
+
+DevLab should look and feel like a **professional developer tool**: dense, calm, fast and keyboard-first. It carries over the look of the V2 prototype (neutral shadcn palette, Geist, compact controls) and formalizes it.
+
+## 1. Principles
+1. **Information density over decoration.** Small type and tight rows; whitespace separates groups, not every item.
+2. **Neutral chrome, meaningful color.** The interface is grayscale. Color only signals status, stack identity, workspace identity or danger.
+3. **Monospace for machine things.** Paths, package names, branches, hashes, versions, commands and file names use Geist Mono. Human text uses Geist.
+4. **Keyboard first.** Every action can be reached by keyboard; focus is always visible.
+5. **Calm feedback.** Inline spinners on the element doing the work; toasts only for results; no blocking overlays except for destructive confirmations.
+6. **Native feel.** Follow the OS theme by default and use the native title bar; context menus on right-click.
+
+## 2. Foundations
+
+### Typography
+| Token | Size / line height | Weight | Use |
+|---|---|---|---|
+| `text-display` | 18 / 24 | 600 | Page titles |
+| `text-title` | 14 / 20 | 600 | Section and dialog titles |
+| `text-body` | 13 / 18 | 400 | Default UI text, table cells |
+| `text-small` | 12 / 16 | 400 | Secondary text, form labels |
+| `text-caption` | 11 / 14 | 400–500 | Metadata, hints, table headers (uppercase, tracking 0.05em) |
+| `text-micro` | 10 / 12 | 600 | Badges (`NEW`, `MISSING`), counts |
+
+- Fonts: **Geist Variable** (sans), **Geist Mono Variable** (mono), bundled locally (no network fonts).
+- Numbers in tables use `tabular-nums`.
+
+### Color tokens
+Neutral OKLCH palette (shadcn "neutral"). Defined as CSS variables on `:root` (light) and `.dark`.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--background` | `oklch(1 0 0)` | `oklch(0.145 0 0)` |
+| `--foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` |
+| `--card` / `--popover` | `oklch(1 0 0)` | `oklch(0.205 0 0)` |
+| `--primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` |
+| `--primary-foreground` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` |
+| `--muted` / `--secondary` / `--accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` |
+| `--muted-foreground` | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` |
+| `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 10%)` |
+| `--input` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 15%)` |
+| `--ring` | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` |
+| `--destructive` | `oklch(0.577 0.245 27.3)` | `oklch(0.704 0.191 22.2)` |
+| `--sidebar` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` |
+
+**Semantic colors** (Tailwind palette; text uses -600 in light, -400 in dark; dots use -500):
+
+| Meaning | Color | Used for |
+|---|---|---|
+| Active / success / in sync | emerald | status `active`, git clean, kit `in-sync` |
+| Recent / info / new | sky | status `recent`, `NEW` badge, kit `update-available` |
+| Dormant / warning | amber | status `dormant`, `MISSING`, uncommitted changes, kit `local-changes` |
+| Stale | orange | status `stale` |
+| Danger / at risk | rose | destructive actions, "no remote", unpushed work, kit `diverged` |
+| Archived / neutral | muted-foreground | status `archived`, "not a repo" |
+
+**Workspace colors** (8 swatches, the -500 shade for dots): slate, blue, violet, pink, red, amber, green, teal.
+
+Never use color alone: every colored dot comes with a label or tooltip.
+
+### Spacing, radius, elevation
+- 4 px base scale (Tailwind default). Common steps: 4, 6, 8, 12, 16, 24.
+- Page padding 16 px; section gap 12 px; gap inside a control 6 px.
+- Radius: `--radius: 0.625rem`. Controls use `rounded-md`, cards and dialogs `rounded-lg`, badges `rounded` (4 px).
+- Elevation: flat by default, separated by 1 px borders. Shadows only on popovers, menus, dialogs and toasts (`shadow-md`/`shadow-lg`).
+
+### Iconography
+- **lucide-react**, 14 px in dense controls, 16 px in buttons and navigation; stroke 1.75–2.
+- **Stack icons:** `tech-stack-icons` (React, Next.js, Angular, Vue, Svelte, Node.js, Electron, .NET, C#, Rust, Tauri), 16 px. A generic folder icon for "Other".
+
+### Motion
+- 120–150 ms ease-out for hover and press, 200 ms for drawers, dialogs and accordions.
+- Honor `prefers-reduced-motion`: no transforms, only opacity changes.
+
+## 3. Layout
+```
+┌─────────────┬────────────────────────────────────────────────┐
+│ Sidebar     │ Page header (title · meta · primary actions)   │
+│ 220px       ├────────────────────────────────────────────────┤
+│ (48 when    │ Toolbar (search · filters · view options)      │
+│ collapsed)  ├────────────────────────────────────────────────┤
+│             │ Content (table / tabs / panels), scrolls       │
+│ nav         │                                                │
+│ workspaces  │                                                │
+│ status      │                                                │
+└─────────────┴────────────────────────────────────────────────┘
+```
+- The content area has a minimum width of 720 px; the sidebar collapses automatically below a 1100 px window width.
+- Detail pages: two columns (320 px left meta column, flexible right side).
+- Dialogs: `sm` 420 px (confirmations), `md` 560 px (forms), `lg` 760 px (review tables, diffs).
+
+## 4. Components
+Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src/components/common`.
+
+### Controls — sizes
+| Size | Height | Text | Use |
+|---|---|---|---|
+| `xs` | 24 px | 12 | Inline in rows and toolbars inside panels |
+| `sm` | 28 px | 12–13 | **Default** for toolbars, forms and dialogs |
+| `md` | 32 px | 13 | Onboarding and empty-state calls to action |
+| `icon-xs/sm` | 24/28 px | — | Icon-only actions (always with a tooltip and `aria-label`) |
+
+### Buttons
+- `default` (primary): one per view, the main action (Rescan, Import, Commit, Apply kit).
+- `outline`: secondary actions. `ghost`: toolbar and row actions. `destructive`: confirmed destructive actions only.
+- A loading button keeps its width, swaps its icon for a spinner and is disabled.
+
+### Table (project list and similar lists)
+- Header: 32 px, `text-caption` uppercase, muted, sticky, slightly translucent background.
+- Rows: 36 px, `text-body`; hover `bg-muted/60`; selected `bg-muted`; focus ring 1 px.
+- Row actions are always visible (not only on hover) for discoverability, as ghost icon buttons.
+- Clicking an inner action never triggers the row click.
+
+### Badges and indicators
+- **StatusBadge:** dot + label (`Active`, `Recent`, `Dormant`, `Stale`, `Archived`).
+- **Flag badges:** `NEW`, `MISSING`, `MONOREPO`: `text-micro` uppercase on a 15%-tinted background.
+- **GitIndicator:** branch (mono) + dirty dot (amber) + ↑n/↓n + rose icon for "no remote".
+- **Tag chips:** outline badge, mono 10–11 px.
+- **Kit drift badge** (Phase 3): the semantic colors above.
+
+### Feedback
+- **Toasts** (sonner, bottom-right): success (short, auto-dismiss 3 s), error (stays until dismissed; has a "Copy details" action when detail is available).
+- **Inline errors:** a destructive-tinted box inside the panel that failed, with a retry button.
+- **Empty states:** icon in a 36 px muted square, a title (`text-title`), one line of hint text, at most one call to action.
+- **Skeletons** for the first load of tables and panels; spinners for actions.
+
+### Confirmations (destructive)
+- Title names the action and the target ("Remove 3 projects from DevLab?").
+- Body states exactly what happens and what does not ("Folders on disk are not touched.").
+- For bulk or file-changing actions, list the affected items (scrollable).
+- The confirm button repeats the verb ("Remove", "Move to Trash"). Escape and Cancel are always available.
+
+### Markdown rendering
+- Compact prose: h1 16 px, h2 14 px, h3 13 px; body 13 px; code 12 px mono; tables 12 px.
+- Code blocks use highlight.js themes (GitHub light/dark, matching the app theme).
+- Raw HTML disabled; links open in the system browser; remote images are blocked by default with a "Load images" button.
+
+### Editor (Phase 2)
+- CodeMirror 6 with the app's mono font at 12–13 px, line numbers, and a theme taken from the tokens.
+- Split view: editor | preview, with a resizable divider; preview can be toggled off.
+- The tab shows an unsaved dot; Ctrl/Cmd+S saves; closing with unsaved changes asks first.
+
+## 5. Interaction patterns
+- **Keyboard:**
+  - Ctrl/Cmd+K: palette · Ctrl/Cmd+R: rescan · Ctrl/Cmd+, : settings · `/`: focus search · Escape: close or clear.
+  - Arrow keys move through table rows · Enter opens · Space selects.
+- **Context menus:** right-click on rows, workspaces and files offers the same actions as the ⋯ menu.
+- **Hand-off:** when an action needs a real tool, show an inline panel: "This needs {editor/terminal/browser}", with a primary "Open in …" button.
+- **Optimistic updates** for favorites, pins, tags, notes and moving workspaces; roll back with a toast if saving fails.
+- **Copy:** any path, hash or branch can be copied with a click on its copy icon; show a "Copied" check for 1.5 s.
+
+## 6. Accessibility
+- WCAG AA contrast for text and essential icons in both themes (check muted-foreground on muted backgrounds).
+- All icon-only buttons have an `aria-label` and a tooltip.
+- Focus order follows the visual order; dialogs trap focus and return it to the trigger.
+- Lists and tables use proper roles (`grid`/`row` for the interactive table, or native `table` with row buttons).
+
+## 7. Writing style
+- Sentence case everywhere ("Open in editor", not "Open In Editor").
+- Verbs on buttons; nouns in titles.
+- Say exactly what happens: "Move 2 folders to Trash" rather than "Delete".
+- Errors say what failed and what to do next: "Couldn't push: authentication failed. Open a terminal to sign in."

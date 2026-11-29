@@ -1,0 +1,23 @@
+# Architecture Decision Records
+
+Short records of decisions that are costly to reverse. Add a new one (next number) when a decision changes an earlier one or adds a major dependency; mark the old one **Superseded by ADR-XXXX**.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-tauri-and-react.md) | Tauri 2 desktop shell with a React frontend | Accepted |
+| [0002](0002-logic-in-typescript.md) | Domain logic in TypeScript, system access in a small Rust layer | Accepted |
+| [0003](0003-system-git-cli.md) | Use the system `git` command, not an embedded library | Accepted |
+| [0004](0004-storage-sqlite.md) | SQLite for app data; root allowlist in a Rust-owned file | Accepted |
+| [0005](0005-ai-library-git-repo.md) | AI context library is a git repo; kits tracked by default | Accepted |
+| [0006](0006-github-first.md) | GitHub only in v1; tokens in the OS keychain | Accepted |
+| [0007](0007-security-model.md) | Path allowlist, no general shell, trash-only deletes | Accepted |
+
+Template:
+```md
+# ADR-NNNN: Title
+- **Status:** Proposed | Accepted | Superseded by ADR-XXXX
+- **Date:** YYYY-MM-DD
+## Context
+## Decision
+## Consequences
+```

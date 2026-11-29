@@ -1,0 +1,288 @@
+# DevLab — Architecture
+
+## Overview
+
+```
+┌──────────────────────────── DevLab (Tauri 2 app) ────────────────────────────┐
+│                                                                              │
+│  WebView: React 19 + TypeScript                                              │
+│  ┌──────────────┐   ┌───────────────────────┐   ┌──────────────────────────┐ │
+│  │ UI (routes,  │──▶│ core/ (pure TS domain)│──▶│ lib/ipc (typed wrappers, │ │
+│  │ features,    │   │ stack providers,      │   │ zod-validated results)   │ │
+│  │ components)  │   │ status, kits, drift   │   └────────────┬─────────────┘ │
+│  └──────┬───────┘   └───────────────────────┘                │ invoke()      │
+│         │ TanStack Query / Zustand                           │               │
+│  ┌──────▼───────┐                                            │               │
+│  │ db/ (SQLite  │ tauri-plugin-sql                           │               │
+│  │ repositories)│                                            │               │
+│  └──────────────┘                                            │               │
+├──────────────────────────────────────────────────────────────┼───────────────┤
+│  Rust (src-tauri): a small layer for system access           ▼               │
+│  commands/: scan · fs · git · launch · secrets · github · process            │
+│  security/: path allowlist (roots.json) · canonicalize · trash-only delete   │
+└──────────────────────────────────────────────────────────────────────────────┘
+          │                    │                 │                 │
+       file system       system `git`      editors/terminals   OS keychain / GitHub API
+```
+
+**The rule of thumb** ([ADR-0002](decisions/0002-logic-in-typescript.md)):
+- **Rust does system access**: walking folders, reading and writing files, running processes, git, the keychain, network calls with secrets. It also enforces safety.
+- **TypeScript does everything else**: detecting what a folder *is*, status rules, kits, drift, and all UI.
+- Rust commands are small, typed and specific to one job. The webview **never** gets general shell access or file access to arbitrary paths.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Shell | Tauri 2 (Windows: WebView2; macOS: WKWebView) |
+| UI | React 19, TypeScript (strict), Vite |
+| Styling | Tailwind CSS 4, shadcn/ui (Radix), lucide-react, Geist / Geist Mono |
+| Routing | TanStack Router (file-based, type-safe) |
+| Server state | TanStack Query (wraps IPC calls: caching, refetching, loading states) |
+| UI state | Zustand (small stores: palette, selection, layout) |
+| Tables | TanStack Table + TanStack Virtual |
+| Forms | react-hook-form + zod |
+| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML disabled); CodeMirror 6 for editing |
+| Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index) |
+| Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
+| Rust crates | `ignore` (fast gitignore-aware walking), `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
+| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS) |
+
+## Repository layout
+
+```
+DevLab-v3/
+├── src/                        # React app
+│   ├── app/                    # providers, router setup, error boundary
+│   ├── routes/                 # TanStack Router file routes (thin: compose features)
+│   ├── features/               # one folder per feature: UI + hooks + queries
+│   │   ├── projects/
+│   │   ├── workspaces/
+│   │   ├── onboarding/
+│   │   ├── settings/
+│   │   ├── files/              # Phase 2
+│   │   ├── git/                # Phase 2
+│   │   └── library/            # Phase 3
+│   ├── core/                   # PURE TypeScript domain logic — no React, no Tauri imports
+│   │   ├── providers/          # stack providers: node/, dotnet/, tauri/ + registry
+│   │   ├── scanning/           # turns scan candidates into projects
+│   │   ├── activity/           # status buckets
+│   │   ├── kits/               # Phase 3: placeholders, manifest, drift
+│   │   └── types.ts
+│   ├── db/                     # schema, migrations, repositories
+│   ├── lib/
+│   │   ├── ipc/                # typed invoke() wrappers + zod schemas, one file per command group
+│   │   └── utils/
+│   └── components/
+│       ├── ui/                 # shadcn components (generated, lightly edited)
+│       └── common/             # shared app components (StatusBadge, StackIcon, EmptyState…)
+├── src-tauri/
+│   ├── src/
+│   │   ├── main.rs / lib.rs
+│   │   ├── commands/           # scan.rs, fs.rs, git.rs, launch.rs, secrets.rs, github.rs
+│   │   ├── security/           # roots.rs (allowlist), paths.rs (canonicalize + containment)
+│   │   └── error.rs            # one error type, serialized to the UI
+│   ├── capabilities/           # Tauri permission files
+│   └── tauri.conf.json
+├── tests/fixtures/projects/    # sample project folders for provider and scanner tests
+└── docs/
+```
+
+## Core concepts and data model
+
+```ts
+type StackId = "node" | "dotnet" | "tauri";          // extend by adding a provider
+
+interface Workspace { id: string; name: string; color: string; sortOrder: number; createdAt: string }
+
+interface ScanRoot  { id: string; path: string; maxDepth: number; lastScannedAt: string | null }
+
+interface Project {
+  id: string;                 // UUID; the path is unique, so the id survives a re-scan
+  path: string;               // absolute, canonical
+  name: string;               // folder name (display)
+  workspaceId: string;
+  description: string;        // README summary → manifest description → ""
+  stacks: StackInfo[];        // one or more; ordered by importance
+  primaryStack: StackId;
+  git: GitSummary | null;     // null = not a repo
+  lastActivityAt: string;     // see "Activity" below
+  activitySource: "git" | "files";
+  status: "active" | "recent" | "dormant" | "stale" | "archived";
+  artifacts: ArtifactDir[];   // build folders found (name, relative path)
+  favorite: boolean; pinned: boolean; notes: string; tags: string[];
+  missing: boolean;           // folder gone from disk
+  isNew: boolean;             // part of the most recent import
+  addedAt: string; scannedAt: string;
+}
+
+interface StackInfo {
+  stack: StackId;
+  root: string;               // relative path where this stack lives ("", "frontend", "src-tauri"…)
+  framework: string | null;   // "React", "Next.js", "ASP.NET Core", "Blazor"…
+  language: string;           // "TypeScript", "C#", "Rust"…
+  packageManager: string | null; // npm | pnpm | yarn | bun | nuget | cargo
+  manifestName: string | null;   // package.json name, csproj AssemblyName…
+  scripts: Record<string, string>;
+  dependencies: Dependency[];    // { name, version, dev: boolean }
+  targetFramework?: string;      // .NET: net8.0 …
+}
+
+interface GitSummary {
+  branch: string | null; detached: boolean;
+  lastCommitAt: string | null; lastCommitMessage: string | null;
+  dirtyCount: number; untrackedCount: number;
+  remoteUrl: string | null; ahead: number; behind: number;
+}
+```
+
+Phase 3 adds `LibraryItem`, `Kit`, `KitItem` and `KitApplication` (see "AI context library").
+
+### SQLite tables (Phase 1)
+`workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`. Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
+
+## Stack providers
+
+Every stack is a provider. The core never mentions npm or dotnet directly.
+
+```ts
+interface StackProvider {
+  id: StackId;
+  displayName: string;
+  /** File names/globs that suggest this stack lives in a folder. Sent to Rust's scanner. */
+  markers: string[];
+  /** Folder names this stack produces; skipped while scanning and shown as artifacts. */
+  artifactDirs: string[];
+  /** Given the marker files found in a project, return details for this stack, or null. */
+  detect(ctx: DetectContext): Promise<StackInfo[] | null>;
+}
+
+interface DetectContext {
+  projectPath: string;
+  markersFound: string[];                     // relative paths, e.g. "frontend/package.json"
+  readText(relPath: string): Promise<string | null>;   // IPC → Rust (size-capped, scoped)
+}
+```
+
+| Provider | Markers | Artifact folders | Notes |
+|---|---|---|---|
+| `node` | `package.json` (+ lockfile → package manager) | `node_modules`, `dist`, `build`, `.next`, `.nuxt`, `.turbo`, `.vite`, `out`, `coverage` | Framework order: Electron, Next.js, Nuxt, Angular, Vue, Svelte/SvelteKit, React, Node.js |
+| `dotnet` | `*.sln`, `*.slnx`, `*.csproj`, `*.fsproj`, `global.json` | `bin`, `obj` | Parse csproj XML: SDK, TargetFramework, PackageReference; project type from SDK and packages (Web API, Blazor, MAUI, console, library) |
+| `tauri` | `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` | `src-tauri/target` | Claims the Rust part; the JS frontend is still reported by `node` |
+
+The provider registry runs every provider. A project's `stacks` is the combined list, and `primaryStack` follows this order: tauri > dotnet > node.
+
+## Scanning
+
+1. **Rust `scan_roots`** walks each root with the `ignore` crate:
+   - It skips hidden folders, the default ignore list and every provider's `artifactDirs`.
+   - It finds **project boundaries**, in this order:
+     1. A folder containing `.git` is a project.
+     2. Otherwise, a folder containing any provider marker is a project.
+     3. Once a boundary is found, the walk does not go deeper for new projects. It only collects markers inside that project, up to **depth 2** (so `frontend/package.json`, `backend/*.csproj` and `src-tauri/Cargo.toml` all belong to one project).
+   - It respects `maxDepth` (default 4) and sends progress events (`scan://progress`).
+2. It returns `ScanCandidate { path, markersFound[], hasGit, dirMtime }[]`.
+3. **TS `core/scanning`** runs the providers on each candidate, adds the git summary (a Rust call) and the activity, and produces `Project` drafts.
+4. The UI shows the drafts for review. Import writes them to SQLite.
+
+Re-scan updates known projects by path and marks projects whose folder is gone as `missing` (they are never removed automatically).
+
+## Activity and status
+- `lastActivityAt` is the **last commit date** for a git repo with commits. Otherwise it's the **newest file modification time**, from a bounded walk that skips ignored and artifact folders and stops after 5,000 files.
+- Uncommitted changes in a repo: activity is the later of the last commit and the newest changed file.
+- Status: `active` < 7 days · `recent` < 30 days · `dormant` < 180 days · `stale` ≥ 180 days · `archived` is set only by the user.
+- The thresholds are settings.
+
+## IPC contract
+- All commands go through `src/lib/ipc/*`. Results are validated with zod; no raw `invoke()` calls in features.
+- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "IO", message, detail? }`.
+- Long-running commands send events (`scan://progress`, later `git://progress`, `scaffold://output`) and can be cancelled through a token.
+
+**Phase 1 commands:**
+
+| Command | Purpose |
+|---|---|
+| `roots_add()` | Opens the native folder picker **in Rust**, adds the chosen folder to the allowlist, returns it |
+| `roots_list()` / `roots_remove(id)` | Manage the allowlist |
+| `scan_roots(rootIds, maxDepth, markers, skipDirs)` | Walks the roots and returns candidates |
+| `fs_read_text(path, maxBytes)` | Reads a text file within an allowed root (size-capped) |
+| `fs_stat(paths[])` | Checks whether paths exist and gets their times |
+| `activity_newest_mtime(path, skipDirs, limit)` | Bounded walk for file-based activity |
+| `git_summary(path)` | Read-only summary (porcelain v2 + log -1) |
+| `launch_editor(path, editorId)` / `launch_terminal(path, terminalId)` / `reveal_path(path)` | Hand-off |
+
+Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash`, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
+
+## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
+- Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
+- It runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, plus a timeout, so it never hangs waiting for a password. Authentication failures come back as `GIT_FAILED` with a hand-off hint.
+- Output is parsed from machine-readable formats (`status --porcelain=v2 --branch`, `log --format=` with separators).
+- If `git` is missing, the app detects that at startup and turns git features off with a banner.
+
+## AI context library (Phase 3, [ADR-0005](decisions/0005-ai-library-git-repo.md))
+
+**Library layout on disk** (a git repo):
+```
+devlab-library/
+├── library.json                     # { version, name, description }
+├── items/<type>/<slug>/
+│   ├── item.json                    # { id, type, name, description, tags, targets[], placeholders[] }
+│   └── <files…>                     # e.g. CLAUDE.md, rules/*.mdc
+└── kits/<slug>.json                 # { id, name, description, items: [{ itemId, targetPath }] }
+```
+
+**Manifest written into tracked projects** — `.devlab/kit.json`:
+```json
+{
+  "version": 1,
+  "library": { "name": "my-library", "remote": "https://github.com/me/devlab-library.git" },
+  "kits": ["react-tailwind"],
+  "files": [
+    {
+      "itemId": "rules/claude-react",
+      "targetPath": "CLAUDE.md",
+      "mode": "track",
+      "sourceCommit": "a1b2c3d",
+      "appliedHash": "sha256:…"
+    }
+  ]
+}
+```
+
+**Drift states.** Compare three hashes: the hash when applied, the current file's hash, and the current library item rendered with this project's placeholders.
+
+| Local file changed? | Library changed? | State |
+|---|---|---|
+| no | no | `in-sync` |
+| no | yes | `update-available` |
+| yes | no | `local-changes` |
+| yes | yes | `diverged` (manual merge; hand off or side-by-side view) |
+
+Harvest uses the stored project list plus `fs_read_text`. Grouping uses the normalized content hash for exact duplicates and line similarity (Jaccard ≥ 0.8) for near-duplicates. A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
+
+## Security model ([ADR-0007](decisions/0007-security-model.md))
+1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder. A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
+2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root (the library folder counts as one). Otherwise `NOT_ALLOWED`.
+3. **No general shell access.** Only specific commands with fixed programs: `git`, configured editor and terminal launchers, and (Phase 4) the scaffolding CLIs. Arguments are passed as arrays and never interpolated into a shell string.
+4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
+5. **Webview hardening:** a strict CSP; the markdown renderer has raw HTML disabled; links open in the system browser through `opener`; remote images are blocked by default (a setting can allow them).
+6. **Secrets:** GitHub tokens live only in the OS keychain and are used only from Rust; they never reach the webview.
+7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus the dialog, sql, window-state and opener permissions. The `fs` and `shell` plugins are **not** granted to the webview.
+
+## Platform notes
+| Concern | Windows | macOS |
+|---|---|---|
+| Editors | `code`, `cursor` (`.cmd` shims, launched via `cmd /c`), Visual Studio (`devenv`), Rider, WebStorm | `code`, `cursor`, `open -a <App>` |
+| Terminals | Windows Terminal (`wt -d`), PowerShell, cmd | Terminal.app, iTerm, Warp (`open -a … <dir>`) |
+| Reveal | `explorer /select,` or `explorer <dir>` | `open -R` / `open` |
+| Permissions | — | Folders under Documents/Desktop trigger a system permission prompt; onboarding explains this |
+| Signing | Unsigned triggers SmartScreen; signing is needed only for public release | Unsigned needs right-click → Open; Developer ID + notarization for public release |
+
+Editors and terminals are a registry of `{ id, label, platform, detect(), command, args }`, plus a "custom command" entry where `{path}` is replaced (passed as an argument array).
+
+## Testing strategy
+- **Core (TS):** unit tests for every provider against `tests/fixtures/projects/*` (e.g. `vite-react`, `next-app`, `dotnet-webapi-sln`, `tauri-react`, `fullstack-frontend-backend`, `monorepo-pnpm`, `no-manifest-git-only`). Also status rules, placeholder rendering and the drift table.
+- **Rust:** unit tests for path containment (including symlink and `..` escape attempts), git output parsing, and scanner boundary rules on temp folders.
+- **UI:** Testing Library for components; Playwright flows against `@tauri-apps/api/mocks`.
+- **CI:** lint, typecheck, test and `tauri build` on `windows-latest` and `macos-latest`.
