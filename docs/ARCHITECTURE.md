@@ -47,7 +47,7 @@
 | Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
 | Rust crates | `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
-| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
+| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
 ## Repository layout
 
