@@ -52,3 +52,16 @@ export function normalizeRel(relative: string): string | null {
   }
   return out.join("/");
 }
+
+/**
+ * `path` relative to `base` with `/` separators, or null if it isn't inside `base`.
+ * Compares case-insensitively (Windows and macOS file systems).
+ */
+export function relativeTo(path: string, base: string): string | null {
+  const norm = (p: string) => p.replaceAll("\\", "/").replace(/\/+$/, "");
+  const [target, root] = [norm(path), norm(base)];
+  if (target.toLowerCase() === root.toLowerCase()) return "";
+  const prefix = `${root}/`;
+  if (!target.toLowerCase().startsWith(prefix.toLowerCase())) return null;
+  return target.slice(prefix.length);
+}

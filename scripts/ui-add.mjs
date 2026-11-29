@@ -17,7 +17,12 @@ if (!pnpmEntry) {
   console.error("Run this through pnpm: pnpm ui:add <component>");
   process.exit(1);
 }
-const run = (args) => execFileSync(process.execPath, [pnpmEntry, ...args], { stdio: "inherit" });
+const run = (args) =>
+  execFileSync(process.execPath, [pnpmEntry, ...args], {
+    // Answer "no" to every "overwrite existing file?" prompt: our ui files are customized.
+    input: "n\n".repeat(20),
+    stdio: ["pipe", "inherit", "inherit"],
+  });
 
 run(["dlx", "shadcn@latest", "add", ...components, "-y", "--cwd", process.cwd()]);
 

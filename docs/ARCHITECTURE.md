@@ -43,7 +43,7 @@
 | Tables | TanStack Table + TanStack Virtual |
 | Forms | react-hook-form + zod |
 | Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML disabled); CodeMirror 6 for editing |
-| Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index) |
+| Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index); `sql.js` (dev only) runs the same SQL in unit tests and the browser mock |
 | Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
 | Rust crates | `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
@@ -71,7 +71,7 @@ DevLab-v3/
 │   │   ├── activity/           # status buckets
 │   │   ├── kits/               # Phase 3: placeholders, manifest, drift
 │   │   └── types.ts
-│   ├── db/                     # schema, migrations, repositories
+│   ├── db/                     # SqlClient, migrations.ts (numbered), migrate.ts, repositories (projects, scanRoots, workspaces)
 │   ├── lib/
 │   │   ├── ipc/                # typed invoke() wrappers + zod schemas, one file per command group; mock.ts = browser fake
 │   │   ├── stores/             # Zustand stores (theme, layout)
@@ -148,6 +148,12 @@ Phase 3 adds `LibraryItem`, `Kit`, `KitItem` and `KitApplication` (see "AI conte
 
 ### SQLite tables (Phase 1)
 `workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`. Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
+
+How the database is used:
+- `devlab.db` lives in the app config folder (the same folder as `roots.json` on Windows and macOS). Rust preloads it (`plugins.sql.preload` in `tauri.conf.json`); the webview may only `select` and `execute` on it.
+- Repositories take a `SqlClient` (`execute`, `select`, `$1` placeholders). The app uses the Tauri plugin (`src/lib/ipc/sql.ts`); tests and the browser mock use sql.js (`src/lib/ipc/sqljs.ts`). Every row is parsed with zod; JSON columns fall back to empty values when corrupt.
+- Migrations run on first use (`getDb()`). Each one is a single multi-statement `execute` wrapped in `BEGIN…COMMIT`, because separate `execute` calls may run on different pooled connections. For the same reason, multi-step writes (import, rescan) aren't one transaction; they're written to be safe to retry (an import skips paths that already exist).
+- `projects.is_new` marks the latest import into a workspace; each import clears it for the other projects in its target workspaces.
 
 ## Stack providers
 
@@ -282,7 +288,9 @@ Harvest uses the stored project list plus `fs_read_text`. Grouping uses the norm
 4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
 5. **Webview hardening:** a strict CSP; the markdown renderer has raw HTML disabled; links open in the system browser through `opener`; remote images are blocked by default (a setting can allow them).
 6. **Secrets:** GitHub tokens live only in the OS keychain and are used only from Rust; they never reach the webview.
-7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus the sql, window-state and opener permissions. The dialog plugin is used from Rust only (`roots_add`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
+7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus `sql:allow-select` / `sql:allow-execute`, window-state and opener. It is **not** granted `sql:allow-load`: `load` joins its argument onto the app folder, so an absolute path would let the webview create a database anywhere. Only the preloaded `devlab.db` is usable. The dialog plugin is used from Rust only (`roots_add`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
+
+**Known gap:** with `execute` granted, a compromised webview could run SQLite `ATTACH DATABASE '<path>'`, which creates a file at an arbitrary path. The CSP (no remote scripts, no raw HTML) is the mitigation today. If that is not enough, replace the plugin's `execute`/`select` with DevLab Rust commands that open the database with attaching disabled (`SQLITE_LIMIT_ATTACHED = 0`).
 
 ## Platform notes
 | Concern | Windows | macOS |

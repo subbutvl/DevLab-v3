@@ -77,6 +77,10 @@ describe("mock backend", () => {
 
   it("enforces the allowlist like Rust does", async () => {
     installMockIpc();
+    await expect(readTextFile("/mock/projects/web-app/README.md", 100)).rejects.toMatchObject({
+      code: "NOT_ALLOWED",
+    });
+    await addRoot(); // the first added root is /mock/projects
     await expect(readTextFile("/etc/passwd", 100)).rejects.toMatchObject({ code: "NOT_ALLOWED" });
 
     const readme = await readTextFile("/mock/projects/web-app/README.md", 100);

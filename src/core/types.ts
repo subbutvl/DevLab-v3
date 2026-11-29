@@ -76,3 +76,49 @@ export interface ProjectDraft {
   /** Providers that failed on this project; the project is still listed. */
   detectionErrors: DetectionError[];
 }
+
+export interface Workspace {
+  id: string;
+  name: string;
+  /** One of WORKSPACE_COLORS (src/core/workspaces.ts). */
+  color: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
+/** Scan-root metadata kept in SQLite (the allowlist itself lives in Rust's roots.json). */
+export interface ScanRoot {
+  id: string;
+  path: string;
+  maxDepth: number;
+  lastScannedAt: string | null;
+  addedAt: string;
+}
+
+/**
+ * An imported project. Git summary, activity and status are added in M6; tags in M8.
+ * (docs/ARCHITECTURE.md → Core concepts and data model)
+ */
+export interface Project {
+  id: string;
+  path: string;
+  name: string;
+  /** Null once the project's scan root was removed ("root removed"). */
+  rootId: string | null;
+  workspaceId: string;
+  description: string;
+  stacks: StackInfo[];
+  primaryStack: StackId | null;
+  hasGit: boolean;
+  dirModifiedAt: string | null;
+  artifacts: ArtifactDir[];
+  favorite: boolean;
+  pinned: boolean;
+  notes: string;
+  /** The folder is gone from disk; never removed automatically. */
+  missing: boolean;
+  /** Part of the most recent import into its workspace. */
+  isNew: boolean;
+  addedAt: string;
+  scannedAt: string;
+}
