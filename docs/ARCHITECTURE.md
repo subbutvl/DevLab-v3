@@ -47,7 +47,7 @@
 | Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
 | Rust crates | `ignore` (fast gitignore-aware walking), `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
-| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS) |
+| Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
 ## Repository layout
 
@@ -55,6 +55,7 @@
 DevLab-v3/
 ├── src/                        # React app
 │   ├── app/                    # providers, router setup, error boundary
+│   │   └── shell/              # sidebar layout, theme toggle, native-menu wiring
 │   ├── routes/                 # TanStack Router file routes (thin: compose features)
 │   ├── features/               # one folder per feature: UI + hooks + queries
 │   │   ├── projects/
@@ -72,8 +73,11 @@ DevLab-v3/
 │   │   └── types.ts
 │   ├── db/                     # schema, migrations, repositories
 │   ├── lib/
-│   │   ├── ipc/                # typed invoke() wrappers + zod schemas, one file per command group
-│   │   └── utils/
+│   │   ├── ipc/                # typed invoke() wrappers + zod schemas, one file per command group; mock.ts = browser fake
+│   │   ├── stores/             # Zustand stores (theme, layout)
+│   │   ├── hooks/              # generic React hooks
+│   │   ├── queryKeys.ts
+│   │   └── utils/              # cn(), format.ts
 │   └── components/
 │       ├── ui/                 # shadcn components (generated, lightly edited)
 │       └── common/             # shared app components (StatusBadge, StackIcon, EmptyState…)
