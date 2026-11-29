@@ -16,6 +16,9 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         // Used from Rust only (roots_add); the webview is not granted dialog permissions.
         .plugin(tauri_plugin_dialog::init())
+        // devlab.db is preloaded (tauri.conf.json → plugins.sql.preload); the webview may
+        // select/execute on it but not load other databases.
+        .plugin(tauri_plugin_sql::Builder::default().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));

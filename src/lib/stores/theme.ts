@@ -10,7 +10,7 @@ interface ThemeState {
   setPreference: (preference: ThemePreference) => void;
 }
 
-// Persisted in localStorage for now; moves to the SQLite `settings` table with M4.
+// Kept in localStorage (not SQLite) so the theme applies before the first render, without a flash.
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({

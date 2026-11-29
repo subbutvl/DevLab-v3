@@ -1,0 +1,85 @@
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+/**
+ * Numbered migrations, applied in order at startup. Never edit a shipped migration;
+ * add a new one (AGENTS.md → Where code goes).
+ */
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: "initial",
+    sql: `
+CREATE TABLE workspaces (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  color       TEXT NOT NULL,
+  sort_order  INTEGER NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+-- Metadata for roots in Rust's roots.json allowlist; same ids.
+CREATE TABLE scan_roots (
+  id               TEXT PRIMARY KEY,
+  path             TEXT NOT NULL,
+  max_depth        INTEGER NOT NULL DEFAULT 4,
+  last_scanned_at  TEXT,
+  added_at         TEXT NOT NULL
+);
+
+CREATE TABLE projects (
+  id               TEXT PRIMARY KEY,
+  path             TEXT NOT NULL UNIQUE,
+  root_id          TEXT,               -- null once its scan root is removed
+  workspace_id     TEXT NOT NULL REFERENCES workspaces(id),
+  name             TEXT NOT NULL,
+  description      TEXT NOT NULL DEFAULT '',
+  primary_stack    TEXT,
+  has_git          INTEGER NOT NULL DEFAULT 0,
+  dir_modified_at  TEXT,
+  artifacts        TEXT NOT NULL DEFAULT '[]',   -- JSON ArtifactDir[]
+  favorite         INTEGER NOT NULL DEFAULT 0,
+  pinned           INTEGER NOT NULL DEFAULT 0,
+  notes            TEXT NOT NULL DEFAULT '',
+  missing          INTEGER NOT NULL DEFAULT 0,
+  is_new           INTEGER NOT NULL DEFAULT 0,
+  added_at         TEXT NOT NULL,
+  scanned_at       TEXT NOT NULL
+);
+CREATE INDEX projects_workspace ON projects(workspace_id);
+CREATE INDEX projects_root ON projects(root_id);
+
+CREATE TABLE project_stacks (
+  project_id           TEXT NOT NULL REFERENCES projects(id),
+  position             INTEGER NOT NULL,
+  stack                TEXT NOT NULL,
+  root                 TEXT NOT NULL,
+  framework            TEXT,
+  language             TEXT NOT NULL,
+  package_manager      TEXT,
+  manifest_name        TEXT,
+  manifest_description TEXT,
+  version              TEXT,
+  target_framework     TEXT,
+  monorepo             INTEGER NOT NULL DEFAULT 0,
+  scripts              TEXT NOT NULL DEFAULT '{}',  -- JSON Record<string, string>
+  dependencies         TEXT NOT NULL DEFAULT '[]',  -- JSON Dependency[]
+  PRIMARY KEY (project_id, position)
+);
+
+CREATE TABLE project_tags (
+  project_id  TEXT NOT NULL REFERENCES projects(id),
+  tag         TEXT NOT NULL COLLATE NOCASE,
+  PRIMARY KEY (project_id, tag)
+);
+
+CREATE TABLE settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL   -- JSON
+);
+`,
+  },
+];

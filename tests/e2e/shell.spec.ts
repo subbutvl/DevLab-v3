@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("opens on the projects page inside the shell", async ({ page }) => {
-  await page.goto("/");
+test("shows the projects page inside the shell", async ({ page }) => {
+  await page.goto("/projects");
 
-  await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
   await expect(page.getByText("No projects yet")).toBeVisible();
   await expect(page.getByRole("link", { name: "Library (Phase 3)" })).toHaveAttribute(

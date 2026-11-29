@@ -1,18 +1,14 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { addRoot } from "@/lib/ipc/roots";
+import { installMockIpc } from "@/lib/ipc/mock";
 import { renderApp } from "@/test/renderApp";
 
 describe("app shell", () => {
   beforeEach(() => {
-    mockIPC(
-      (cmd) => {
-        if (cmd === "plugin:app|version") return "9.9.9";
-        return undefined;
-      },
-      { shouldMockEvents: true },
-    );
+    installMockIpc(); // starts with no scan roots, like a fresh install
   });
   afterEach(() => {
     // Unmount before removing the IPC mock: unmount unregisters event listeners.
@@ -20,7 +16,14 @@ describe("app shell", () => {
     clearMocks();
   });
 
-  it("redirects / to the projects page inside the sidebar shell", async () => {
+  it("sends a first run (no scan roots) from / to onboarding", async () => {
+    const { router } = await renderApp("/");
+    expect(router.state.location.pathname).toBe("/onboarding");
+    expect(await screen.findByRole("heading", { name: "Welcome to DevLab" })).toBeInTheDocument();
+  });
+
+  it("redirects / to the projects page inside the sidebar shell once a root exists", async () => {
+    await addRoot();
     const { router } = await renderApp("/");
 
     expect(router.state.location.pathname).toBe("/projects");
@@ -48,7 +51,7 @@ describe("app shell", () => {
 
     expect(router.state.location.pathname).toBe("/settings/general");
     await user.click(await screen.findByRole("link", { name: "About" }));
-    expect(await screen.findByText("9.9.9")).toBeInTheDocument();
+    expect(await screen.findByText("0.1.0-mock")).toBeInTheDocument();
   });
 
   it("redirects an unknown settings section to general", async () => {
