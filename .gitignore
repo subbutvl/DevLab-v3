@@ -5,6 +5,9 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/schemas/
+# IDEs restore the .NET fixtures; the output contains local paths
+tests/fixtures/**/bin/
+tests/fixtures/**/obj/
 
 # test output
 coverage/
