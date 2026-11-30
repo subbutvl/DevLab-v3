@@ -53,15 +53,7 @@ impl Unsaved {
 
 /// The name comes from the webview, so it must not be able to change how the question reads.
 fn readable(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                    | '\u{2060}'..='\u{206f}' | '\u{feff}')
-        })
-        .take(MAX_NAME_CHARS)
-        .collect();
+    let safe = crate::security::text::readable(name, MAX_NAME_CHARS);
     if safe.trim().is_empty() {
         "A file".to_string()
     } else {

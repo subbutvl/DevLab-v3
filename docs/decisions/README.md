@@ -11,6 +11,7 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0005](0005-ai-library-git-repo.md) | AI context library is a git repo; kits tracked by default | Accepted |
 | [0006](0006-github-first.md) | GitHub only in v1; tokens in the OS keychain | Accepted |
 | [0007](0007-security-model.md) | Path allowlist, no general shell, trash-only deletes | Accepted |
+| [0008](0008-git-writes.md) | Git writes need a trusted repository | Accepted |
 
 Template:
 ```md

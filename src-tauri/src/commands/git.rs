@@ -82,7 +82,7 @@ async fn summarize(dir: PathBuf, skip: SkipDirs, limit: Duration) -> AppResult<O
 
 /// `.git` is a folder, or a file in worktrees and submodules. Links don't count, the same
 /// as in the scanner.
-fn has_git(dir: &Path) -> bool {
+pub(super) fn has_git(dir: &Path) -> bool {
     std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
 }
 

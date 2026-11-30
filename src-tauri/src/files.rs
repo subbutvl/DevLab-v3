@@ -93,6 +93,15 @@ pub fn in_project(project: &Path, relative: &str) -> AppResult<PathBuf> {
     }
 }
 
+/// Checks a `/`-separated path like [`in_project`], without looking at the disk: for git,
+/// where a path can be deleted or a link.
+pub fn check_relative(relative: &str) -> AppResult<()> {
+    relative
+        .split('/')
+        .try_for_each(check_part)
+        .map_err(|error| error.with_detail(relative))
+}
+
 fn check_part(part: &str) -> AppResult<()> {
     if is_git_name(part) {
         return Err(AppError::not_allowed(

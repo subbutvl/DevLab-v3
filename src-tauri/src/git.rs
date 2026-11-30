@@ -1,4 +1,5 @@
-//! Runs the system `git`, read-only (ADR-0003).
+//! Runs the system `git` (ADR-0003). Everything here only reads; `write` is the one
+//! exception, with its own rules (ADR-0008).
 //!
 //! DevLab runs git on its own in every project, including ones the user only downloaded.
 //! A repository's config can make even read-only git commands run programs, so every call:
@@ -9,6 +10,9 @@
 //!
 //! Overrides are passed as `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`. With `-c key=value`,
 //! git splits at the first `=`, so a filter named `a=b` would escape its override.
+
+pub mod changes;
+pub mod write;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use std::collections::HashSet;
@@ -21,9 +25,13 @@ use tokio::process::Command;
 /// For everything DevLab asks git about one project (SPEC-phase-1.md §8).
 pub const SUMMARY_TIMEOUT: Duration = Duration::from_secs(5);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+/// Something the user is waiting for, like the list of changes.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_STDOUT: u64 = 8 * 1024 * 1024;
 const MAX_STDERR: u64 = 16 * 1024;
 const MAX_ERROR_CHARS: usize = 400;
+/// The output of a hook.
+const MAX_DETAIL_CHARS: usize = 8_000;
 
 /// These say where the user's own git setup is. Every other `GIT_*` variable is dropped:
 /// `GIT_DIR`, for example, would point each call at the wrong repository.
@@ -76,6 +84,8 @@ struct Output {
     code: Option<i32>,
     stdout: Vec<u8>,
     stderr: String,
+    /// There was more on stdout.
+    truncated: bool,
 }
 
 impl Output {
@@ -103,7 +113,25 @@ fn program() -> &'static str {
     "git"
 }
 
+/// For reading: nothing from the repository may run.
 fn command(args: &[&str], config: &[(String, String)]) -> Command {
+    let all_config = SAFE_CONFIG
+        .iter()
+        .copied()
+        .chain(config.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    let mut command = base_command(args, all_config);
+    command
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        // Partial clones fetch missing objects on demand. Older versions of git don't know
+        // the first variable; the second allows only a protocol that doesn't exist.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "none")
+        .env("LC_ALL", "C");
+    command
+}
+
+/// What reads and writes have in common: no inherited `GIT_*` settings, and no prompts.
+fn base_command<'a>(args: &[&str], config: impl Iterator<Item = (&'a str, &'a str)>) -> Command {
     let mut command = Command::new(program());
     for (name, _) in std::env::vars_os() {
         let upper = name.to_string_lossy().to_uppercase();
@@ -112,12 +140,8 @@ fn command(args: &[&str], config: &[(String, String)]) -> Command {
         }
     }
 
-    let all_config = SAFE_CONFIG
-        .iter()
-        .copied()
-        .chain(config.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     let mut count = 0;
-    for (key, value) in all_config {
+    for (key, value) in config {
         command.env(format!("GIT_CONFIG_KEY_{count}"), key);
         command.env(format!("GIT_CONFIG_VALUE_{count}"), value);
         count += 1;
@@ -127,12 +151,6 @@ fn command(args: &[&str], config: &[(String, String)]) -> Command {
         .env("GIT_CONFIG_COUNT", count.to_string())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        // Partial clones fetch missing objects on demand. Older versions of git don't know
-        // the first variable; the second allows only a protocol that doesn't exist.
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_ALLOW_PROTOCOL", "none")
-        .env("LC_ALL", "C")
         .arg("--no-pager")
         .args(args)
         .stdin(Stdio::null())
@@ -163,7 +181,20 @@ async fn run(command: Command) -> AppResult<Output> {
     run_with_input(command, None).await
 }
 
-async fn run_with_input(mut command: Command, input: Option<&[u8]>) -> AppResult<Output> {
+async fn run_with_input(command: Command, input: Option<&[u8]>) -> AppResult<Output> {
+    let output = run_limited(command, input, MAX_STDOUT).await?;
+    if output.truncated {
+        return Err(failed("This repository has too many changes to list."));
+    }
+    Ok(output)
+}
+
+/// Keeps up to `max_stdout` bytes and says if there was more.
+async fn run_limited(
+    mut command: Command,
+    input: Option<&[u8]>,
+    max_stdout: u64,
+) -> AppResult<Output> {
     if input.is_some() {
         command.stdin(Stdio::piped());
     }
@@ -191,17 +222,15 @@ async fn run_with_input(mut command: Command, input: Option<&[u8]>) -> AppResult
     };
     let ((), stdout, stderr, status) = tokio::try_join!(
         write,
-        read_capped(stdout, MAX_STDOUT),
+        read_capped(stdout, max_stdout),
         read_capped(stderr, MAX_STDERR),
         child.wait(),
     )
     .map_err(|error| failed("Couldn't read git's output.").with_detail(error.to_string()))?;
 
-    let (stdout, too_long) = stdout;
-    if too_long {
-        return Err(failed("This repository has too many changes to list."));
-    }
+    let (stdout, truncated) = stdout;
     Ok(Output {
+        truncated,
         code: status.code(),
         stdout,
         stderr: String::from_utf8_lossy(&stderr.0).into_owned(),
@@ -215,12 +244,17 @@ async fn run_in(repo: &Path, args: &[&str], config: &[(String, String)]) -> AppR
 
 fn command_in(repo: &Path, args: &[&str], config: &[(String, String)]) -> Command {
     let mut command = command(&[], config);
+    set_repo(&mut command, repo, args);
+    command
+}
+
+/// Adds the repository and what to do in it.
+fn set_repo(command: &mut Command, repo: &Path, args: &[&str]) {
     command.arg("-C").arg(repo).args(args);
     // Never look for a repository above the project folder.
     if let Some(parent) = repo.parent() {
         command.env("GIT_CEILING_DIRECTORIES", parent);
     }
-    command
 }
 
 async fn with_timeout<T>(
@@ -501,9 +535,32 @@ fn has_plain_host(authority: &str) -> bool {
     }
 }
 
+/// Like [`clean_message`], but keeps the lines. For the output of hooks: the end of it
+/// usually says what went wrong.
+fn clean_lines(text: &str) -> String {
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let visible: String = line
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\t')
+                .collect();
+            let indent: String = visible.chars().take_while(|c| c.is_whitespace()).collect();
+            indent + &clean_words(&visible)
+        })
+        .collect();
+    let text = lines.join("\n").trim_matches('\n').to_string();
+    let skip = text.chars().count().saturating_sub(MAX_DETAIL_CHARS);
+    text.chars().skip(skip).collect()
+}
+
 /// Git's error text, made safe to show and store: no credentials, one line, limited length.
 fn clean_message(stderr: &str) -> String {
-    let words: Vec<String> = stderr
+    clean_words(stderr).chars().take(MAX_ERROR_CHARS).collect()
+}
+
+fn clean_words(text: &str) -> String {
+    let words: Vec<String> = text
         .split_whitespace()
         .map(|word| {
             if word.contains("://") || word.contains('@') {
@@ -514,7 +571,7 @@ fn clean_message(stderr: &str) -> String {
             }
         })
         .collect();
-    words.join(" ").chars().take(MAX_ERROR_CHARS).collect()
+    words.join(" ")
 }
 
 #[cfg(test)]

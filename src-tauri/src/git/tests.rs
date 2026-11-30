@@ -3,15 +3,15 @@ use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
-struct Repo {
+pub(super) struct Repo {
     _dir: TempDir,
     /// Outside the repository. Attack payloads create `ran-*` files here.
-    base: PathBuf,
-    path: PathBuf,
+    pub(super) base: PathBuf,
+    pub(super) path: PathBuf,
 }
 
 impl Repo {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let base = dunce::canonicalize(dir.path()).unwrap();
         let path = base.join("repo");
@@ -31,7 +31,7 @@ impl Repo {
     }
 
     /// Plain git, without DevLab's protections.
-    fn git(&self, args: &[&str]) {
+    pub(super) fn git(&self, args: &[&str]) {
         let output = std::process::Command::new(program())
             .arg("-C")
             .arg(&self.path)
@@ -46,13 +46,13 @@ impl Repo {
         );
     }
 
-    fn write(&self, name: &str, text: &str) {
+    pub(super) fn write(&self, name: &str, text: &str) {
         let file = self.path.join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
     }
 
-    fn commit(&self, message: &str) {
+    pub(super) fn commit(&self, message: &str) {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", message]);
     }
@@ -62,13 +62,13 @@ impl Repo {
     }
 
     /// A shell command that leaves proof that it ran. Git runs these with its own `sh`.
-    fn payload(&self, name: &str) -> String {
+    pub(super) fn payload(&self, name: &str) -> String {
         let marker = self.base.join(format!("ran-{name}"));
         let marker = marker.to_string_lossy().replace('\\', "/");
         format!("echo x > '{marker}'; cat")
     }
 
-    fn payloads_run(&self) -> Vec<String> {
+    pub(super) fn payloads_run(&self) -> Vec<String> {
         fs::read_dir(&self.base)
             .unwrap()
             .filter_map(|entry| entry.unwrap().file_name().into_string().ok())

@@ -14,6 +14,8 @@ pub enum ErrorCode {
     GitFailed,
     LaunchFailed,
     InvalidInput,
+    /// Git may not change the repository yet (`security/trusted.rs`).
+    NotTrusted,
     /// Someone else changed it, or the name is taken.
     Conflict,
     Io,
