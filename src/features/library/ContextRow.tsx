@@ -1,16 +1,10 @@
-import { memo, type KeyboardEvent } from "react";
+import { memo } from "react";
 import type { ContextFile } from "@/core/context/find";
 import { basename, relDirname } from "@/core/paths";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatDateTime, formatRelativeTime } from "@/lib/utils/format";
 import { ITEM_TYPE_INFO } from "./itemTypes";
-
-/** They have to stay the same while the list scrolls. */
-export interface ContextRowHandlers {
-  onFocus: (key: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLElement>, index: number) => void;
-  onSelect: (key: string) => void;
-}
+import type { RowHandlers } from "./useRowList";
 
 export interface ContextRowProps {
   file: ContextFile;
@@ -21,7 +15,7 @@ export interface ContextRowProps {
   active: boolean;
   /** Its preview is shown. */
   selected: boolean;
-  handlers: ContextRowHandlers;
+  handlers: RowHandlers;
 }
 
 export const CONTEXT_ROW_HEIGHT = 40;

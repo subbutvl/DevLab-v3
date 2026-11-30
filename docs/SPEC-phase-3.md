@@ -46,7 +46,15 @@ These apply to every milestone. Each one needs tests that try to break it.
 - The list is read again after 5 minutes when the page is opened, when the projects or ignore patterns change, and with Refresh.
 
 ## 3. Comparing (M16, read-only)
-Files with the same normalized content are grouped. Similar ones (line similarity of at least 0.8) are suggested. Two files can be compared side by side.
+- **Compare** is a second view of the Library page. It's part of the address, so going back works.
+- **Same content:** line endings, a BOM, spaces at the end of lines and empty lines at the end don't count.
+- **Similar:** the lines in both files are at least 80% of all the different lines in either. Blank lines, indentation, order and repeated lines don't count. Only files of the same type can match.
+- **Groups:** the versions are sorted by their number of files. Each one joins the most similar main version before it, or becomes a main version itself. So every file is similar to its main version, and small changes can't add up to a group of very different files.
+- **The list** shows each group with its main version first, then the same files, then the most similar ones. Each file shows how it compares with the main version. Different texts never show 100%: with the same lines in another order, it says "Other order". Groups with the most files come first.
+- **Side by side:** a file is compared with the main version of its group. Any file can be kept on the left and compared with the others, also from other groups. Changed lines are next to each other, with `-` and `+`, and long lines wrap. With more than 2,000 differences, the part that differs isn't lined up, and the view says so.
+- **Not compared,** with their number shown: MCP settings (never read here, §1.3), files over 256 KB, what would take the total over 64 MB, empty files, files that aren't text, and files that can't be read.
+- It shows its progress, pauses often so that the page doesn't freeze, and stops when the page is left. A new search compares the files again. Contents only stay in memory while it runs.
+- The keyboard works as in the list of files. Headings are skipped.
 
 ## 4. The library (M17)
 - **Setup:** create a library, or choose an existing one. The layout is in ARCHITECTURE.md. An optional remote URL is checked as in SPEC-phase-2 §5.

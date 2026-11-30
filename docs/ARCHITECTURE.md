@@ -416,7 +416,9 @@ devlab-library/
 
 **Finding files (M15).** `core/context/patterns.ts` has the patterns and their types, and `core/context/find.ts` combines the projects and lists the files of a nested project only once. Rust (`context.rs`) checks the patterns, walks one project and says which pattern each file fits, so only one place decides that. Only folders that can contain a match are read. The results stay in memory (TanStack Query). Previews use `files_open`, like the Files tab, and MCP settings are only read when the user asks.
 
-**Comparing and adding (M16 and M17).** Grouping uses the normalized content hash for exact duplicates and line similarity (Jaccard ≥ 0.8) for near-duplicates. A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
+**Comparing (M16).** `core/context/compare.ts` reads the files with `files_open`, which never follows links, and groups the same normalized contents. `core/context/similar.ts` then groups similar ones by their lines (Jaccard ≥ 0.8) around main versions. It only compares files that share one of their rarest lines ("prefix filtering"). Tests check that the result is the same as comparing with every main version. A checkpoint lets the page draw about every 12 ms, and stops the work when the query is cancelled. `core/context/lineDiff.ts` compares two texts line by line (Myers), with a limit of 2,000 differences.
+
+**Adding (M17).** A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

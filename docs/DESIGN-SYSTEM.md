@@ -162,6 +162,8 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - The list takes up 40% of the width (at least 320 px), with 40 px rows: the type's icon, the name (mono), the project and folder below it, and the date and size on the right. It's a grid with one row in the tab order.
 - Each type has an icon with its name as the tooltip and accessible name (`features/library/itemTypes.ts`).
 - What is missing from the list is said in an amber notice above it.
+- **Compare:** the list takes up a third of the width (at least 288 px). Each group has a heading with its type, name and numbers of files and versions. Its files are indented, with the comparison on the right.
+- **Side by side:** two equal columns in mono with 18 px lines, line numbers, and a rose `-` on the left or an emerald `+` on the right. Where one side has no line, its background is muted. A pin keeps a file on the left.
 - Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
 
 ### File tree and code

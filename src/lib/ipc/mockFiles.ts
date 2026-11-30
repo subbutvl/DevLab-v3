@@ -3,7 +3,7 @@
  * them. They are kept in memory, and can be changed.
  */
 
-import { MOCK_CONTEXT_TEXTS } from "./mockContext";
+import { MOCK_CONTEXT_TEXTS, readMockContext } from "./mockContext";
 
 interface MockEntry {
   name: string;
@@ -177,7 +177,8 @@ export function createMockFiles(projectFiles: Readonly<Record<string, string>>) 
       if (file === "data.bin") return opened({ kind: "binary" }, 2_048);
       if (file === "video.txt") return opened({ kind: "tooLarge" }, 5 * 1024 * 1024);
       if (folders.has(file)) return opened({ kind: "folder" }, 0);
-      const text = texts.get(file) ?? fail("NOT_FOUND", "Couldn't open this file.");
+      const text =
+        texts.get(file) ?? readMockContext(file) ?? fail("NOT_FOUND", "Couldn't open this file.");
       const locked = !EDITABLE.test(split(file).name)
         ? "type"
         : file === "mixed.md"

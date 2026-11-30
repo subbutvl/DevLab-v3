@@ -11,6 +11,8 @@ export const queryKeys = {
       projects: readonly { id: string; name: string; path: string }[],
       ignorePatterns: readonly string[],
     ) => ["context", "found", projects, ignorePatterns] as const,
+    /** Belongs to one search. */
+    compared: (foundAt: number) => ["context", "compared", foundAt] as const,
   },
   /** The global shortcut and the tray. */
   desktop: ["desktop"] as const,

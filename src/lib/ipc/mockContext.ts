@@ -8,6 +8,8 @@
 const MANY_KEY = "devlab.mock.contextMany";
 /** Set in localStorage: "api" can't be read, and "web-app" reaches a limit. */
 const PROBLEMS_KEY = "devlab.mock.contextProblems";
+/** Set in localStorage: there are also files that can be compared. */
+const COMPARE_KEY = "devlab.mock.contextCompare";
 /** Set in localStorage: there are no files. */
 const NONE_KEY = "devlab.mock.contextNone";
 
@@ -32,6 +34,33 @@ export const MOCK_CONTEXT_TEXTS: Readonly<Record<string, string>> = {
   "DESIGN-SYSTEM.md": "# Design system\n",
 };
 
+const RULES = Array.from({ length: 20 }, (_, index) => `- Rule number ${String(index + 1)}`);
+
+/** "base" and "copy" only differ in what people don't see. "near" has three rules fewer. */
+const COMPARED: Readonly<Record<string, readonly (readonly [path: string, text: string])[]>> = {
+  "web-app": [
+    [".cursor/rules/base.mdc", `${RULES.join("\n")}\n`],
+    [".cursor/rules/other.mdc", "Nothing like the others.\n"],
+  ],
+  api: [
+    [".cursor/rules/copy.mdc", `${RULES.join("  \r\n")}\r\n`],
+    [".cursor/rules/near.mdc", `${RULES.slice(3).join("\n")}\n`],
+    [".cursor/rules/more.mdc", `${RULES.join("\n")}\n- One more rule\n`],
+  ],
+};
+
+/** Texts that aren't in the list above. Every 50th spec is similar. */
+export function readMockContext(path: string): string | undefined {
+  const compared = Object.values(COMPARED).flat();
+  const found = compared.find(([name]) => name === path);
+  if (found) return found[1];
+  const number = /^docs\/specs\/spec-(\d+)\.md$/.exec(path)?.[1];
+  if (number === undefined) return undefined;
+  const family = String(Number(number) % 50);
+  const shared = Array.from({ length: 10 }, (_, index) => `Family ${family}, ${String(index)}`);
+  return [...shared, `Spec ${number}`].join("\n");
+}
+
 export function findMockContext(project: string, patterns: unknown) {
   const name = project.slice(project.lastIndexOf("/") + 1);
   if (localStorage.getItem(NONE_KEY) !== null) return { files: [], incomplete: false };
@@ -51,8 +80,11 @@ export function findMockContext(project: string, patterns: unknown) {
     `docs/specs/spec-${String(index + 1)}.md`,
     "docs/specs/**",
   ]);
+  const compared = (localStorage.getItem(COMPARE_KEY) === null ? [] : (COMPARED[name] ?? [])).map(
+    ([path]): readonly [string, string] => [path, ".cursor/rules/**/*.mdc"],
+  );
   return {
-    files: [...(FILES[name] ?? []), ...more].map(([path, glob], index) => ({
+    files: [...(FILES[name] ?? []), ...compared, ...more].map(([path, glob], index) => ({
       path,
       pattern: globs.indexOf(glob),
       sizeBytes: MOCK_CONTEXT_TEXTS[path]?.length ?? 100,
