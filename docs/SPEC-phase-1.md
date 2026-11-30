@@ -84,7 +84,7 @@ Details:
 
 ## 5. Project detail (`/projects/$projectId`)
 - **Header:** back link, stack icon, name, status badge, favorite and pin toggles, actions (Editor, Terminal, Reveal, ⋯).
-- **Tabs:** **Overview** (Phase 1); Files (Phase 2) is in [SPEC-phase-2.md](SPEC-phase-2.md); Git appears disabled with a "Phase 2" tooltip; AI Context with "Phase 3".
+- **Tabs:** **Overview** (Phase 1); Files and Git (Phase 2) are in [SPEC-phase-2.md](SPEC-phase-2.md); AI Context appears disabled with a "Phase 3" tooltip.
 - **Overview layout:** two columns (left 320 px, right flexible).
   - **Left:**
     - Info: path (copy button), workspace (dropdown), activity (with source), added date, last scanned.

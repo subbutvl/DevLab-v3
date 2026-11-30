@@ -1,5 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createMockFiles } from "./mockFiles";
+import { createMockGit } from "./mockGit";
 import { handleMockSql } from "./mockSql";
 
 /**
@@ -138,11 +139,17 @@ function str(args: Record<string, unknown>, key: string): string {
   return value;
 }
 
+function strings(args: Record<string, unknown>, key: string): string[] {
+  const value = args[key];
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
 export function installMockIpc(): void {
   let roots: MockRoot[] = [];
   let added = 0;
   let customApps: ReturnType<typeof mockApp>[] = [];
   const files = createMockFiles(MOCK_FILES);
+  const git = createMockGit();
 
   mockIPC(
     (cmd, payload) => {
@@ -188,6 +195,28 @@ export function installMockIpc(): void {
           if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
           return mockGitSummary(path);
         }
+        case "git_changes":
+          return git.changes(str(args, "project"));
+        case "git_diff": {
+          const original = args["original"];
+          return git.diff(
+            str(args, "path"),
+            typeof original === "string" ? original : null,
+            args["staged"] === true,
+          );
+        }
+        case "git_stage":
+          return git.stage(str(args, "project"), strings(args, "paths"));
+        case "git_unstage":
+          return git.unstage(str(args, "project"), strings(args, "paths"));
+        case "git_commit":
+          return git.commit(str(args, "project"), str(args, "subject"));
+        case "git_trust":
+          return git.trust(str(args, "project"));
+        case "git_trusted_list":
+          return git.trustedList();
+        case "git_untrust":
+          return git.untrust(str(args, "path"));
         case "activity_newest_mtime": {
           const path = str(args, "path");
           if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
@@ -268,6 +297,7 @@ export function installMockIpc(): void {
         case "data_reset":
           roots = [];
           customApps = [];
+          git.reset();
           return null;
 
         case "scan_cancel":

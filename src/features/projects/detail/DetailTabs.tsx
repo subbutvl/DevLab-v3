@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { UnsavedDot } from "@/components/common/UnsavedDot";
 import { cn } from "@/lib/utils";
 
-export type DetailTab = "overview" | "files";
+export type DetailTab = "overview" | "files" | "git";
 
 const tabClass =
   "flex h-8 items-center gap-1.5 border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -11,12 +11,10 @@ const tabClass =
 const TABS: readonly { id: DetailTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "files", label: "Files" },
+  { id: "git", label: "Git" },
 ];
 
-const LATER = [
-  { label: "Git", phase: "Phase 2" },
-  { label: "AI Context", phase: "Phase 3" },
-];
+const LATER = [{ label: "AI Context", phase: "Phase 3" }];
 
 export interface DetailTabsProps {
   active: DetailTab;

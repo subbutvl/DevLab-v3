@@ -10,6 +10,13 @@ export const queryKeys = {
   },
   git: {
     version: ["git", "version"] as const,
+    /** Everything that depends on a repository or on trust, but not the version. */
+    all: ["gitRepo"] as const,
+    trusted: ["gitRepo", "trusted"] as const,
+    repo: (projectPath: string) => ["gitRepo", projectPath] as const,
+    changes: (projectPath: string) => ["gitRepo", projectPath, "changes"] as const,
+    diff: (projectPath: string, key: string, original: string | null) =>
+      ["gitRepo", projectPath, "diff", key, original] as const,
   },
   /** Rust allowlist merged with SQLite metadata. */
   scanRoots: {

@@ -3,6 +3,7 @@ export const SETTINGS_SECTIONS = [
   { id: "general", label: "General" },
   { id: "roots", label: "Scan roots" },
   { id: "apps", label: "Apps" },
+  { id: "git", label: "Git" },
   { id: "activity", label: "Activity" },
   { id: "about", label: "About" },
 ] as const;

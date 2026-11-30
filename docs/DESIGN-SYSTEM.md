@@ -137,6 +137,13 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Code blocks use GitHub's light and dark colors, matching the app theme (`src/markdown.css`).
 - Raw HTML is dropped, and links open in the system browser. Images are never loaded: each becomes a link to the web or to its preview in the Files tab. An image inside a link, such as a badge, shows as its text. There's no "Load images" button until that can be done safely (ADR-0007 §5).
 
+### Git changes and diffs
+- The list is 320 px wide, with 28 px rows and a heading for each group. It's a grid with one row in the tab order.
+- Each file has git's letter (A, M, D, R, C, T, or ! for a conflict) in a semantic color, with its name as the tooltip and accessible name. Deleted files are also struck through. Then come its name and its folder (muted), both in mono.
+- Plus stages and minus unstages, for a file or for its whole group.
+- Diffs are unified, with 18 px rows in mono and two columns of line numbers. Added lines have an emerald background and `+`, deleted lines a rose one and `-`, so color is never the only sign. Long lines scroll sideways.
+- The commit form is below the list, and takes up at most two thirds of the height. It says who commits, or why committing isn't possible. Errors are shown above the message, with the output and hand-off buttons, and can be closed.
+
 ### File tree and code
 - Tree rows are 26 px high, with 12 px per level. Folders have an arrow, links have their own icon, and names are in mono. Ignored files are dimmed and in italics.
 - It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.

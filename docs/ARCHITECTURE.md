@@ -234,7 +234,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 
 ## IPC contract
 - All commands go through `src/lib/ipc/*`. Results are validated with zod; no raw `invoke()` calls in features.
-- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "CONFLICT" | "IO", message, detail? }`.
+- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "NOT_TRUSTED" | "CONFLICT" | "IO", message, detail? }`.
 - Long-running commands send events (`scan://progress`, later `git://progress`, `scaffold://output`) and can be cancelled through a token.
 
 **Phase 1 commands:**
@@ -256,7 +256,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `apps_list()` | Known and custom editors and terminals, and whether each is installed |
 | `apps_add_custom(kind, label, args)` / `apps_remove_custom(id)` | Adding opens a native file picker, then a native confirmation; returns `false` if either is cancelled |
 | `data_folder()` / `data_folder_reveal()` | DevLab's data folder |
-| `data_reset()` | Forgets the scan roots and custom programs. `src/db/reset.ts` empties the database first |
+| `data_reset()` | Forgets the scan roots, custom programs and trusted repositories. `src/db/reset.ts` empties the database first |
 
 **Phase 2 commands so far.** Each takes a project folder and a `/`-separated path inside it, checked by `files::in_project` ([ADR-0007](decisions/0007-security-model.md) §9):
 
@@ -276,7 +276,20 @@ For text, `files_open` also returns the `version`, and `locked`: why the file ca
 
 **Unsaved changes** are in `lib/stores/draft.ts`, not in the editor, because a refresh or a missing folder can close the editor. They are only kept in memory, as they can come from an `.env` file. There is at most one draft. `UnsavedGuard` asks before every navigation away from it. Rust asks before the window closes, in a native dialog (`unsaved.rs`), so that still works if the webview doesn't respond. "Quit" in the menu closes the window, so it asks too.
 
-The rest of Phase 2 adds `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
+**Git changes.** Paths are relative to the project. The first two only read, and run nothing from the repository. The next three fail with `NOT_TRUSTED` until the user trusts it ([ADR-0008](decisions/0008-git-writes.md)):
+
+| Command | Purpose |
+|---|---|
+| `git_changes(project)` | Up to 5,000 changes and their total, the branch, the operation in progress, the name and email for commits, and whether the repository is trusted |
+| `git_diff(project, path, original, staged)` | One file's diff as `{ text, truncated }`, up to 1 MB. New files have none, so the tab uses `files_open` |
+| `git_stage(project, paths)` / `git_unstage(project, paths)` | Checks first that every path is still such a change. Otherwise, nothing happens. At most 2 minutes |
+| `git_commit(project, subject, body)` | Commits what is staged and returns the short hash. At most 10 minutes, because hooks run |
+| `git_trust(project)` | Asks in a native dialog, and returns whether the repository is trusted now |
+| `git_trusted_list()` / `git_untrust(path)` | Settings → Git |
+
+Commit messages that aren't committed yet are in `lib/stores/commit.ts`, by project and only in memory. Closing DevLab doesn't ask about them.
+
+The rest of Phase 2 adds commands to fetch, pull and push, for branches, and for the history.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
@@ -296,7 +309,9 @@ The rest of Phase 2 adds `git_status`, `git_stage`, `git_unstage`, `git_commit`,
 
 `git::ignored` sends names through stdin with `./` in front of each. This way, no name can act as an option or as special path syntax (`check-ignore` doesn't support `--literal-pathspecs`).
 
-The tests run real attacks and check that plain git falls for them. Phase 2 commands that write (`commit`, `push`…) need the user's hooks and network access, so they must only run when the user asks, with their own rules.
+The tests run real attacks and check that plain git falls for them.
+
+**Writing (`git/write.rs`, [ADR-0008](decisions/0008-git-writes.md)).** Writes only run when the user asks, and only in a trusted repository: each one needs a `Trusted` value, which only `TrustedRepos::check` creates. The list is in `trusted-repos.json`, next to `roots.json`. Hooks, filters and signing run as in a terminal, because turning off filters would store the wrong content. There are still no prompts, editors or inherited `GIT_*` variables. Only one write runs at a time in each repository. Reading stays the same in trusted repositories.
 
 Known limits:
 - If filters are set up in a repository's own config (`git lfs install --local`), some unchanged files can show as changed.

@@ -7,6 +7,7 @@ export const appErrorCodeSchema = z.enum([
   "GIT_FAILED",
   "LAUNCH_FAILED",
   "INVALID_INPUT",
+  "NOT_TRUSTED",
   "CONFLICT",
   "IO",
 ]);

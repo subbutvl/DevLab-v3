@@ -83,6 +83,7 @@ export function ResetData() {
                       <li>all workspaces</li>
                       <li>all scan roots</li>
                       <li>custom programs</li>
+                      <li>which repositories you trust</li>
                       <li>all settings</li>
                     </ul>
                     <span>Your project folders and files on disk are not touched.</span>

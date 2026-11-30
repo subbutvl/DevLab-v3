@@ -4,6 +4,7 @@ import { statusFor, type StatusThresholds } from "@/core/activity/status";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import { FilesTab } from "@/features/files";
+import { GitTab } from "@/features/git";
 import { useMarkOpened } from "@/features/launch";
 import { useNow } from "@/lib/hooks/useNow";
 import { useDraftStore } from "@/lib/stores/draft";
@@ -63,11 +64,11 @@ export function ProjectDetail(props: ProjectDetailProps) {
     void navigate({
       to: "/projects/$projectId",
       params: { projectId: project.id },
-      search: next === "files" ? { tab: "files" } : {},
+      search: next === "overview" ? {} : { tab: next },
     });
   };
 
-  const { actions, refreshing, dialogs } = useProjectActions({
+  const { actions, refreshing, refreshQuietly, dialogs } = useProjectActions({
     workspaces,
     onConfirmed: (kind) => {
       if (kind === "remove") void navigate({ to: "/projects" });
@@ -105,6 +106,26 @@ export function ProjectDetail(props: ProjectDetailProps) {
             editorLabel={actions.editorLabel(project)}
             onOpenEditor={() => {
               actions.openEditor(project);
+            }}
+          />
+        </div>
+      ) : tab === "git" ? (
+        <div id={panelId} role="tabpanel" aria-label="Git" className="flex min-h-0 flex-1 flex-col">
+          <GitTab
+            project={project}
+            unavailable={whyUnavailable(project)}
+            handOff={{
+              editorLabel: actions.editorLabel(project),
+              openEditor: () => {
+                actions.openEditor(project);
+              },
+              terminalLabel: actions.terminalLabel,
+              openTerminal: () => {
+                actions.openTerminal(project);
+              },
+            }}
+            onCommitted={() => {
+              refreshQuietly(project);
             }}
           />
         </div>
