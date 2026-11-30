@@ -25,7 +25,8 @@ use std::path::Path;
 /// Why something wasn't moved to the trash.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// It can't be recycled. It may have been deleted instead.
+    /// It can't be recycled. It may have been deleted instead. Only Windows reports this.
+    #[cfg_attr(not(windows), allow(dead_code))]
     NotRecycled,
     Other(String),
 }
