@@ -1,12 +1,12 @@
-import { Loader2, TriangleAlert, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { commitProblem, type RepoChanges } from "@/core/git/changes";
-import { AppError } from "@/lib/ipc/errors";
 import { NO_MESSAGE, useCommitStore } from "@/lib/stores/commit";
 import { pluralize } from "@/lib/utils/format";
+import { GitError } from "./GitError";
 import { useGitAction } from "./queries";
 
 export interface CommitFormProps {
@@ -62,37 +62,13 @@ export function CommitForm({ project, info, onCommitted, handOff }: CommitFormPr
       }}
     >
       {error ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-2 rounded-md border border-destructive/40 p-2"
-        >
-          <p className="flex items-start gap-2 text-small">
-            <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-            <span className="flex-1">{error.message}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              title="Close"
-              aria-label="Close the error"
-              onClick={() => {
-                mutation.reset();
-              }}
-            >
-              <X aria-hidden />
-            </Button>
-          </p>
-          {error instanceof AppError && error.detail ? (
-            <pre
-              tabIndex={0}
-              aria-label="Output"
-              className="max-h-32 overflow-auto rounded bg-muted/40 p-2 font-mono text-caption whitespace-pre-wrap"
-            >
-              {error.detail}
-            </pre>
-          ) : null}
-          {handOff}
-        </div>
+        <GitError
+          error={error}
+          onClose={() => {
+            mutation.reset();
+          }}
+          handOff={handOff}
+        />
       ) : null}
       <Input
         aria-label="Commit message"

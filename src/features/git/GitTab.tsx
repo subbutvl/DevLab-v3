@@ -1,4 +1,4 @@
-import { Check, Code, GitBranch, RotateCcw, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Check, Code, GitBranch, SquareTerminal, TriangleAlert } from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
@@ -16,6 +16,7 @@ import { useGitVersion } from "@/features/activity";
 import { ChangesList } from "./ChangesList";
 import { CommitForm } from "./CommitForm";
 import { DiffPane } from "./DiffPane";
+import { SyncBar } from "./SyncBar";
 import { useChanges, useGitAction, useRefreshChanges, useRefreshOnFocus } from "./queries";
 
 export interface HandOffActions {
@@ -30,10 +31,11 @@ export interface GitTabProps {
   /** Why its folder can't be read, or null. */
   unavailable: string | null;
   handOff: HandOffActions;
-  onCommitted: () => void;
+  /** After a commit, or an action with the remote or branches. */
+  onChanged: () => void;
 }
 
-/** A project's git changes (SPEC-phase-2.md §4). */
+/** A project's git changes, remote and branches (SPEC-phase-2.md §4 and §5). */
 export function GitTab(props: GitTabProps) {
   const { project, unavailable } = props;
   const version = useGitVersion();
@@ -73,7 +75,7 @@ function HandOff({ editorLabel, openEditor, terminalLabel, openTerminal }: HandO
   );
 }
 
-function Repository({ project, handOff, onCommitted }: GitTabProps) {
+function Repository({ project, handOff, onChanged }: GitTabProps) {
   const changes = useChanges(project.path);
   const refresh = useRefreshChanges(project.path);
   useRefreshOnFocus(refresh);
@@ -103,7 +105,7 @@ function Repository({ project, handOff, onCommitted }: GitTabProps) {
       project={project}
       info={changes.data}
       onRefresh={() => void refresh()}
-      onCommitted={onCommitted}
+      onChanged={onChanged}
       handOff={buttons}
     />
   );
@@ -113,11 +115,11 @@ interface ChangesProps {
   project: Project;
   info: RepoChanges;
   onRefresh: () => void;
-  onCommitted: () => void;
+  onChanged: () => void;
   handOff: ReactNode;
 }
 
-function Changes({ project, info, onRefresh, onCommitted, handOff }: ChangesProps) {
+function Changes({ project, info, onRefresh, onChanged, handOff }: ChangesProps) {
   const { mutation, busy } = useGitAction(project.path);
   const [wanted, setWanted] = useState<ChangeItem | null>(null);
   const groups = useMemo(() => groupChanges(info.changes), [info.changes]);
@@ -146,6 +148,14 @@ function Changes({ project, info, onRefresh, onCommitted, handOff }: ChangesProp
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <SyncBar
+        projectPath={project.path}
+        changes={info}
+        busy={busy}
+        onRefresh={onRefresh}
+        onChanged={onChanged}
+        handOff={handOff}
+      />
       {notice ? (
         <div
           role="alert"
@@ -161,22 +171,6 @@ function Changes({ project, info, onRefresh, onCommitted, handOff }: ChangesProp
       ) : null}
       <div className="flex min-h-0 flex-1">
         <div className="flex w-80 shrink-0 flex-col border-r">
-          <div className="flex min-h-10 items-center gap-2 border-b px-3 py-1.5 text-small">
-            <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="truncate font-mono" title={info.branch ?? undefined}>
-              {info.branch ?? "Not on a branch"}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="ml-auto"
-              title="Refresh"
-              aria-label="Refresh the changes"
-              onClick={onRefresh}
-            >
-              <RotateCcw aria-hidden />
-            </Button>
-          </div>
           {items.length === 0 ? (
             <div className="min-h-0 flex-1 overflow-auto">
               <EmptyState icon={Check} title="No changes" hint="Everything is committed." />
@@ -191,7 +185,7 @@ function Changes({ project, info, onRefresh, onCommitted, handOff }: ChangesProp
               onToggle={toggle}
             />
           )}
-          <CommitForm project={project} info={info} onCommitted={onCommitted} handOff={handOff} />
+          <CommitForm project={project} info={info} onCommitted={onChanged} handOff={handOff} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           {selected ? (

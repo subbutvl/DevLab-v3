@@ -199,8 +199,7 @@ pub async fn pull(
         "--no-stat",
         &upstream.tracking,
     ];
-    let message =
-        "Git fetched the new commits, but couldn't update your files. They didn't change.";
+    let message = "Git fetched the new commits, but couldn't update your files.";
     change_files(repo, &args, message).await?;
     Ok(Pulled::Updated)
 }
@@ -343,7 +342,7 @@ pub async fn switch(repo: &Trusted, reference: &str, confirmed: bool) -> AppResu
     } else {
         args.push(&branch.name);
     }
-    let message = "Git couldn't switch to this branch. Nothing was overwritten.";
+    let message = "Git couldn't switch to this branch.";
     change_files(repo, &args, message).await
 }
 

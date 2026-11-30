@@ -24,11 +24,28 @@ But hooks and filters can do anything the user can do, and a repository may come
    - `git reset` unstages, because `git restore --staged` fails before the first commit. The files themselves don't change.
 8. **No work is lost.** There are no force options, and nothing discards changes. Conflicts can't be staged, because that would mark them as resolved. DevLab doesn't commit during a merge, rebase, cherry-pick or revert. Those are handed off.
 9. **The output of a failed command** is shown without control characters or credentials, and only its last 8,000 characters. Removing credentials works best for URLs: a hook could still print a secret in another form. The output isn't stored.
+10. **Git's defaults and settings can't lose work either.** These were all tested with git 2.56.1:
+
+    | What git can do | What DevLab does |
+    |---|---|
+    | Pulling and switching overwrite ignored files, such as `.env` (the default) | `--no-overwrite-ignore` |
+    | `merge.autoStash` and `mergeOptions` make a pull stash changes, leave conflict markers, or squash | `--ff-only --no-autostash --no-squash` |
+    | `remote.*.fetch` makes a fetch replace local branches, with their commits | Refuses to fetch or pull unless every target is in `refs/remotes/` |
+    | `fetch.pruneTags` deletes tags that only exist here | `--no-prune --no-prune-tags` |
+    | With `push.default=upstream`, a branch made from `origin/main` is pushed **to `main`** | Only pushes to the same name, with an explicit refspec and never with force |
+    | `push.followTags` and submodule settings push more than the branch | Turned off |
+    | Mirrors, groups of remotes, and a different remote for pushing | Refuses |
+
+11. **Stopping a write stops everything git started.** Stopping only `git.exe` let a cancelled push go through ([ARCHITECTURE.md](../ARCHITECTURE.md) → Stopping git). The `process-wrap` crate does this without `unsafe` code in DevLab.
+12. **Updating files can't be cancelled,** because stopping halfway would leave a mix of two versions. Only the network part of a pull can be.
 
 ## Consequences
 - The question is asked once for each repository, so people may stop reading it. It therefore only appears when they try to change something.
 - **Trust doesn't notice later changes.** After a pull, a hook folder inside the repository (such as `.husky/`) can contain different programs. Git in a terminal works the same way.
 - If a repository has filters in its own settings, some unchanged files can show as changed, because reading turns the filters off. Staging them still stores the right content.
 - Another program can change a file between the check and the write. Git then stages the new content, like in a terminal.
-- If a hook takes longer than 10 minutes, DevLab stops git, but the hook's own programs may keep running.
+- If a hook takes longer than 10 minutes, DevLab stops git and everything it started. Only programs that left git's process group or job can keep running.
+- **A cancelled push may already have arrived.** DevLab says so, and that fetching shows it.
+- Sign-in has to work without questions, for example with a saved password or an SSH agent. Otherwise it fails, and is handed off. An unknown SSH server also has to be accepted in a terminal first.
+- Branches and tags that were deleted on the remote stay in the list, because DevLab never prunes.
 - On macOS, apps that aren't started from a terminal have a shorter `PATH`. Hooks may then not find tools such as Node.js. The error is shown, with "Open in terminal".

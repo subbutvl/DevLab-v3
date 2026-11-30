@@ -87,7 +87,15 @@ Details:
   - Pull fast-forwards only. If the branches have diverged, it's handed off.
   - The first push of a branch asks for confirmation and sets `origin` as its upstream. The confirmation names the remote and branch.
   - Credentials never appear in progress, errors or logs.
+  - Stopping also stops everything git started. Only the network part of a pull can be cancelled. After a cancelled push, DevLab says that the commits may have arrived.
+  - Fetch uses the remote that the branch follows, or else `origin`, or else the only one. It never prunes.
+  - Push only goes to a branch with the same name. Otherwise, or with a mirror, a group of remotes or another remote for pushing, it's handed off. If the remote branch was deleted, pushing asks again.
+  - Fetch and pull are handed off if the repository's settings would change local branches or tags.
+  - Leaving the tab doesn't stop anything, and doesn't hide the progress or an error.
 - **Branches:** a list of local and remote branches with a filter. Switch to one, or create one from the current commit. Switching to a remote branch creates a local one that tracks it.
+- The list is a dialog like the command palette. Typing filters it, or names a new branch. It shows 100 results, from up to 2,000 branches. A remote branch is left out if there is a local one with its name.
+- A new branch can't have the name of a local one in different capitals, because both can be the same file. It can't be `@` either, because git can't switch back to it.
+- **Nothing ignored is overwritten:** by default, git would overwrite files such as `.env` when pulling or switching.
 - Switching with uncommitted changes asks first and lists them. Git refuses if a file would be overwritten; DevLab shows which and never forces it.
 
 ## 6. History (M13)

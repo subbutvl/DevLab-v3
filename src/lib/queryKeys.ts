@@ -14,6 +14,7 @@ export const queryKeys = {
     all: ["gitRepo"] as const,
     trusted: ["gitRepo", "trusted"] as const,
     repo: (projectPath: string) => ["gitRepo", projectPath] as const,
+    refs: (projectPath: string) => ["gitRepo", projectPath, "refs"] as const,
     changes: (projectPath: string) => ["gitRepo", projectPath, "changes"] as const,
     diff: (projectPath: string, key: string, original: string | null) =>
       ["gitRepo", projectPath, "diff", key, original] as const,

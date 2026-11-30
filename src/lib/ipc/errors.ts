@@ -9,6 +9,7 @@ export const appErrorCodeSchema = z.enum([
   "INVALID_INPUT",
   "NOT_TRUSTED",
   "CONFLICT",
+  "CANCELLED",
   "IO",
 ]);
 

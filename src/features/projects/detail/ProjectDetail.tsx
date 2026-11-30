@@ -124,7 +124,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
                 actions.openTerminal(project);
               },
             }}
-            onCommitted={() => {
+            onChanged={() => {
               refreshQuietly(project);
             }}
           />
