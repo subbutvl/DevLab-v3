@@ -50,15 +50,20 @@ export function useMarkOpened(): (id: string) => void {
   const queryClient = useQueryClient();
   return useCallback(
     (id) => {
+      const queryKey = queryKeys.projects.list;
       const now = new Date().toISOString();
       getDb()
         .then((db) => markProjectOpened(db, id, now))
-        .then(() => {
-          queryClient.setQueryData<Project[]>(queryKeys.projects.list, (projects) =>
+        .then(async () => {
+          queryClient.setQueryData<Project[]>(queryKey, (projects) =>
             projects?.map((project) =>
               project.id === id ? { ...project, lastOpenedAt: now } : project,
             ),
           );
+          // A read that is running may have started before the change, and would undo it here.
+          if (queryClient.isFetching({ queryKey, exact: true }) > 0) {
+            await queryClient.invalidateQueries({ queryKey, exact: true });
+          }
         })
         .catch((error: unknown) => {
           toastError("Couldn't remember that the project was opened", error);
