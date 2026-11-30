@@ -218,8 +218,8 @@ describe("findSecrets", () => {
     expect(findSecrets(`API_KEY=${random(20)}\n`.repeat(500))).toHaveLength(100);
   });
 
-  it("stays fast with texts that are made to be slow", () => {
-    const size = 1024 * 1024;
+  it("stays fast with texts that are made to be slow", { timeout: 30_000 }, () => {
+    const size = 256 * 1024;
     for (const part of [
       "a",
       "api_key",

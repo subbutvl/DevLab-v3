@@ -19,7 +19,7 @@ const startSchema = z.object({
   incomplete: z.boolean(),
 });
 
-const pageSchema = z.object({
+export const pageSchema = z.object({
   commits: z.array(
     z
       .object({

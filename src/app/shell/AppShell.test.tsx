@@ -42,7 +42,10 @@ describe("app shell", () => {
     await user.click(screen.getByRole("link", { name: "Library" }));
 
     expect(router.state.location.pathname).toBe("/library");
-    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
+    // The page loads its code first. That took 1.5 s on a busy computer.
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Library" }, { timeout: 4_000 }),
+    ).toBeInTheDocument();
   });
 
   it("navigates to settings and shows the app version", async () => {

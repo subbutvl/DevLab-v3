@@ -164,6 +164,9 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - What is missing from the list is said in an amber notice above it.
 - **Compare:** the list takes up a third of the width (at least 288 px). Each group has a heading with its type, name and numbers of files and versions. Its files are indented, with the comparison on the right.
 - **Side by side:** two equal columns in mono with 18 px lines, line numbers, and a rose `-` on the left or an emerald `+` on the right. Where one side has no line, its background is muted. A pin keeps a file on the left.
+- **My library:** the list looks like the list of files, with the name and description, or an amber "Not valid". Above it are the library's name and path (mono), with buttons to show its folder or use another library. The item's pane has the name, type, tags and description, then Content or History and a menu for the file.
+- **Item dialog:** up to 760 px wide, with the fields in two columns above the editor. In a small window, the editor gets smaller first, so that the buttons can always be seen.
+- **Secret check:** with findings, a `destructive` box between the editor and the buttons, with a checkbox to confirm them. A long list scrolls inside it. Without findings, one muted line. It never says that a text is safe.
 - Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
 
 ### File tree and code

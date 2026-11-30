@@ -256,7 +256,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `apps_list()` | Known and custom editors and terminals, and whether each is installed |
 | `apps_add_custom(kind, label, args)` / `apps_remove_custom(id)` | Adding opens a native file picker, then a native confirmation; returns `false` if either is cancelled |
 | `data_folder()` / `data_folder_reveal()` | DevLab's data folder |
-| `data_reset()` | Forgets the scan roots, custom programs and trusted repositories, and turns off the shortcut, the tray icon and watching. `src/db/reset.ts` empties the database first |
+| `data_reset()` | Forgets the scan roots, custom programs, trusted repositories and where the library is (its folder stays), and turns off the shortcut, the tray icon and watching. `src/db/reset.ts` empties the database first |
 
 **Phase 2 commands so far.** Each takes a project folder and a `/`-separated path inside it, checked by `files::in_project` ([ADR-0007](decisions/0007-security-model.md) §9):
 
@@ -380,6 +380,7 @@ Known limits:
 **Library layout on disk** (a git repo):
 ```
 devlab-library/
+├── .gitattributes                   # the same line endings on every computer
 ├── library.json                     # { version, name, description }
 ├── items/<type>/<slug>/
 │   ├── item.json                    # { id, type, name, description, tags, targets[], placeholders[] }
@@ -418,11 +419,25 @@ devlab-library/
 
 **Comparing (M16).** `core/context/compare.ts` reads the files with `files_open`, which never follows links, and groups the same normalized contents. `core/context/similar.ts` then groups similar ones by their lines (Jaccard ≥ 0.8) around main versions. It only compares files that share one of their rarest lines ("prefix filtering"). Tests check that the result is the same as comparing with every main version. A checkpoint lets the page draw about every 12 ms, and stops the work when the query is cancelled. `core/context/lineDiff.ts` compares two texts line by line (Myers), with a limit of 2,000 differences.
 
-**Adding (M17).** A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
+**The library (M17, [ADR-0009](decisions/0009-library-folder.md)).** Rust keeps the folder's path in `library.json` in the app data folder (`{ version, folder }`), and checks the folder again for every command. It's not a scan root: only the commands below use it, and the file and git commands for projects refuse it. Paths start with `items/`, and go through the same checks as the Files tab (`files.rs`, `file_edits.rs`).
+
+| Command | Purpose |
+|---|---|
+| `library_state()` | Its path, name, description, and why it can't be used now. `null` if there is none |
+| `library_create()` / `library_choose()` | Opens the native folder picker, then creates a library in an empty folder, or opens an existing one. `false` if cancelled |
+| `library_forget()` / `library_reveal()` | Forgets where it is (the folder doesn't change), or shows it in Explorer or Finder |
+| `library_items()` | Each item's type, folder, `item.json` with its version, and files. `incomplete` if there are more than 2,000 |
+| `library_open(path)` | Like `files_open` |
+| `library_save(path, text, expected)` | Like `files_save`, but only for the allowed types, and it never overwrites another version |
+| `library_add(item)` | Writes `item.json` and one file to a temporary folder, then renames it. `CONFLICT` if the name is taken |
+| `library_trash(type, slug)` | Moves an item to the Recycle Bin or Trash |
+| `library_history(path)` / `library_diff(hash, path)` | The last 100 commits that changed a file, and what one of them changed. Nothing from the repository runs |
+
+`core/library/item.ts` checks `item.json`. It keeps fields that it doesn't know. `core/library/secrets.ts` is the secret check. `ItemDialog` runs it on exactly the text and details that it then saves, and a confirmation only counts for that content. Unsaved changes in the dialog use the same question as the Files tab when the window closes (`files_set_unsaved`).
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
-2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root (the library folder counts as one). Otherwise `NOT_ALLOWED`.
+2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root. Otherwise `NOT_ALLOWED`. The library folder is separate: only its own commands use it, with the same checks (ADR-0009).
 3. **No general shell access.** Only specific commands with fixed programs: `git`, configured editor and terminal launchers, and (Phase 4) the scaffolding CLIs. Arguments are passed as arrays and never interpolated into a shell string.
 4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
 5. **Webview hardening:** a strict CSP; the markdown renderer drops raw HTML and never loads images; web links open in the system browser through `link_open` (ADR-0007 §5).

@@ -2,7 +2,7 @@
 
 **Goal:** collect the AI rules, prompts and templates that are spread over many projects into one library, apply them to projects as kits, and see when a project and the library differ.
 
-Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md) and [ADR-0008](decisions/0008-git-writes.md) first. §1 and §2 are detailed. Each later section is completed at the start of its milestone.
+Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md) and [ADR-0009](decisions/0009-library-folder.md) first. §1 to §4 are detailed. Each later section is completed at the start of its milestone.
 
 ## Out of scope for Phase 3
 GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 5), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
@@ -57,13 +57,21 @@ These apply to every milestone. Each one needs tests that try to break it.
 - The keyboard works as in the list of files. Headings are skipped.
 
 ## 4. The library (M17)
-- **Setup:** create a library, or choose an existing one. The layout is in ARCHITECTURE.md. An optional remote URL is checked as in SPEC-phase-2 §5.
-- **Adding a found file:** its name, type, tags and description, after the secret check (§1.5).
-- **Browsing:** list, search, view and edit items with the editor from Phase 2, and see an item's history from git.
-- This milestone starts with an ADR for the library folder and the secret check.
+[ADR-0009](decisions/0009-library-folder.md) has the rules for the folder and the secret check.
+
+- **Views:** the Library page has "My library", "Found files" and "Compare". "Found files" is shown first.
+- **Setup:** create a library in an empty folder, or open an existing one. Both ask for the folder in a native dialog. It can't be in a scan root or contain one, and a scan root that overlaps it can't be added. "Use another library" asks first, and then only forgets where the library is. If the library can't be used, the page says why, and another one can be chosen.
+- **Adding a found file:** "Add to library…" is next to the preview, once the content is shown, so MCP settings have to be shown first. The dialog has the name, type, description, tags and text, which can all be changed. The name decides the item's folder. If that is taken, nothing is written, and the dialog stays open. The project's file never changes.
+- **The secret check** runs while typing, on the text and the details. Each finding shows its line, or that it's in the details, its kind and a short hint. Saving isn't possible until the secrets are removed, or the user confirms that none of them is one. Any change needs a new confirmation. Without findings, the dialog says that it can't find all of them.
+- **Items** can be searched by name, description and tags, and filtered by type. The keyboard works as in the list of files. An item whose details aren't valid is listed as "Not valid". Its files can be read, and its text can be edited, but not its details.
+- **Content** shows one file at a time. Markdown is rendered, and other text is shown as source. MCP settings are only read after "Show". Types that DevLab can't write are only shown.
+- **Editing** uses the same dialog, with the same check. The type and the folder stay the same. The file is compared with the version that was opened. If it changed in between, nothing is written to it. The text is saved first, then the details. If only the details can't be saved, the dialog shows why, and trying again doesn't save the text twice.
+- **Unsaved changes:** closing the dialog, leaving the page and closing the window ask first.
+- **Deleting** lists the item's files and moves its folder to the Recycle Bin or Trash, after a confirmation.
+- **History** shows the last 100 commits of a file and what each one changed. It doesn't follow renames. It's empty until something is committed: DevLab does that from M18, and any other git tool can already.
 
 ## 5. Library sync (M18)
-Commit the library's changes, and pull and push them with the rules from SPEC-phase-2 §4 and §5.
+Commit the library's changes, and pull and push them with the rules from SPEC-phase-2 §4 and §5. The optional remote URL (part of 3.1) is checked as in SPEC-phase-2 §5. It's only used for syncing, so it's part of this milestone.
 
 ## 6. Kits (M19)
 - A kit has a name, items with their target paths, and placeholders (`{{project.name}}`, `{{project.stack}}`, `{{project.description}}`).
@@ -87,7 +95,7 @@ Commit the library's changes, and pull and push them with the rules from SPEC-ph
 |---|---|
 | M15 | This spec; item types; finding AI context files, read-only (3.2, 3.3) |
 | M16 | Grouping and comparing, read-only (3.4) |
-| M17 | ADR; library setup, adding files with the secret check, browsing and editing (3.1, 3.5, 3.6) |
-| M18 | Library sync (3.11) |
+| M17 | ADR; library setup, adding files with the secret check, browsing and editing (3.1 without the remote, 3.5, 3.6) |
+| M18 | The library's remote (the rest of 3.1); library sync (3.11) |
 | M19 | Kits, applying them, manifest (3.7–3.9) |
 | M20 | Drift, updating from the library, AI Context tab; acceptance pass (3.10, 3.12) |

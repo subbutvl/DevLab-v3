@@ -8,7 +8,7 @@ The V2 prototype exposed an HTTP API with open CORS that would open, launch or `
 
 ## Decision
 1. **Allowlist owned by Rust.** Roots are added only by `roots_add()`, which opens the native folder picker from Rust. The webview cannot add a root programmatically. Stored in `roots.json`.
-2. **Containment check on every path:** canonicalize (resolving `..` and symlinks), then require the path to be inside an allowed root or the library folder. Otherwise `NOT_ALLOWED`.
+2. **Containment check on every path:** canonicalize (resolving `..` and symlinks), then require the path to be inside an allowed root. Otherwise `NOT_ALLOWED`. The library folder has its own commands with the same checks ([ADR-0009](0009-library-folder.md)).
 3. **No general shell or file access for the webview.** The Tauri `shell` and `fs` plugins are not granted to the frontend. Only DevLab's specific commands run fixed programs (`git`, configured editor and terminal launchers, scaffolding CLIs in Phase 4), with argument arrays and no shell interpolation.
 4. **No permanent deletes.** File and folder deletes go to the OS trash. Bulk operations need a preview and confirmation in the UI, and Rust re-checks the limits (count and containment).
    - **On Windows, asking for the Recycle Bin isn't enough.** This is what `IFileOperation` does with an item that can't be recycled. It was tested on Windows 11 on 2026-11-30, with a 4 TB sparse file and nobody able to answer a dialog:

@@ -40,7 +40,7 @@ const contentSchema = z.discriminatedUnion("kind", [
 
 export type FileContent = z.output<typeof contentSchema>;
 
-const openedFileSchema = z
+export const openedFileSchema = z
   .object({
     content: contentSchema,
     sizeBytes: z.number(),
@@ -65,7 +65,7 @@ export async function revealFile(project: string, file: string): Promise<void> {
   await call("files_reveal", z.null(), { project, file });
 }
 
-const savedSchema = z
+export const savedSchema = z
   .object({ version: z.string(), sizeBytes: z.number(), modifiedMs: z.number().nullable() })
   .transform(({ modifiedMs, ...rest }) => ({ ...rest, modifiedAt: msToIso(modifiedMs) }));
 
