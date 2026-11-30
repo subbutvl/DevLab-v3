@@ -5,6 +5,7 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useActivitySettings } from "@/features/activity";
+import type { GitView } from "@/features/git";
 import { useWorkspaces } from "@/features/workspaces";
 import type { DetailTab } from "./detail/DetailTabs";
 import { ProjectDetail } from "./detail/ProjectDetail";
@@ -13,6 +14,7 @@ import { useProjects } from "./queries";
 export interface ProjectDetailPageProps {
   projectId: string;
   tab: DetailTab;
+  gitView: GitView;
   /** The open file in the Files tab. */
   file: string | null;
   startEditing: boolean;
@@ -20,7 +22,7 @@ export interface ProjectDetailPageProps {
 
 /** Loads one project from the list, so it shows the same data as the dashboard. */
 export function ProjectDetailPage(props: ProjectDetailPageProps) {
-  const { projectId, tab, file, startEditing } = props;
+  const { projectId, tab, gitView, file, startEditing } = props;
   const projects = useProjects();
   const workspaces = useWorkspaces();
   const { settings } = useActivitySettings();
@@ -56,6 +58,7 @@ export function ProjectDetailPage(props: ProjectDetailPageProps) {
         key={project.id}
         project={project}
         tab={tab}
+        gitView={gitView}
         file={file}
         startEditing={startEditing}
         workspaces={workspaces.data}

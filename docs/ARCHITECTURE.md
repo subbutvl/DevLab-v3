@@ -303,7 +303,16 @@ Commit messages that aren't committed yet are in `lib/stores/commit.ts`, by proj
 
 Fetch, pull and push send `git://progress` events (`{ project, step, percent }`). Their state and any failure are in `lib/stores/gitSync.ts`, so leaving the Git tab doesn't hide them.
 
-The rest of Phase 2 adds commands for the history.
+**History.** These only read, and need no trust. Hashes must be complete, because git also accepts options in their place, even through stdin:
+
+| Command | Purpose |
+|---|---|
+| `git_history_start(project, all)` | The commits where the history starts now (the current one, or also every branch), and the names of up to 2,000 branches and tags |
+| `git_log(project, start, skip)` | Up to 100 commits, each before its parents, and whether there are more |
+| `git_commit_info(project, hash)` | The full message and up to 5,000 files, compared with the first parent |
+| `git_commit_diff(project, hash, path, original)` | One file's diff, up to 1 MB |
+
+The list belongs to fixed starting commits. Starting at `HEAD` would move every page when there is a new commit, and show some commits twice. A page never changes, so its query key (`gitObjects`) isn't part of the repository's: a refresh only reads the start and the names again, however many pages are loaded. If the start has changed, the list begins again with its first page. `core/git/graph.ts` works out the branch graph, and loading more commits never changes the rows above.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
@@ -328,6 +337,8 @@ The tests run real attacks and check that plain git falls for them.
 **Writing (`git/write.rs`, [ADR-0008](decisions/0008-git-writes.md)).** Writes only run when the user asks, and only in a trusted repository: each one needs a `Trusted` value, which only `TrustedRepos::check` creates. The list is in `trusted-repos.json`, next to `roots.json`. Hooks, filters and signing run as in a terminal, because turning off filters would store the wrong content. There are still no prompts, editors or inherited `GIT_*` variables. Only one write runs at a time in each repository. Reading stays the same in trusted repositories.
 
 **Remotes and branches (`git/refs.rs`, `git/sync.rs`).** Git's defaults and a repository's settings can lose work. `refs.rs` refuses what can't be turned off, and `sync.rs` turns off the rest ([ADR-0008](decisions/0008-git-writes.md) §10). Only `https` and `ssh` are allowed. Git, its password helpers and SSH can't ask for anything: they fail instead.
+
+**History (`git/history.rs`).** `git show` runs the repository's text converters, and `log.showSignature` makes `git log` run its signature program. DevLab uses `diff-tree` with `--no-ext-diff` and `--no-textconv`, and never checks signatures. Paths are only compared with names in the commit, and never used on the disk.
 
 **Stopping git (`git/process.rs`).** On Windows, `cmd\git.exe` is a wrapper. Stopping only the wrapper lets the real git go on, so a cancelled push still reached the remote. Writes and network commands therefore run in their own job (Windows) or process group (macOS), and stopping them stops everything in it. When git finishes normally, programs it left running (such as `gpg-agent`) aren't stopped. Reads don't use a job: on Windows, it doubled the time of each call, from 48 to 95 ms.
 

@@ -4,7 +4,7 @@ import { statusFor, type StatusThresholds } from "@/core/activity/status";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import { FilesTab } from "@/features/files";
-import { GitTab } from "@/features/git";
+import { GitTab, type GitView } from "@/features/git";
 import { useMarkOpened } from "@/features/launch";
 import { useNow } from "@/lib/hooks/useNow";
 import { useDraftStore } from "@/lib/stores/draft";
@@ -25,6 +25,7 @@ export interface ProjectDetailProps {
   /** Give each project its own `key` to reset the page. */
   project: Project;
   tab: DetailTab;
+  gitView: GitView;
   /** The open file in the Files tab. */
   file: string | null;
   startEditing: boolean;
@@ -34,7 +35,7 @@ export interface ProjectDetailProps {
 
 /** One project: its header, tabs and the open tab. */
 export function ProjectDetail(props: ProjectDetailProps) {
-  const { project, tab, file, startEditing, workspaces, thresholds } = props;
+  const { project, tab, gitView, file, startEditing, workspaces, thresholds } = props;
   const unsaved = useDraftStore((state) => state.draft?.projectId === project.id);
   const navigate = useNavigate();
   const now = useNow();
@@ -114,6 +115,14 @@ export function ProjectDetail(props: ProjectDetailProps) {
           <GitTab
             project={project}
             unavailable={whyUnavailable(project)}
+            view={gitView}
+            onViewChange={(view) => {
+              void navigate({
+                to: "/projects/$projectId",
+                params: { projectId: project.id },
+                search: view === "history" ? { tab: "git", view } : { tab: "git" },
+              });
+            }}
             handOff={{
               editorLabel: actions.editorLabel(project),
               openEditor: () => {

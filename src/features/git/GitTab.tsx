@@ -1,23 +1,16 @@
-import { Check, Code, GitBranch, SquareTerminal, TriangleAlert } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Code, GitBranch, SquareTerminal, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
+import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import {
-  findItem,
-  groupChanges,
-  OPERATION_LABELS,
-  pathsOf,
-  type ChangeItem,
-  type RepoChanges,
-} from "@/core/git/changes";
+import { OPERATION_LABELS, type RepoChanges } from "@/core/git/changes";
 import type { Project } from "@/core/types";
 import { useGitVersion } from "@/features/activity";
-import { ChangesList } from "./ChangesList";
-import { CommitForm } from "./CommitForm";
-import { DiffPane } from "./DiffPane";
+import { ChangesView } from "./ChangesView";
+import { HistoryView } from "./HistoryView";
 import { SyncBar } from "./SyncBar";
-import { useChanges, useGitAction, useRefreshChanges, useRefreshOnFocus } from "./queries";
+import { useBusy, useChanges, useRefreshChanges, useRefreshOnFocus } from "./queries";
 
 export interface HandOffActions {
   editorLabel: string;
@@ -26,16 +19,20 @@ export interface HandOffActions {
   openTerminal: () => void;
 }
 
+export type GitView = "changes" | "history";
+
 export interface GitTabProps {
   project: Project;
   /** Why its folder can't be read, or null. */
   unavailable: string | null;
   handOff: HandOffActions;
+  view: GitView;
+  onViewChange: (view: GitView) => void;
   /** After a commit, or an action with the remote or branches. */
   onChanged: () => void;
 }
 
-/** A project's git changes, remote and branches (SPEC-phase-2.md §4 and §5). */
+/** A project's git changes, remote, branches and history (SPEC-phase-2.md §4 to §6). */
 export function GitTab(props: GitTabProps) {
   const { project, unavailable } = props;
   const version = useGitVersion();
@@ -75,7 +72,7 @@ function HandOff({ editorLabel, openEditor, terminalLabel, openTerminal }: HandO
   );
 }
 
-function Repository({ project, handOff, onChanged }: GitTabProps) {
+function Repository({ project, handOff, view, onViewChange, onChanged }: GitTabProps) {
   const changes = useChanges(project.path);
   const refresh = useRefreshChanges(project.path);
   useRefreshOnFocus(refresh);
@@ -101,9 +98,11 @@ function Repository({ project, handOff, onChanged }: GitTabProps) {
     );
   }
   return (
-    <Changes
+    <Content
       project={project}
       info={changes.data}
+      view={view}
+      onViewChange={onViewChange}
       onRefresh={() => void refresh()}
       onChanged={onChanged}
       handOff={buttons}
@@ -111,32 +110,20 @@ function Repository({ project, handOff, onChanged }: GitTabProps) {
   );
 }
 
-interface ChangesProps {
+interface ContentProps {
   project: Project;
   info: RepoChanges;
+  view: GitView;
+  onViewChange: (view: GitView) => void;
   onRefresh: () => void;
   onChanged: () => void;
   handOff: ReactNode;
 }
 
-function Changes({ project, info, onRefresh, onChanged, handOff }: ChangesProps) {
-  const { mutation, busy } = useGitAction(project.path);
-  const [wanted, setWanted] = useState<ChangeItem | null>(null);
-  const groups = useMemo(() => groupChanges(info.changes), [info.changes]);
-  const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
-  const selected = findItem(items, wanted);
+function Content(props: ContentProps) {
+  const { project, info, view, onViewChange, onRefresh, onChanged, handOff } = props;
+  const busy = useBusy(project.path);
   const incomplete = info.total > info.changes.length;
-
-  const { mutate } = mutation;
-  const toggle = useCallback(
-    (list: readonly ChangeItem[]) => {
-      const paths = pathsOf(list);
-      const [first] = list;
-      if (!first || paths.length === 0 || busy) return;
-      mutate({ type: first.group === "staged" ? "unstage" : "stage", paths });
-    },
-    [mutate, busy],
-  );
 
   const notice = info.operation
     ? `A ${OPERATION_LABELS[info.operation]} is in progress. Finish or cancel it in an editor or terminal.`
@@ -149,6 +136,17 @@ function Changes({ project, info, onRefresh, onChanged, handOff }: ChangesProps)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SyncBar
+        views={
+          <SegmentedControl<GitView>
+            label="View"
+            options={[
+              { value: "changes", label: "Changes" },
+              { value: "history", label: "History" },
+            ]}
+            value={view}
+            onChange={onViewChange}
+          />
+        }
         projectPath={project.path}
         changes={info}
         busy={busy}
@@ -169,36 +167,11 @@ function Changes({ project, info, onRefresh, onChanged, handOff }: ChangesProps)
           {handOff}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        <div className="flex w-80 shrink-0 flex-col border-r">
-          {items.length === 0 ? (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <EmptyState icon={Check} title="No changes" hint="Everything is committed." />
-            </div>
-          ) : (
-            <ChangesList
-              groups={groups}
-              selectedKey={selected?.key ?? null}
-              busy={busy}
-              incomplete={incomplete}
-              onSelect={setWanted}
-              onToggle={toggle}
-            />
-          )}
-          <CommitForm project={project} info={info} onCommitted={onChanged} handOff={handOff} />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          {selected ? (
-            <DiffPane projectPath={project.path} item={selected} handOff={handOff} />
-          ) : items.length > 0 ? (
-            <EmptyState
-              icon={GitBranch}
-              title="No file selected"
-              hint="Choose a changed file to see its diff."
-            />
-          ) : null}
-        </div>
-      </div>
+      {view === "history" ? (
+        <HistoryView projectPath={project.path} handOff={handOff} />
+      ) : (
+        <ChangesView project={project} info={info} onCommitted={onChanged} handOff={handOff} />
+      )}
     </div>
   );
 }

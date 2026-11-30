@@ -101,6 +101,12 @@ Details:
 ## 6. History (M13)
 - A list of commits, 100 at a time: message, author, date, short hash (with a copy button) and a simple branch graph. It shows the current branch, or all branches.
 - A commit's details show the full message and its files. Selecting a file shows its read-only diff, with the same limits as §4. Merges are compared with their first parent.
+- **Changes** and **History** are two views of the Git tab. The view is part of the address, so going back works.
+- "Load more" at the end of the list loads the next 100. New commits never move the pages, and a refresh keeps them. If the start of the history changes, the list begins again.
+- A row shows one branch or tag, and how many more there are. The details list all of them. Up to 2,000 branches and tags are used, the newest first.
+- **Keyboard:** arrow keys, Home and End move, and Enter shows the details. The details have buttons for the parents.
+- The graph shows up to 12 columns. More branches than that share the last one.
+- A shallow clone's oldest commit looks like a first commit: all of its files are shown as new.
 - The graph is worked out in `src/core/git/` and has unit tests for branches, merges and several roots.
 
 ## 7. Hand-off (all milestones)

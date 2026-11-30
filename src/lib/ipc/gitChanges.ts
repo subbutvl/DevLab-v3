@@ -4,7 +4,7 @@ import { call } from "./call";
 
 /** `project` is absolute; other paths are relative to it, with `/`. */
 
-const kindSchema = z.enum([
+export const kindSchema = z.enum([
   "added",
   "modified",
   "deleted",
@@ -40,7 +40,7 @@ const changesSchema = z.object({
   trusted: z.boolean(),
 }) satisfies z.ZodType<RepoChanges>;
 
-const diffSchema = z.object({ text: z.string(), truncated: z.boolean() });
+export const diffSchema = z.object({ text: z.string(), truncated: z.boolean() });
 
 /** Runs nothing from the repository. At most 5,000 changes. */
 export function getChanges(project: string): Promise<RepoChanges> {
