@@ -301,6 +301,26 @@ fn reading_the_history_runs_nothing() {
 }
 
 #[test]
+fn lists_the_commits_of_one_file() {
+    let repo = Repo::new();
+    let of = |path: &str| block_on(of_file(&repo.path, path)).unwrap();
+    assert!(of("a.txt").commits.is_empty()); // no commits yet
+    repo.write("a[1].txt", "one");
+    repo.write("a1.txt", "one");
+    repo.commit("both");
+    repo.write("a1.txt", "two");
+    repo.commit("only a1");
+    std::fs::remove_file(repo.path.join("a[1].txt")).unwrap();
+    repo.commit("deleted");
+    repo.git(&["config", "log.follow", "true"]);
+    repo.git(&["config", "log.showSignature", "true"]);
+    assert_eq!(subjects(&of("a[1].txt")), ["deleted", "both"]);
+    assert_eq!(subjects(&of("a1.txt")), ["only a1", "both"]);
+    assert!(of("--all").commits.is_empty());
+    assert!(of("nothing").commits.is_empty());
+}
+
+#[test]
 fn long_diffs_are_cut_off() {
     let repo = Repo::new();
     repo.write("big.txt", &"0123456789\n".repeat(200_000));

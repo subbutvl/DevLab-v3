@@ -15,6 +15,8 @@ use std::path::Path;
 pub const PAGE: usize = 100;
 /// Branches and tags. With more, only the newest are used.
 pub const MAX_REFS: usize = 2_000;
+/// For [`parse_log`].
+const LOG_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%at%x00%s";
 const MAX_FILES: usize = 5_000;
 const MAX_MESSAGE_CHARS: usize = 20_000;
 const MAX_NAME_CHARS: usize = 300;
@@ -248,12 +250,52 @@ pub async fn log(repo: &Path, start: &[String], skip: usize) -> AppResult<LogPag
             "--no-mailmap",
             "--encoding=UTF-8",
             "-z",
-            "--format=%H%x00%P%x00%an%x00%at%x00%s",
+            LOG_FORMAT,
             "--stdin",
         ];
         let input = start.join("\n") + "\n";
         let output = run_with_input(command_in(repo, &args, &[]), Some(input.as_bytes())).await?;
         Ok(parse_log(&output.ok()?))
+    })
+    .await
+}
+
+/// The newest commits that changed this path, which the caller has to check. At most
+/// [`PAGE`].
+pub async fn of_file(repo: &Path, path: &str) -> AppResult<LogPage> {
+    with_timeout(READ_TIMEOUT, async {
+        check_top(repo).await?;
+        let head = run_in(
+            repo,
+            &["rev-parse", "--quiet", "--verify", "HEAD^{commit}"],
+            &[],
+        );
+        if head.await?.code != Some(0) {
+            // No commits yet.
+            return Ok(LogPage {
+                commits: Vec::new(),
+                more: false,
+            });
+        }
+        let count = format!("--max-count={}", PAGE + 1);
+        let args = [
+            "--literal-pathspecs", // names like `a[1].md` aren't patterns
+            "log",
+            "--date-order",
+            &count,
+            "--no-patch",
+            "--no-follow",
+            "--no-show-signature",
+            "--no-color",
+            "--no-mailmap",
+            "--encoding=UTF-8",
+            "-z",
+            LOG_FORMAT,
+            "HEAD",
+            "--",
+            path,
+        ];
+        Ok(parse_log(&run_in(repo, &args, &[]).await?.ok()?))
     })
     .await
 }

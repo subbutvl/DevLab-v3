@@ -3,13 +3,14 @@
 use super::blocking;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch::{self, custom::CustomApps};
+use crate::library::LibraryStore;
 use crate::security::roots::RootsStore;
 use crate::security::trusted::TrustedRepos;
 use crate::watch::Watching;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
 
-fn data_dir(app: &AppHandle) -> AppResult<PathBuf> {
+pub(super) fn data_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path().app_data_dir().map_err(|error| {
         AppError::new(ErrorCode::Io, "Couldn't find the data folder.")
             .with_detail(error.to_string())
@@ -34,17 +35,19 @@ pub async fn data_folder_reveal(app: AppHandle) -> AppResult<()> {
 }
 
 /// The Rust half of "Reset all data": forgets every scan root, custom program and
-/// trusted repository, and turns off the shortcut, the tray icon and watching. It only
+/// trusted repository, forgets where the library is (its folder stays), and turns off the shortcut, the tray icon and watching. It only
 /// takes permissions away. The webview clears the database.
 #[tauri::command]
 pub fn data_reset(
     app: AppHandle,
     watching: State<'_, Watching>,
+    library: State<'_, LibraryStore>,
     roots: State<'_, RootsStore>,
     apps: State<'_, CustomApps>,
     trusted: State<'_, TrustedRepos>,
 ) -> AppResult<()> {
     watching.stop_all();
+    library.set(None)?;
     crate::desktop::reset(&app)?;
     trusted.clear()?;
     roots.clear()?;

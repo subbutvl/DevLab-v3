@@ -127,12 +127,25 @@ fn conflict(message: &str) -> AppError {
 /// With `expected` (from `files_open` or the last save), it fails with CONFLICT if the file
 /// changed or is gone. `None` overwrites: only after the user confirmed that.
 pub fn save(project: &Path, file: &str, text: &str, expected: Option<&str>) -> AppResult<Saved> {
-    let path = in_project(project, file)?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    if file.is_empty() || !is_editable_type(&name) {
+    let name = file.rsplit('/').next().unwrap_or_default();
+    if !is_editable_type(name) {
         return Err(
             AppError::invalid_input("DevLab doesn't edit this type of file.").with_detail(file),
         );
+    }
+    save_text(project, file, text, expected)
+}
+
+/// Like [`save`], but for any type of file: the caller has to check it.
+pub fn save_text(
+    project: &Path,
+    file: &str,
+    text: &str,
+    expected: Option<&str>,
+) -> AppResult<Saved> {
+    let path = in_project(project, file)?;
+    if file.is_empty() {
+        return Err(AppError::invalid_input("This isn't a regular file."));
     }
     if text.contains(['\0', '\r']) {
         return Err(AppError::invalid_input("This text can't be saved."));
@@ -220,7 +233,8 @@ fn replace(path: &Path, bytes: &[u8], metadata: &fs::Metadata) -> AppResult<()> 
     })
 }
 
-fn create_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
+/// Never overwrites. `path` must come from [`in_project`].
+pub fn create_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true) // never overwrites
