@@ -1,22 +1,11 @@
 //! Commands that read one project: `project_inspect` and `activity_newest_mtime`.
 
-use super::project_dir;
+use super::{blocking, project_dir};
 use crate::activity;
-use crate::error::{AppError, AppResult, ErrorCode};
+use crate::error::{AppError, AppResult};
 use crate::scanner::{self, Inspection, Matcher, ScanOptions, SkipDirs};
 use crate::security::roots::RootsStore;
 use tauri::State;
-
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> AppResult<T> + Send + 'static,
-) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| {
-            AppError::new(ErrorCode::Io, "Reading the project stopped unexpectedly.")
-                .with_detail(error.to_string())
-        })?
-}
 
 /// What `scan_roots` reports for a project, for one known folder ("Refresh").
 #[tauri::command]

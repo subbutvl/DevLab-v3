@@ -1,15 +1,29 @@
 //! IPC commands. Each is small and specific; every path goes through
 //! `security::paths::ensure_allowed` (AGENTS.md → Where code goes).
 
+pub mod data;
 pub mod fs;
 pub mod git;
+pub mod launch;
 pub mod project;
 pub mod roots;
 pub mod scan;
 
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::security::paths::ensure_allowed;
 use std::path::{Path, PathBuf};
+
+/// Runs slow work off the main thread.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| {
+            AppError::new(ErrorCode::Io, "The action stopped unexpectedly.")
+                .with_detail(error.to_string())
+        })?
+}
 
 /// Checks a project path from the webview. NOT_FOUND means the folder is gone.
 fn project_dir(path: &str, roots: &[PathBuf]) -> AppResult<PathBuf> {
@@ -25,7 +39,6 @@ fn project_dir(path: &str, roots: &[PathBuf]) -> AppResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::ErrorCode;
     use std::fs;
 
     #[test]

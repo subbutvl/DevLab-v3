@@ -91,6 +91,7 @@ enum Marker {
 }
 
 /// Folders that are never entered: hidden ones, the built-in list and the caller's.
+/// Names ignore case, and `*` matches any characters.
 pub struct SkipDirs(Vec<String>);
 
 impl SkipDirs {
@@ -102,7 +103,8 @@ impl SkipDirs {
         }
         let mut names: Vec<String> = DEFAULT_SKIP_DIRS.iter().map(|s| s.to_lowercase()).collect();
         for dir in extra {
-            if dir.is_empty() || dir.contains(['/', '\\']) || dir == ".." {
+            let matches_everything = dir.chars().all(|c| c == '*');
+            if matches_everything || dir.contains(['/', '\\']) || dir == ".." {
                 return Err(
                     AppError::invalid_input("Skip folders must be plain folder names.")
                         .with_detail(dir.clone()),
@@ -114,7 +116,7 @@ impl SkipDirs {
     }
 
     pub fn skips(&self, name: &str) -> bool {
-        name.starts_with('.') || self.0.contains(&name.to_lowercase())
+        name.starts_with('.') || self.0.iter().any(|pattern| glob_match(pattern, name))
     }
 }
 
@@ -624,6 +626,20 @@ mod tests {
         opts.skip_dirs = vec!["vendor".into()];
         let result = scan(&base, opts);
         assert_eq!(rel_paths(&base, &result), ["keep/p"]);
+    }
+
+    #[test]
+    fn skip_names_can_use_wildcards() {
+        let skip = SkipDirs::new(&["*-backup".into(), "Old*".into()]).unwrap();
+        for name in ["site-backup", "OLD", "old stuff", "node_modules", ".cache"] {
+            assert!(skip.skips(name), "{name}");
+        }
+        for name in ["backup", "gold", "src"] {
+            assert!(!skip.skips(name), "{name}");
+        }
+        for bad in ["", "*", "**", "a/b", "a\\b", ".."] {
+            assert!(SkipDirs::new(&[bad.into()]).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

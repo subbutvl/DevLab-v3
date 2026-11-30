@@ -5,10 +5,12 @@ mod activity;
 mod commands;
 mod error;
 mod git;
+mod launch;
 mod menu;
 mod scanner;
 mod security;
 
+use launch::custom::CustomApps;
 use security::roots::RootsStore;
 use tauri::{Emitter, Manager};
 
@@ -24,6 +26,7 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));
+            app.manage(CustomApps::load(data_dir.join("apps.json")));
             app.manage(commands::scan::ScanRegistry::default());
             app.manage(commands::git::GitLimiter::default());
             Ok(())
@@ -48,6 +51,15 @@ pub fn run() {
             commands::git::git_summary,
             commands::project::project_inspect,
             commands::project::activity_newest_mtime,
+            commands::launch::apps_list,
+            commands::launch::apps_add_custom,
+            commands::launch::apps_remove_custom,
+            commands::launch::launch_editor,
+            commands::launch::launch_terminal,
+            commands::launch::reveal_path,
+            commands::data::data_folder,
+            commands::data::data_folder_reveal,
+            commands::data::data_reset,
         ])
         .run(tauri::generate_context!());
 
