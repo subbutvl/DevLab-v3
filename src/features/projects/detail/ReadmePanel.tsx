@@ -14,9 +14,10 @@ const Markdown = lazy(async () => {
 
 export interface ReadmePanelProps {
   project: Project;
+  onOpenFile: (path: string) => void;
 }
 
-export function ReadmePanel({ project }: ReadmePanelProps) {
+export function ReadmePanel({ project, onOpenFile }: ReadmePanelProps) {
   const available = whyUnavailable(project) === null;
   const readme = useReadme(project.path, { enabled: available });
 
@@ -56,7 +57,7 @@ export function ReadmePanel({ project }: ReadmePanelProps) {
           </p>
         ) : null}
         <Suspense fallback={<Loading />}>
-          <Markdown text={readme.data.content} />
+          <Markdown text={readme.data.content} files={{ folder: "", onOpen: onOpenFile }} />
         </Suspense>
       </>
     );

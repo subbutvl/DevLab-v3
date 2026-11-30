@@ -74,6 +74,25 @@ describe("Markdown", () => {
     ]);
   });
 
+  it("opens files in the project, and images as files", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const { container } = render(
+      <Markdown
+        text={
+          "[code](../src/a.ts) ![Logo](logo.png) [![Badge](b.png)](/LICENSE) " +
+          "[outside](../../secret.txt) [drive](C:/x.txt)"
+        }
+        files={{ folder: "docs", onOpen }}
+      />,
+    );
+    expect(container.querySelector("img, [href], button button, a button")).toBeNull();
+    const names = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(names).toEqual(["code", "Logo", "Badge"]);
+    for (const button of screen.getAllByRole("button")) await user.click(button);
+    expect(onOpen.mock.calls).toEqual([["src/a.ts"], ["docs/logo.png"], ["LICENSE"]]);
+  });
+
   it("scrolls to headings and footnotes", async () => {
     const scrolledTo: (string | null)[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {

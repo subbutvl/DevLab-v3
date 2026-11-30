@@ -1,5 +1,7 @@
 /** Links in README files and git remotes. Rust checks every link again before opening it. */
 
+import { normalizeRel, relJoin } from "./paths";
+
 export type MarkdownLink =
   | { kind: "web"; url: string }
   /** A heading in the same file. */
@@ -28,6 +30,23 @@ export function classifyLink(href: string): MarkdownLink {
   }
   const url = parseWebUrl(href);
   return url ? { kind: "web", url: url.href } : { kind: "other" };
+}
+
+/**
+ * The file in the project that a link in `folder` points to, or null. Like on GitHub, a
+ * leading `/` means the project folder. Rust checks the path again.
+ */
+export function resolveFileLink(href: string, folder: string): string | null {
+  if (/^[a-z][a-z\d+.-]*:/i.test(href) || /^[\\/]{2}/.test(href)) return null;
+  const [path = ""] = href.split(/[?#]/);
+  if (path === "") return null;
+  try {
+    const decoded = decodeURIComponent(path);
+    const target = decoded.startsWith("/") ? decoded.slice(1) : relJoin(folder, decoded);
+    return normalizeRel(target) || null; // "" is the project itself
+  } catch {
+    return null; // broken % escapes
+  }
 }
 
 /** The id GitHub gives a heading: "Getting started!" → "getting-started". */

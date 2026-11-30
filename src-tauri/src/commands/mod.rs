@@ -2,6 +2,7 @@
 //! `security::paths::ensure_allowed` (AGENTS.md → Where code goes).
 
 pub mod data;
+pub mod files;
 pub mod fs;
 pub mod git;
 pub mod launch;

@@ -42,7 +42,7 @@ test("shows a project's details and goes back to the same row", async ({ page })
   await expect(git).toContainText("1 changed file, 2 new items");
   await expect(git).toContainText("2 to push");
   await expect(page.getByRole("region", { name: "Stacks" })).toContainText("@mock/storefront");
-  await expect(page.getByRole("tab", { name: "Files (Phase 2)" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "Git (Phase 2)" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );

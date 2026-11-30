@@ -84,7 +84,7 @@ Details:
 
 ## 5. Project detail (`/projects/$projectId`)
 - **Header:** back link, stack icon, name, status badge, favorite and pin toggles, actions (Editor, Terminal, Reveal, ⋯).
-- **Tabs:** **Overview** (Phase 1); Files and Git tabs appear disabled with a "Phase 2" tooltip; AI Context with "Phase 3".
+- **Tabs:** **Overview** (Phase 1); Files (Phase 2) is in [SPEC-phase-2.md](SPEC-phase-2.md); Git appears disabled with a "Phase 2" tooltip; AI Context with "Phase 3".
 - **Overview layout:** two columns (left 320 px, right flexible).
   - **Left:**
     - Info: path (copy button), workspace (dropdown), activity (with source), added date, last scanned.
@@ -98,7 +98,7 @@ Details:
 - Choosing another workspace asks for confirmation first, like "Move to…".
 - Notes are also saved when the field or the page is left. If saving fails, the text stays with a "Retry" button. If the page is already closed, the error message can copy it.
 - The remote links to its web page. SSH remotes are converted, unless the host is an alias from the SSH config (it has no dot).
-- **README:** `README.md` in the project folder, up to 256 KB. Raw HTML is dropped. Web links open in the browser, and links to headings scroll there. Links to files don't work until Phase 2. Images on the web are shown as links, and other images as text (ADR-0007 §5).
+- **README:** `README.md` in the project folder, up to 256 KB. Raw HTML is dropped. Web links open in the browser, and links to headings scroll there. Links to files open in the Files tab. Images are shown as links (ADR-0007 §5).
 - Scripts can be copied but not run.
 - **Locate…** shows the old and new folder and asks for confirmation. A folder that belongs to another project is refused. The name, stacks, git and activity are read again. The scan root must still exist, or be added again first.
 - If the project's **scan root was removed**, a banner links to the scan root settings.

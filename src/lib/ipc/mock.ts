@@ -1,4 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockListFolder, mockOpenFile } from "./mockFiles";
 import { handleMockSql } from "./mockSql";
 
 /**
@@ -206,6 +207,15 @@ export function installMockIpc(): void {
             dirMtimeMs: Date.now() - 40 * 24 * HOUR,
           };
         }
+
+        case "files_list":
+          return mockListFolder(str(args, "folder"));
+        case "files_open": {
+          const project = str(args, "project");
+          return mockOpenFile(str(args, "file"), (path) => MOCK_FILES[`${project}/${path}`]);
+        }
+        case "files_reveal":
+          return recordLaunch(`reveal ${str(args, "project")}/${str(args, "file")}`);
 
         case "project_locate":
           // Stands in for the native folder picker.

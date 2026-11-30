@@ -4,7 +4,7 @@ import { defaultImportWorkspace } from "@/core/workspaces";
 import { usePreferences } from "@/features/preferences";
 import { useWorkspaces, WorkspaceSelect } from "@/features/workspaces";
 import { useThemeStore } from "@/lib/stores/theme";
-import { SegmentedControl } from "./SegmentedControl";
+import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { SettingRow } from "./SettingRow";
 
 const THEMES = [

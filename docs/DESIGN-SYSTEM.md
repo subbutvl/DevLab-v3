@@ -135,7 +135,12 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 ### Markdown rendering
 - Compact prose: h1 16 px, h2 14 px, h3 13 px; body 13 px; code 12 px mono; tables 12 px.
 - Code blocks use GitHub's light and dark colors, matching the app theme (`src/markdown.css`).
-- Raw HTML is dropped, and links open in the system browser. Images are never loaded: those on the web become links, and others show as text. There's no "Load images" button until that can be done safely (ADR-0007 §5).
+- Raw HTML is dropped, and links open in the system browser. Images are never loaded: each becomes a link to the web or to its preview in the Files tab. An image inside a link, such as a badge, shows as its text. There's no "Load images" button until that can be done safely (ADR-0007 §5).
+
+### File tree and code
+- Tree rows are 26 px high, with 12 px per level. Folders have an arrow, links have their own icon, and names are in mono. Ignored files are dimmed and in italics.
+- It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.
+- Code uses CodeMirror with the theme in `features/files/codeTheme.ts`, which only uses tokens. Its colors match the code blocks in markdown.
 
 ### Editor (Phase 2)
 - CodeMirror 6 with the app's mono font at 12–13 px, line numbers, and a theme taken from the tokens.

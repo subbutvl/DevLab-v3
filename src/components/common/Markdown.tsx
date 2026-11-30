@@ -3,12 +3,41 @@ import { createContext, useContext, type MouseEvent, type ReactNode } from "reac
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
-import { classifyLink, headingSlug } from "@/core/links";
+import { classifyLink, headingSlug, resolveFileLink } from "@/core/links";
 import { WebLink } from "./WebLink";
 
 export interface MarkdownProps {
   /** Untrusted. Raw HTML in it is dropped. */
   text: string;
+  /** Makes links to files in the project work. */
+  files?: FileLinks;
+}
+
+interface FileLinks {
+  /** The folder of this document, relative to the project. */
+  folder: string;
+  onOpen: (path: string) => void;
+}
+
+const Files = createContext<FileLinks | undefined>(undefined);
+
+/** A link to a file in the project, or just its text if that isn't possible. */
+function FileLink({ href, children }: { href: string; children: ReactNode }) {
+  const files = useContext(Files);
+  const path = files ? resolveFileLink(href, files.folder) : null;
+  if (!files || path === null) return <span title={href}>{children}</span>;
+  return (
+    <button
+      type="button"
+      title={path}
+      className="markdown-link"
+      onClick={() => {
+        files.onOpen(path);
+      }}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** Badges are images inside links. Links can't be nested, so those images are just text. */
@@ -52,11 +81,14 @@ function MarkdownLink({ href, id, children }: MarkdownLinkProps) {
         </button>
       );
     case "other":
-      return <span title={`${href} (opening files: Phase 2)`}>{content}</span>;
+      return <FileLink href={href}>{content}</FileLink>;
   }
 }
 
-/** Images are never loaded: that would tell a server that the README was opened. */
+/**
+ * Images are never loaded: on the web, that would tell a server that the file was opened.
+ * They are links instead, also to images in the project.
+ */
 function MarkdownImage({ src, alt }: { src: string; alt: string }) {
   const insideLink = useContext(InsideLink);
   const link = classifyLink(src);
@@ -66,8 +98,9 @@ function MarkdownImage({ src, alt }: { src: string; alt: string }) {
       {alt || "Image"}
     </span>
   );
-  if (insideLink || link.kind !== "web") return <span title={src}>{label}</span>;
-  return <WebLink url={link.url}>{label}</WebLink>;
+  if (insideLink) return <span title={src}>{label}</span>;
+  if (link.kind === "web") return <WebLink url={link.url}>{label}</WebLink>;
+  return <FileLink href={src}>{label}</FileLink>;
 }
 
 const components: Components = {
@@ -99,17 +132,19 @@ const components: Components = {
  * Read-only markdown (DESIGN-SYSTEM.md → Markdown rendering). Large because of the syntax
  * highlighting: load it with `lazy()`.
  */
-export function Markdown({ text }: MarkdownProps) {
+export function Markdown({ text, files }: MarkdownProps) {
   return (
-    <div data-markdown className="markdown">
-      <ReactMarkdown
-        skipHtml
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
-        components={components}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
+    <Files value={files}>
+      <div data-markdown className="markdown">
+        <ReactMarkdown
+          skipHtml
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeHighlight]}
+          components={components}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+    </Files>
   );
 }

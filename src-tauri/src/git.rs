@@ -11,10 +11,11 @@
 //! git splits at the first `=`, so a filter named `a=b` would escape its override.
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 /// For everything DevLab asks git about one project (SPEC-phase-1.md §8).
@@ -158,7 +159,14 @@ async fn read_capped(
     Ok((bytes, discarded > 0))
 }
 
-async fn run(mut command: Command) -> AppResult<Output> {
+async fn run(command: Command) -> AppResult<Output> {
+    run_with_input(command, None).await
+}
+
+async fn run_with_input(mut command: Command, input: Option<&[u8]>) -> AppResult<Output> {
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
     let mut child = command.spawn().map_err(|error| {
         let message = if error.kind() == std::io::ErrorKind::NotFound {
             "Git isn't installed, or isn't on the PATH."
@@ -171,7 +179,18 @@ async fn run(mut command: Command) -> AppResult<Output> {
         return Err(failed("Couldn't read git's output."));
     };
 
-    let (stdout, stderr, status) = tokio::try_join!(
+    let stdin = child.stdin.take();
+    // At the same time as reading, so that neither side waits for the other. Git may stop
+    // early, so a failed write isn't an error: its exit code says what happened.
+    let write = async {
+        if let (Some(mut stdin), Some(input)) = (stdin, input) {
+            let _ = stdin.write_all(input).await;
+            let _ = stdin.shutdown().await;
+        }
+        Ok(())
+    };
+    let ((), stdout, stderr, status) = tokio::try_join!(
+        write,
         read_capped(stdout, MAX_STDOUT),
         read_capped(stderr, MAX_STDERR),
         child.wait(),
@@ -191,13 +210,17 @@ async fn run(mut command: Command) -> AppResult<Output> {
 
 /// Runs git in `repo`, which must be canonical and allowed.
 async fn run_in(repo: &Path, args: &[&str], config: &[(String, String)]) -> AppResult<Output> {
+    run(command_in(repo, args, config)).await
+}
+
+fn command_in(repo: &Path, args: &[&str], config: &[(String, String)]) -> Command {
     let mut command = command(&[], config);
     command.arg("-C").arg(repo).args(args);
     // Never look for a repository above the project folder.
     if let Some(parent) = repo.parent() {
         command.env("GIT_CEILING_DIRECTORIES", parent);
     }
-    run(command).await
+    command
 }
 
 async fn with_timeout<T>(
@@ -270,6 +293,29 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
                 .map(|url| strip_credentials(String::from_utf8_lossy(&url).trim()))
                 .filter(|url| !url.is_empty()),
         })
+    })
+    .await
+}
+
+/// Which of these `/`-separated paths git ignores. Tracked files never count as ignored.
+pub async fn ignored(repo: &Path, paths: &[String], limit: Duration) -> AppResult<HashSet<String>> {
+    with_timeout(limit, async {
+        let top = run_in(repo, &["rev-parse", "--show-toplevel"], &[]).await?;
+        ensure_top_level(repo, &top.ok()?)?;
+        // Sent through stdin, so no name can act as an option. A name that starts with `:`
+        // would be special, so each one gets `./` in front (this command doesn't support
+        // --literal-pathspecs). It only compares names, so no filter can run.
+        let args = ["check-ignore", "-z", "--stdin"];
+        let input: String = paths.iter().map(|path| format!("./{path}\0")).collect();
+        let output = run_with_input(command_in(repo, &args, &[]), Some(input.as_bytes())).await?;
+        if output.code == Some(1) {
+            return Ok(HashSet::new()); // none of them
+        }
+        Ok(String::from_utf8_lossy(&output.ok()?)
+            .split('\0')
+            .filter_map(|path| path.strip_prefix("./"))
+            .map(str::to_owned)
+            .collect())
     })
     .await
 }

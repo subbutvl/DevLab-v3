@@ -1,13 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId } from "react";
+import { useCallback, useEffect, useId } from "react";
 import { statusFor, type StatusThresholds } from "@/core/activity/status";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import { FilesTab } from "@/features/files";
 import { useMarkOpened } from "@/features/launch";
 import { useNow } from "@/lib/hooks/useNow";
+import { whyUnavailable } from "../unavailable";
 import { useProjectActions } from "../useProjectActions";
 import { DetailHeader } from "./DetailHeader";
-import { DetailTabs } from "./DetailTabs";
+import { DetailTabs, type DetailTab } from "./DetailTabs";
 import { GitPanel } from "./GitPanel";
 import { InfoPanel } from "./InfoPanel";
 import { DependenciesPanel, ScriptsPanel } from "./ManifestPanels";
@@ -20,12 +22,16 @@ import { UnavailableBanner } from "./UnavailableBanner";
 export interface ProjectDetailProps {
   /** Give each project its own `key` to reset the page. */
   project: Project;
+  tab: DetailTab;
+  /** The open file in the Files tab. */
+  file: string | null;
   workspaces: WorkspaceWithCount[];
   thresholds: StatusThresholds;
 }
 
-/** One project's Overview (SPEC-phase-1.md §5). */
-export function ProjectDetail({ project, workspaces, thresholds }: ProjectDetailProps) {
+/** One project: its header, tabs and the open tab. */
+export function ProjectDetail(props: ProjectDetailProps) {
+  const { project, tab, file, workspaces, thresholds } = props;
   const navigate = useNavigate();
   const now = useNow();
   const panelId = useId();
@@ -33,6 +39,25 @@ export function ProjectDetail({ project, workspaces, thresholds }: ProjectDetail
   useEffect(() => {
     markOpened(project.id);
   }, [markOpened, project.id]);
+
+  // The tab and file are in the address, so going back works.
+  const openFile = useCallback(
+    (path: string) => {
+      void navigate({
+        to: "/projects/$projectId",
+        params: { projectId: project.id },
+        search: { tab: "files", file: path },
+      });
+    },
+    [navigate, project.id],
+  );
+  const openTab = (next: DetailTab) => {
+    void navigate({
+      to: "/projects/$projectId",
+      params: { projectId: project.id },
+      search: next === "files" ? { tab: "files" } : {},
+    });
+  };
 
   const { actions, refreshing, dialogs } = useProjectActions({
     workspaces,
@@ -55,32 +80,52 @@ export function ProjectDetail({ project, workspaces, thresholds }: ProjectDetail
           actions.remove([project]);
         }}
       />
-      <DetailTabs panelId={panelId} />
-      <div
-        id={panelId}
-        role="tabpanel"
-        aria-label="Overview"
-        className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] content-start gap-3 overflow-auto p-4"
-      >
-        <div className="flex min-w-0 flex-col gap-3">
-          <InfoPanel
+      <DetailTabs active={tab} onChange={openTab} panelId={panelId} />
+      {tab === "files" ? (
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-label="Files"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <FilesTab
             project={project}
-            workspaces={workspaces}
-            onMove={(workspaceId) => {
-              actions.move([project], workspaceId);
+            unavailable={whyUnavailable(project)}
+            file={file}
+            onOpenFile={openFile}
+            editorLabel={actions.editorLabel(project)}
+            onOpenEditor={() => {
+              actions.openEditor(project);
             }}
           />
-          <GitPanel project={project} />
-          <StacksPanel stacks={project.stacks} />
-          <TagsPanel project={project} />
-          <NotesPanel project={project} />
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <ReadmePanel project={project} />
-          <ScriptsPanel stacks={project.stacks} />
-          <DependenciesPanel stacks={project.stacks} />
+      ) : (
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-label="Overview"
+          className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] content-start gap-3 overflow-auto p-4"
+        >
+          <div className="flex min-w-0 flex-col gap-3">
+            <InfoPanel
+              project={project}
+              workspaces={workspaces}
+              onMove={(workspaceId) => {
+                actions.move([project], workspaceId);
+              }}
+            />
+            <GitPanel project={project} />
+            <StacksPanel stacks={project.stacks} />
+            <TagsPanel project={project} />
+            <NotesPanel project={project} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <ReadmePanel project={project} onOpenFile={openFile} />
+            <ScriptsPanel stacks={project.stacks} />
+            <DependenciesPanel stacks={project.stacks} />
+          </div>
         </div>
-      </div>
+      )}
       {dialogs}
     </>
   );

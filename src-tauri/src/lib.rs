@@ -4,6 +4,7 @@
 mod activity;
 mod commands;
 mod error;
+mod files;
 mod git;
 mod launch;
 mod menu;
@@ -47,6 +48,9 @@ pub fn run() {
             commands::scan::scan_cancel,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
+            commands::files::files_list,
+            commands::files::files_open,
+            commands::files::files_reveal,
             commands::git::git_version,
             commands::git::git_summary,
             commands::links::link_open,

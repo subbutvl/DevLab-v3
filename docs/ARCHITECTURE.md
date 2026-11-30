@@ -42,10 +42,10 @@
 | UI state | Zustand (small stores: palette, selection, layout) |
 | Tables | TanStack Table + TanStack Virtual |
 | Forms | react-hook-form + zod |
-| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for editing |
+| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for showing code and, from M10, editing (languages load only when needed) |
 | Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index); `sql.js` (dev only) runs the same SQL in unit tests and the browser mock |
 | Tauri plugins | dialog, sql, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
-| Rust crates | `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Rust crates | `base64` (image previews), `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
 | Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
@@ -63,7 +63,7 @@ DevLab-v3/
 │   │   ├── palette/            # command palette
 │   │   ├── onboarding/
 │   │   ├── settings/
-│   │   ├── files/              # Phase 2
+│   │   ├── files/              # file tree and previews (Phase 2)
 │   │   ├── git/                # Phase 2
 │   │   └── library/            # Phase 3
 │   ├── core/                   # PURE TypeScript domain logic — no React, no Tauri imports
@@ -258,7 +258,15 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `data_folder()` / `data_folder_reveal()` | DevLab's data folder |
 | `data_reset()` | Forgets the scan roots and custom programs. `src/db/reset.ts` empties the database first |
 
-Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash`, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
+**Phase 2 commands so far.** Each takes a project folder and a `/`-separated path inside it, checked by `files::in_project` ([ADR-0007](decisions/0007-security-model.md) §9):
+
+| Command | Purpose |
+|---|---|
+| `files_list(project, folder)` | `{ entries: { name, kind, ignored }[], total }`: folders first, at most 2,000 entries, never `.git` |
+| `files_open(project, file)` | Size, date and content: `text` (up to 1 MB), `image` (up to 10 MB, base64), `folder`, `binary` or `tooLarge` |
+| `files_reveal(project, file)` | Shows it in Explorer or Finder |
+
+The rest of Phase 2 adds commands to write, create, rename and trash files, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
@@ -275,6 +283,8 @@ Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash
 - doesn't search above the project folder (`GIT_CEILING_DIRECTORIES`), and refuses a repository whose working folder is somewhere else (`core.worktree`);
 - removes credentials from remote URLs and error messages before they leave Rust;
 - limits the time and the output of each call.
+
+`git::ignored` sends names through stdin with `./` in front of each. This way, no name can act as an option or as special path syntax (`check-ignore` doesn't support `--literal-pathspecs`).
 
 The tests run real attacks and check that plain git falls for them. Phase 2 commands that write (`commit`, `push`…) need the user's hooks and network access, so they must only run when the user asks, with their own rules.
 
