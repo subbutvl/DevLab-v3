@@ -41,18 +41,6 @@ impl Repo {
     fn read(&self, name: &str) -> String {
         fs::read_to_string(self.path.join(name)).unwrap()
     }
-
-    /// A hook that leaves proof that it ran.
-    fn add_hook(&self, name: &str, script: &str) {
-        let file = self.path.join(".git").join("hooks").join(name);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-    }
 }
 
 fn owned(paths: &[&str]) -> Vec<String> {

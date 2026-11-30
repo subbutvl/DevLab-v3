@@ -234,8 +234,8 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 
 ## IPC contract
 - All commands go through `src/lib/ipc/*`. Results are validated with zod; no raw `invoke()` calls in features.
-- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "NOT_TRUSTED" | "CONFLICT" | "IO", message, detail? }`.
-- Long-running commands send events (`scan://progress`, later `git://progress`, `scaffold://output`) and can be cancelled through a token.
+- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "NOT_TRUSTED" | "CONFLICT" | "CANCELLED" | "IO", message, detail? }`.
+- Long-running commands send events (`scan://progress`, `git://progress`, later `scaffold://output`) and can be cancelled through a token.
 
 **Phase 1 commands:**
 
@@ -289,7 +289,21 @@ For text, `files_open` also returns the `version`, and `locked`: why the file ca
 
 Commit messages that aren't committed yet are in `lib/stores/commit.ts`, by project and only in memory. Closing DevLab doesn't ask about them.
 
-The rest of Phase 2 adds commands to fetch, pull and push, for branches, and for the history.
+**Remotes and branches.** `git_refs` only reads. All others except `git_cancel` need a trusted repository:
+
+| Command | Purpose |
+|---|---|
+| `git_refs(project)` | The current branch, how it compares with the one it follows (as of the last fetch), where it would be pushed to, up to 2,000 branches, and why fetching, pulling or pushing isn't possible |
+| `git_fetch(project)` | Only updates what git knows about the remote |
+| `git_pull(project, branch)` | Fetches, then only fast-forwards: `upToDate` or `updated`. `CONFLICT` if both sides have new commits |
+| `git_push(project, branch, first)` | Pushes only this branch, to the same name. `first` means that the user confirmed the first push, which also sets the upstream. `CONFLICT` if the remote has other commits |
+| `git_cancel(project)` | Stops a fetch, pull (while it fetches) or push, which then fails with `CANCELLED` |
+| `git_switch(project, reference, confirmed)` | Takes a full name from `git_refs`. A remote branch gets a local one that follows it. `confirmed` means that the user saw the uncommitted changes |
+| `git_branch_create(project, name)` | Creates a branch from the current commit and switches to it |
+
+Fetch, pull and push send `git://progress` events (`{ project, step, percent }`). Their state and any failure are in `lib/stores/gitSync.ts`, so leaving the Git tab doesn't hide them.
+
+The rest of Phase 2 adds commands for the history.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
@@ -313,7 +327,12 @@ The tests run real attacks and check that plain git falls for them.
 
 **Writing (`git/write.rs`, [ADR-0008](decisions/0008-git-writes.md)).** Writes only run when the user asks, and only in a trusted repository: each one needs a `Trusted` value, which only `TrustedRepos::check` creates. The list is in `trusted-repos.json`, next to `roots.json`. Hooks, filters and signing run as in a terminal, because turning off filters would store the wrong content. There are still no prompts, editors or inherited `GIT_*` variables. Only one write runs at a time in each repository. Reading stays the same in trusted repositories.
 
+**Remotes and branches (`git/refs.rs`, `git/sync.rs`).** Git's defaults and a repository's settings can lose work. `refs.rs` refuses what can't be turned off, and `sync.rs` turns off the rest ([ADR-0008](decisions/0008-git-writes.md) §10). Only `https` and `ssh` are allowed. Git, its password helpers and SSH can't ask for anything: they fail instead.
+
+**Stopping git (`git/process.rs`).** On Windows, `cmd\git.exe` is a wrapper. Stopping only the wrapper lets the real git go on, so a cancelled push still reached the remote. Writes and network commands therefore run in their own job (Windows) or process group (macOS), and stopping them stops everything in it. When git finishes normally, programs it left running (such as `gpg-agent`) aren't stopped. Reads don't use a job: on Windows, it doubled the time of each call, from 48 to 95 ms.
+
 Known limits:
+- When a read takes too long on Windows, the real git may go on for a while. It can't change anything.
 - If filters are set up in a repository's own config (`git lfs install --local`), some unchanged files can show as changed.
 - Git still reads the repository's config and the files it refers to (`include.path`, `core.excludesFile`, a `.git` file that points elsewhere), and these can be outside the scan roots or on a network share. Any git tool does the same.
 

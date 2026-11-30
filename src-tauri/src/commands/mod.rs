@@ -6,6 +6,7 @@ pub mod files;
 pub mod fs;
 pub mod git;
 pub mod git_changes;
+pub mod git_sync;
 pub mod launch;
 pub mod links;
 pub mod project;

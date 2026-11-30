@@ -211,6 +211,22 @@ export function installMockIpc(): void {
           return git.unstage(str(args, "project"), strings(args, "paths"));
         case "git_commit":
           return git.commit(str(args, "project"), str(args, "subject"));
+        case "git_refs":
+          return git.refs();
+        case "git_fetch":
+          return git.fetch(str(args, "project"));
+        case "git_pull":
+          return git.pull(str(args, "project"));
+        case "git_push":
+          return git.push(str(args, "project"), str(args, "branch"), args["first"] === true);
+        case "git_cancel":
+          return git.cancel();
+        case "git_switch": {
+          const confirmed = args["confirmed"] === true;
+          return git.switchTo(str(args, "project"), str(args, "reference"), confirmed);
+        }
+        case "git_branch_create":
+          return git.create(str(args, "project"), str(args, "name"));
         case "git_trust":
           return git.trust(str(args, "project"));
         case "git_trusted_list":

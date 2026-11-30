@@ -1,6 +1,8 @@
+import { emit } from "@tauri-apps/api/event";
+
 /**
  * The git changes of the mock project "web-app", for the Git tab in the browser build. They
- * are kept in memory, and can be staged and committed.
+ * are kept in memory, and can be staged and committed. Its branches and remote too.
  */
 
 interface MockChange {
@@ -17,8 +19,16 @@ interface MockChange {
 const NO_TRUST_KEY = "devlab.mock.noTrust";
 /** Set in localStorage: a hook stops every commit. */
 const HOOK_FAILS_KEY = "devlab.mock.hookFails";
+/** Set in localStorage: every push fails with this code, such as "CONFLICT". */
+const PUSH_FAILS_KEY = "devlab.mock.pushFails";
+/** Set in localStorage: how long fetch, pull and push take, in ms. */
+const SLOW_KEY = "devlab.mock.gitSlow";
+/** Set in localStorage: "diverged", "name" (another name on the remote), "long" (URL), or "many" (branches). */
+const REMOTE_KEY = "devlab.mock.gitRemote";
 /** Set in localStorage: "merge" (with a conflict), "identity" (none) or "many" (changes). */
 const STATE_KEY = "devlab.mock.gitState";
+
+const LONG_URL = `https://example.com/${"folder/".repeat(30)}web-app.git`;
 
 function fail(code: string, message: string, detail?: string): never {
   // Rejects with the same plain { code, message } shape Rust sends.
@@ -53,6 +63,33 @@ export function createMockGit() {
   ];
   let trusted: string[] = [];
   let commits = 0;
+  let current = "feature/login";
+  let local = ["feature/login", "main"];
+  let published = ["main", "fix/header"];
+  let behind = 0;
+  let cancel: (() => void) | null = null;
+
+  const network = async (project: string) => {
+    const time = Number(localStorage.getItem(SLOW_KEY) ?? 100);
+    const cancelled = new Promise<true>((resolve) => {
+      cancel = () => {
+        resolve(true);
+      };
+    });
+    try {
+      for (const percent of [10, 45, 100]) {
+        await emit("git://progress", { project, step: "Counting objects", percent });
+        const waited = new Promise<false>((resolve) => {
+          setTimeout(() => {
+            resolve(false);
+          }, time / 3);
+        });
+        if (await Promise.race([cancelled, waited])) fail("CANCELLED", "Cancelled.");
+      }
+    } finally {
+      cancel = null;
+    }
+  };
 
   const state = () => localStorage.getItem(STATE_KEY);
   const visible = (): MockChange[] => {
@@ -80,7 +117,7 @@ export function createMockGit() {
       return {
         changes: list,
         total: state() === "many" ? 6_000 : list.length,
-        branch: "feature/login",
+        branch: current,
         hasCommits: true,
         operation: state() === "merge" ? "merge" : null,
         identity: state() === "identity" ? null : "Mock User <mock@example.com>",
@@ -165,6 +202,105 @@ export function createMockGit() {
       if (localStorage.getItem(NO_TRUST_KEY) !== null) return false;
       trusted = [...trusted, project];
       return true;
+    },
+
+    refs() {
+      const mode = localStorage.getItem(REMOTE_KEY);
+      const exists = published.includes(current);
+      const otherName = mode === "name";
+      const branch = (name: string, remote: string | null, index: number) => ({
+        reference: remote === null ? `refs/heads/${name}` : `refs/remotes/${remote}/${name}`,
+        name,
+        remote,
+        current: remote === null && name === current,
+        timeMs: Date.now() - index * 3_600_000,
+        subject: "A commit",
+      });
+      const many =
+        mode === "many"
+          ? Array.from({ length: 150 }, (_, index) => `many/${String(index + 1)}`)
+          : [];
+      const branches = [
+        ...[...local, ...many].map((name, index) => branch(name, null, index)),
+        ...published.map((name, index) => branch(name, "origin", index)),
+      ];
+      return {
+        current,
+        hasCommits: true,
+        operation: state() === "merge" ? "merge" : null,
+        upstream:
+          exists || otherName
+            ? {
+                remote: "origin",
+                branch: otherName ? "main" : current,
+                gone: false,
+                ahead: mode === "diverged" ? 1 : commits,
+                behind: mode === "diverged" ? 2 : behind,
+              }
+            : null,
+        fetchFrom: "origin",
+        fetchProblem: null,
+        pullProblem: exists || otherName ? null : "This branch doesn't follow a remote branch yet",
+        pushTo: otherName
+          ? null
+          : {
+              remote: "origin",
+              branch: current,
+              urls: [mode === "long" ? LONG_URL : "https://example.com/web-app.git"],
+              first: !exists,
+            },
+        pushProblem: otherName ? "This branch follows “main”, which has a different name" : null,
+        branches,
+        total: mode === "many" ? branches.length + 500 : branches.length,
+      };
+    },
+
+    async fetch(project: string) {
+      requireTrust(project);
+      await network(project);
+      behind = 2;
+      return null;
+    },
+
+    async pull(project: string) {
+      requireTrust(project);
+      await network(project);
+      const result = behind > 0 ? "updated" : "upToDate";
+      behind = 0;
+      return result;
+    },
+
+    async push(project: string, branch: string, first: boolean) {
+      requireTrust(project);
+      if (first === published.includes(branch)) fail("CONFLICT", "Ask first.");
+      await network(project);
+      const code = localStorage.getItem(PUSH_FAILS_KEY);
+      if (code !== null) fail(code, "The mock push failed.", "remote: not allowed");
+      if (first) published = [...published, branch];
+      commits = 0;
+      return null;
+    },
+
+    cancel() {
+      cancel?.();
+      return cancel !== null;
+    },
+
+    switchTo(project: string, reference: string, confirmed: boolean) {
+      requireTrust(project);
+      if (!confirmed && visible().length > 0) fail("CONFLICT", "There are uncommitted changes.");
+      const name = reference.replace(/^refs\/(heads|remotes\/origin)\//, "");
+      if (!local.includes(name)) local = [...local, name];
+      current = name;
+      return null;
+    },
+
+    create(project: string, name: string) {
+      requireTrust(project);
+      if (name.includes(" ")) fail("INVALID_INPUT", "Git doesn't allow this branch name.");
+      local = [...local, name];
+      current = name;
+      return null;
     },
 
     trustedList: () => trusted,

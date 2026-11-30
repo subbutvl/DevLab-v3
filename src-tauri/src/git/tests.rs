@@ -68,6 +68,18 @@ impl Repo {
         format!("echo x > '{marker}'; cat")
     }
 
+    /// A hook that leaves proof that it ran.
+    pub(super) fn add_hook(&self, name: &str, script: &str) {
+        let file = self.path.join(".git").join("hooks").join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     pub(super) fn payloads_run(&self) -> Vec<String> {
         fs::read_dir(&self.base)
             .unwrap()

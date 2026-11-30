@@ -1,5 +1,5 @@
-//! Runs the system `git` (ADR-0003). Everything here only reads; `write` is the one
-//! exception, with its own rules (ADR-0008).
+//! Runs the system `git` (ADR-0003). Everything here only reads, except
+//! `write` and `sync`, which have their own rules (ADR-0008).
 //!
 //! DevLab runs git on its own in every project, including ones the user only downloaded.
 //! A repository's config can make even read-only git commands run programs, so every call:
@@ -12,14 +12,17 @@
 //! git splits at the first `=`, so a filter named `a=b` would escape its override.
 
 pub mod changes;
+pub mod process;
+pub mod refs;
+pub mod sync;
 pub mod write;
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use process::Stop;
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 /// For everything DevLab asks git about one project (SPEC-phase-1.md §8).
@@ -28,7 +31,6 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 /// Something the user is waiting for, like the list of changes.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_STDOUT: u64 = 8 * 1024 * 1024;
-const MAX_STDERR: u64 = 16 * 1024;
 const MAX_ERROR_CHARS: usize = 400;
 /// The output of a hook.
 const MAX_DETAIL_CHARS: usize = 8_000;
@@ -156,25 +158,9 @@ fn base_command<'a>(args: &[&str], config: impl Iterator<Item = (&'a str, &'a st
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // Dropping the future, as a timeout does, stops git.
+        // `process` can also stop what git started.
         .kill_on_drop(true);
-
-    // Otherwise a console window flashes up for every call in release builds.
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-
     command
-}
-
-/// Reads up to `limit` bytes and discards the rest, so git never blocks on a full pipe.
-async fn read_capped(
-    mut source: impl AsyncRead + Unpin,
-    limit: u64,
-) -> std::io::Result<(Vec<u8>, bool)> {
-    let mut bytes = Vec::new();
-    (&mut source).take(limit).read_to_end(&mut bytes).await?;
-    let discarded = tokio::io::copy(&mut source, &mut tokio::io::sink()).await?;
-    Ok((bytes, discarded > 0))
 }
 
 async fn run(command: Command) -> AppResult<Output> {
@@ -189,52 +175,9 @@ async fn run_with_input(command: Command, input: Option<&[u8]>) -> AppResult<Out
     Ok(output)
 }
 
-/// Keeps up to `max_stdout` bytes and says if there was more.
-async fn run_limited(
-    mut command: Command,
-    input: Option<&[u8]>,
-    max_stdout: u64,
-) -> AppResult<Output> {
-    if input.is_some() {
-        command.stdin(Stdio::piped());
-    }
-    let mut child = command.spawn().map_err(|error| {
-        let message = if error.kind() == std::io::ErrorKind::NotFound {
-            "Git isn't installed, or isn't on the PATH."
-        } else {
-            "Couldn't start git."
-        };
-        failed(message).with_detail(error.to_string())
-    })?;
-    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        return Err(failed("Couldn't read git's output."));
-    };
-
-    let stdin = child.stdin.take();
-    // At the same time as reading, so that neither side waits for the other. Git may stop
-    // early, so a failed write isn't an error: its exit code says what happened.
-    let write = async {
-        if let (Some(mut stdin), Some(input)) = (stdin, input) {
-            let _ = stdin.write_all(input).await;
-            let _ = stdin.shutdown().await;
-        }
-        Ok(())
-    };
-    let ((), stdout, stderr, status) = tokio::try_join!(
-        write,
-        read_capped(stdout, max_stdout),
-        read_capped(stderr, MAX_STDERR),
-        child.wait(),
-    )
-    .map_err(|error| failed("Couldn't read git's output.").with_detail(error.to_string()))?;
-
-    let (stdout, truncated) = stdout;
-    Ok(Output {
-        truncated,
-        code: status.code(),
-        stdout,
-        stderr: String::from_utf8_lossy(&stderr.0).into_owned(),
-    })
+/// For reads. Keeps up to `max_stdout` bytes and says if there was more.
+async fn run_limited(command: Command, input: Option<&[u8]>, max_stdout: u64) -> AppResult<Output> {
+    process::run(command, Stop::OnlyGit, input, max_stdout, &mut |_| {}).await
 }
 
 /// Runs git in `repo`, which must be canonical and allowed.

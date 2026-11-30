@@ -1,4 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import type { ChangeItem, RepoChanges } from "@/core/git/changes";
 import { newFileDiff, parseDiff, type ParsedDiff } from "@/core/git/diff";
@@ -88,6 +94,19 @@ export function useDiff(projectPath: string, item: ChangeItem) {
   });
 }
 
+/** Shared by everything that changes a repository: only one runs at a time. */
+export const writeKey = (projectPath: string) => ["git", "write", projectPath];
+
+export function useBusy(projectPath: string): boolean {
+  return useIsMutating({ mutationKey: writeKey(projectPath) }) > 0;
+}
+
+/** Asks in a native dialog if DevLab doesn't know that the repository is trusted. */
+export async function ensureTrust(queryClient: QueryClient, projectPath: string) {
+  const known = queryClient.getQueryData<RepoChanges>(queryKeys.git.changes(projectPath));
+  return known?.trusted === true || (await askForTrust(projectPath));
+}
+
 export type GitAction =
   | { type: "stage" | "unstage"; paths: string[] }
   | { type: "commit"; subject: string; body: string };
@@ -102,13 +121,11 @@ export type GitActionResult = { done: true; hash: string | null } | { done: fals
 export function useGitAction(projectPath: string) {
   const queryClient = useQueryClient();
   const refresh = useRefreshChanges(projectPath);
-  const mutationKey = ["git", "write", projectPath];
 
   const mutation = useMutation({
-    mutationKey,
+    mutationKey: writeKey(projectPath),
     mutationFn: async (action: GitAction): Promise<GitActionResult> => {
-      const known = queryClient.getQueryData<RepoChanges>(queryKeys.git.changes(projectPath));
-      if (known?.trusted !== true && !(await askForTrust(projectPath))) return { done: false };
+      if (!(await ensureTrust(queryClient, projectPath))) return { done: false };
       switch (action.type) {
         case "stage":
           await stagePaths(projectPath, action.paths);
@@ -132,5 +149,5 @@ export function useGitAction(projectPath: string) {
       Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: queryKeys.git.trusted })]),
   });
 
-  return { mutation, busy: useIsMutating({ mutationKey }) > 0 };
+  return { mutation, busy: useBusy(projectPath) };
 }

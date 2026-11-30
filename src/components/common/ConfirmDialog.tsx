@@ -16,11 +16,13 @@ export interface ConfirmDialogProps {
   onConfirm: () => void;
   /** Also called after confirming. */
   onClose: () => void;
+  /** "default" if nothing can be lost. */
+  variant?: "destructive" | "default";
   /** Exactly what happens, and what doesn't. */
   children: ReactNode;
 }
 
-/** Confirms a destructive action (DESIGN-SYSTEM.md → Confirmations). Mount it to open it. */
+/** Confirms an action, usually a destructive one (DESIGN-SYSTEM.md → Confirmations). Mount it to open it. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   return (
     <AlertDialog
@@ -38,7 +40,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={props.onConfirm}>
+          <AlertDialogAction variant={props.variant ?? "destructive"} onClick={props.onConfirm}>
             {props.confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

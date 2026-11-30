@@ -18,6 +18,8 @@ pub enum ErrorCode {
     NotTrusted,
     /// Someone else changed it, or the name is taken.
     Conflict,
+    /// The user stopped it.
+    Cancelled,
     Io,
 }
 

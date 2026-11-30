@@ -138,6 +138,10 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Raw HTML is dropped, and links open in the system browser. Images are never loaded: each becomes a link to the web or to its preview in the Files tab. An image inside a link, such as a badge, shows as its text. There's no "Load images" button until that can be done safely (ADR-0007 §5).
 
 ### Git changes and diffs
+- The bar at the top shows the branch, how it compares with the remote one, and Fetch, Pull, Push and Refresh. While one runs, its progress and Cancel take their place. Disabled buttons say why in their tooltip.
+- Below it are problems that need an editor or terminal, and the last failure, both with hand-off buttons.
+- The branch dialog works like the command palette: the focus stays in the field. A check marks the current branch, and a cloud marks remote ones.
+- Confirmations for the first push and for switching use the default button, because nothing is lost.
 - The list is 320 px wide, with 28 px rows and a heading for each group. It's a grid with one row in the tab order.
 - Each file has git's letter (A, M, D, R, C, T, or ! for a conflict) in a semantic color, with its name as the tooltip and accessible name. Deleted files are also struck through. Then come its name and its folder (muted), both in mono.
 - Plus stages and minus unstages, for a file or for its whole group.
@@ -159,6 +163,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
   - Ctrl/Cmd+K: palette · Ctrl/Cmd+R: rescan · Ctrl/Cmd+, : settings · `/`: focus search · Escape: close or clear.
   - Arrow keys move through table rows · Enter opens · Space selects.
 - **Context menus:** right-click on rows, workspaces and files offers the same actions as the ⋯ menu.
+- **Long names** never make a dialog wider. They are cut off, or wrap if every part matters, such as the address of a push.
 - **Hand-off:** when an action needs a real tool, show an inline panel: "This needs {editor/terminal/browser}", with a primary "Open in …" button.
 - **Optimistic updates** for favorites, pins, tags, notes and moving workspaces; roll back with a toast if saving fails.
 - **Copy:** any path, hash or branch can be copied with a click on its copy icon; show a "Copied" check for 1.5 s.

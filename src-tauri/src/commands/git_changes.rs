@@ -21,7 +21,7 @@ pub struct RepoChanges {
 }
 
 /// The project folder, which must be a repository itself.
-fn repo_dir(project: &str, roots: &RootsStore) -> AppResult<PathBuf> {
+pub(super) fn repo_dir(project: &str, roots: &RootsStore) -> AppResult<PathBuf> {
     let dir = project_dir(project, &roots.allowed_paths()?)?;
     if super::git::has_git(&dir) {
         Ok(dir)
@@ -30,7 +30,11 @@ fn repo_dir(project: &str, roots: &RootsStore) -> AppResult<PathBuf> {
     }
 }
 
-fn trusted_repo(project: &str, roots: &RootsStore, trusted: &TrustedRepos) -> AppResult<Trusted> {
+pub(super) fn trusted_repo(
+    project: &str,
+    roots: &RootsStore,
+    trusted: &TrustedRepos,
+) -> AppResult<Trusted> {
     trusted.check(&repo_dir(project, roots)?)
 }
 

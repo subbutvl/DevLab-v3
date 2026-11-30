@@ -13,7 +13,7 @@ const kindSchema = z.enum([
   "typeChanged",
 ]) satisfies z.ZodType<ChangeKind>;
 
-const operationSchema = z.enum([
+export const operationSchema = z.enum([
   "merge",
   "rebase",
   "cherryPick",
