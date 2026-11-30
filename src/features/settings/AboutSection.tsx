@@ -6,7 +6,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { REVEAL_LABEL } from "@/lib/utils/platform";
 import { toastError } from "@/lib/utils/toast";
 import { ResetData } from "./ResetData";
-import { SettingRow } from "./SettingRow";
+import { SettingRow } from "@/components/common/SettingRow";
 
 export function AboutSection() {
   const version = useQuery({ queryKey: queryKeys.app.version, queryFn: getAppVersion });

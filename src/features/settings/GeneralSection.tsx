@@ -1,11 +1,12 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { defaultImportWorkspace } from "@/core/workspaces";
+import { DesktopSettings } from "@/features/desktop";
 import { usePreferences } from "@/features/preferences";
 import { useWorkspaces, WorkspaceSelect } from "@/features/workspaces";
 import { useThemeStore } from "@/lib/stores/theme";
 import { SegmentedControl } from "@/components/common/SegmentedControl";
-import { SettingRow } from "./SettingRow";
+import { SettingRow } from "@/components/common/SettingRow";
 
 const THEMES = [
   { value: "system", label: "System", icon: Monitor },
@@ -31,6 +32,7 @@ export function GeneralSection() {
         <SegmentedControl label="Theme" options={THEMES} value={theme} onChange={setTheme} />
       </SettingRow>
       <SavedPreferences />
+      <DesktopSettings />
     </section>
   );
 }
@@ -65,7 +67,7 @@ function SavedPreferences() {
           }}
         />
       </SettingRow>
-      <div className="py-3">
+      <div className="border-b py-3">
         <WorkspaceSelect
           label="Import new projects into"
           workspaces={workspaces.data}

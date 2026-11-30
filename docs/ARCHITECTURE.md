@@ -256,7 +256,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `apps_list()` | Known and custom editors and terminals, and whether each is installed |
 | `apps_add_custom(kind, label, args)` / `apps_remove_custom(id)` | Adding opens a native file picker, then a native confirmation; returns `false` if either is cancelled |
 | `data_folder()` / `data_folder_reveal()` | DevLab's data folder |
-| `data_reset()` | Forgets the scan roots, custom programs and trusted repositories. `src/db/reset.ts` empties the database first |
+| `data_reset()` | Forgets the scan roots, custom programs and trusted repositories, and turns off the shortcut, the tray icon and watching. `src/db/reset.ts` empties the database first |
 
 **Phase 2 commands so far.** Each takes a project folder and a `/`-separated path inside it, checked by `files::in_project` ([ADR-0007](decisions/0007-security-model.md) §9):
 
@@ -313,6 +313,28 @@ Fetch, pull and push send `git://progress` events (`{ project, step, percent }`)
 | `git_commit_diff(project, hash, path, original)` | One file's diff, up to 1 MB |
 
 The list belongs to fixed starting commits. Starting at `HEAD` would move every page when there is a new commit, and show some commits twice. A page never changes, so its query key (`gitObjects`) isn't part of the repository's: a refresh only reads the start and the names again, however many pages are loaded. If the start has changed, the list begins again with its first page. `core/git/graph.ts` works out the branch graph, and loading more commits never changes the rows above.
+
+**Global shortcut, tray and file watching:**
+
+| Command | Purpose |
+|---|---|
+| `desktop_state()` | The shortcut and why it doesn't work (if so), the tray icon, and whether DevLab keeps running |
+| `desktop_set_shortcut(shortcut)` | `null` turns it off. It needs at least two modifiers. `CONFLICT` if it's taken: the old one then stays |
+| `desktop_set_tray(tray, keepRunning)` | `keepRunning` needs the tray icon |
+| `desktop_set_projects(projects)` | The pinned and recent projects in the tray menu. Choosing one sends `tray://open-project` with its id |
+| `watch_start(project, skipDirs)` / `watch_stop(project)` | Watches the open project only. `watch://changed` says that something changed, but not what |
+
+**The window (`desktop.rs`, `unsaved.rs`).** Only Rust uses the tray, the shortcut plugin and the watcher, so the capability file lists the core permissions one by one: `core:default` includes `core:tray`. Rust keeps the settings in `desktop.json`, because they apply before the webview has loaded.
+- Closing hides the window only if "Keep running in the tray" is on and the tray icon really exists. Otherwise, nobody could get the window back. Unsaved changes still ask first.
+- "Quit" in the menu or the tray always quits. It shows a hidden window first if it has to ask about unsaved changes.
+- The window state plugin doesn't save whether the window is visible, so DevLab always starts with a visible window.
+- On Windows, starting DevLab again shows the running window (`tauri-plugin-single-instance`). Two copies would overwrite each other's data. This also applies to `pnpm tauri dev`, because it uses the same data: quit the installed DevLab first. On macOS, the system does this, and a click on the Dock icon shows the window.
+
+**File watching (`watch.rs`).** It reports after half a second of quiet, or after 5 seconds at the latest, with at least 2 seconds between reports. Skipped folders don't count, and neither do files ignored by git (with over 1,000 changed files, git isn't asked). In `.git`, only the state counts (such as `HEAD`, `index` and `refs`). DevLab's own reading changes nothing there, so a refresh never causes another one. The webview starts and stops watching in order, and only if "Refresh in the background" is on.
+
+Known limits:
+- Skipped folders are found by name, so changes in a tracked folder called `build` only show up on focus. So do changes to the git data of linked worktrees and submodules, which is outside the folder.
+- Some network drives don't report changes. The refresh on focus still works.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).

@@ -11,7 +11,7 @@ import {
   type StatusThresholds,
 } from "@/core/activity/status";
 import { useActivitySettings } from "@/features/activity";
-import { SettingRow } from "./SettingRow";
+import { SettingRow } from "@/components/common/SettingRow";
 
 const FIELDS = [
   { key: "active", label: "Active", description: "Last activity less than this long ago." },
@@ -46,7 +46,7 @@ export function ActivitySection() {
       </h2>
       <SettingRow
         label="Refresh in the background"
-        description="Update git and activity when DevLab starts and when you return to it, at most every 5 minutes. This runs git in each of your projects."
+        description="Update git and activity when DevLab starts and when you return to it, at most every 5 minutes. This runs git in each of your projects. The open project also updates when its files change."
         controlId="background-refresh"
       >
         <Checkbox

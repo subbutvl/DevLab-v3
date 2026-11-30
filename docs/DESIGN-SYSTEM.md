@@ -154,6 +154,10 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Branch, remote branch (cloud) and tag labels are outlined, in mono, with an icon that has an accessible name.
 - The details show the message, then the files, then the diff of one file. Each part scrolls on its own.
 
+### Recording a shortcut
+- A button shows the shortcut, with "Turn off" next to it. While recording, it says "Press the keys…". Hints and problems are below it, in a status region.
+- It focuses itself when clicked, because WebKit on macOS doesn't do that.
+
 ### File tree and code
 - Tree rows are 26 px high, with 12 px per level. Folders have an arrow, links have their own icon, and names are in mono. Ignored files are dimmed and in italics.
 - It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.

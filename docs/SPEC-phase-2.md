@@ -116,6 +116,11 @@ When DevLab can't finish something, it shows an inline panel that says why, with
 - **Global hotkey:** opens DevLab with its command palette, also when it's in the background. Off by default. The shortcut is chosen in Settings → General, which says if another program already uses it.
 - **Tray icon:** recent and pinned projects (a click opens the project's details), "Open DevLab" and "Quit". Off by default. Closing the window hides it only if "Keep running in the tray" is on; unsaved changes still ask first.
 - **File watching:** only the project that is open is watched. Changes refresh its files, git status and activity after a short pause. Ignored and build folders don't cause a refresh. If watching fails, the focus refresh from Phase 1 still works.
+- **Shortcuts** need at least two of Ctrl, Alt, Shift and Cmd/Win, because other programs can't use them while DevLab runs. With one, that could be Ctrl+C. If a new shortcut doesn't work, the old one stays. If the saved one doesn't work at the start, Settings says so. With keyboard layouts that have AltGr, don't use Ctrl+Alt with a letter.
+- **Recording:** Escape, Tab or leaving the button cancels. DevLab's own shortcuts don't react meanwhile.
+- **Tray:** up to 5 pinned and 5 recent projects. Turning the icon off also turns off "Keep running in the tray". On Windows, a left click opens DevLab.
+- "Quit" always quits. Closing hides the window only if the tray icon exists, and DevLab always starts with a visible window. On Windows, starting it again shows the running window.
+- File watching follows "Refresh in the background" in Settings → Activity.
 - The shortcut, tray and watcher are used from Rust only. The webview doesn't get their plugins.
 
 ## 9. Acceptance criteria
@@ -126,6 +131,12 @@ When DevLab can't finish something, it shows an inline panel that says why, with
 5. No unsaved change is lost without asking.
 6. The new screens are fully usable by keyboard, and axe finds no AA contrast problems in either theme.
 7. Lint, typecheck and all tests pass in CI on Windows and macOS.
+
+Some checks can't be automated and still have to be done by hand:
+- Answer "Trust this repository?" with both Trust and Cancel.
+- Fetch, pull and push with a real server, over HTTPS and SSH, also when sign-in fails.
+- Press the global shortcut while another program is in front, and use the tray menu.
+- Run the app on macOS. CI builds it and runs the automated tests there, but nobody has used it.
 
 ## 10. Milestones
 | M | Contents |
