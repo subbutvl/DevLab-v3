@@ -11,7 +11,7 @@ use std::path::Path;
 
 /// Changes sent to the webview.
 pub const MAX_CHANGES: usize = 5_000;
-const MAX_DIFF: u64 = 1024 * 1024;
+pub(super) const MAX_DIFF: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,7 +130,7 @@ fn operation_in(git_dir: &Path) -> Option<Operation> {
     .map(|(_, operation)| operation)
 }
 
-fn kind(letter: Option<char>) -> Option<ChangeKind> {
+pub(super) fn kind(letter: Option<char>) -> Option<ChangeKind> {
     Some(match letter? {
         'A' => ChangeKind::Added,
         'M' => ChangeKind::Modified,
