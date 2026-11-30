@@ -11,6 +11,58 @@ test("shows the projects page inside the shell", async ({ page }) => {
   );
 });
 
+test("returns the focus when dialogs close", async ({ page }) => {
+  await page.goto("/onboarding");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Add folder" }).click();
+  await page.getByRole("button", { name: "Scan 1 folder" }).click();
+  await page.getByRole("button", { name: "Import 2 projects" }).click();
+  const menu = page.getByRole("button", { name: "Actions for api" });
+
+  // Opened by a menu item, which is gone when the dialog closes.
+  for (const [name, close] of [
+    ["Open with…", "Escape"],
+    ["Remove from DevLab…", "Cancel"],
+  ] as const) {
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name }).click();
+    if (close === "Escape") await page.keyboard.press("Escape");
+    else await page.getByRole("button", { name: close }).click();
+    await expect(menu).toBeFocused();
+  }
+
+  // Its tooltip stays closed, so it can't cover anything. Tab still opens it.
+  const add = page.getByRole("button", { name: "New workspace" });
+  await add.click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(add).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("New workspace");
+
+  // Opened by a shortcut. For a few milliseconds after the palette opens, a tooltip that is
+  // still closing would get Escape, so wait until it's gone.
+  const search = page.getByRole("searchbox");
+  await search.focus();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+
+  // The palette opens another dialog, which keeps the focus until it closes.
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("new workspace");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+});
+
 test("switches to dark theme from settings and remembers it", async ({ page }) => {
   await page.goto("/settings/general");
 

@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { EntryRow, TreeRow } from "@/core/files/tree";
 import { FileTreeRow } from "./FileTreeRow";
 import { useTreeKeys } from "./useTreeKeys";
@@ -14,6 +14,10 @@ export interface FileTreeProps {
   onOpen: (path: string) => void;
   /** Reads the folders that failed again. */
   onRetry: () => void;
+  onRename: (row: EntryRow) => void;
+  onTrash: (row: EntryRow) => void;
+  /** The focused or right-clicked entry. Null is the empty space. */
+  onTarget: (row: EntryRow | null) => void;
 }
 
 /** Stays the same when rows are added or removed above. */
@@ -21,7 +25,8 @@ const keyOf = (row: TreeRow) =>
   row.type === "entry" ? `entry:${row.path}` : `${row.note}:${row.path}`;
 
 /** A virtualized tree: only the rows that can be seen are drawn. */
-export function FileTree({ rows, selected, onToggle, onOpen, onRetry }: FileTreeProps) {
+export function FileTree(props: FileTreeProps) {
+  const { rows, selected, onToggle, onOpen, onRetry, onRename, onTrash, onTarget } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   /** Set when a key moved the active row: focus it once it is rendered. */
@@ -85,9 +90,11 @@ export function FileTree({ rows, selected, onToggle, onOpen, onRetry }: FileTree
   const onFocus = useCallback(
     (index: number) => {
       const row = rows[index];
-      if (row) setActiveKey(keyOf(row));
+      if (!row) return;
+      setActiveKey(keyOf(row));
+      if (row.type === "entry") onTarget(row);
     },
-    [rows],
+    [rows, onTarget],
   );
   const onSelect = useCallback(
     (row: TreeRow) => {
@@ -98,10 +105,25 @@ export function FileTree({ rows, selected, onToggle, onOpen, onRetry }: FileTree
     },
     [onRetry, onToggle, onOpen],
   );
-  const onKeyDown = useTreeKeys({ rows, activeIndex, moveTo, onToggle, onSelect });
+  const onKeyDown = useTreeKeys({
+    rows,
+    activeIndex,
+    moveTo,
+    onToggle,
+    onSelect,
+    onRename,
+    onTrash,
+  });
+
+  const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    const element =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-index]") : null;
+    const row = element ? rows[Number(element.dataset["index"])] : undefined;
+    onTarget(row?.type === "entry" ? row : null);
+  };
 
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-auto" onContextMenu={onContextMenu}>
       <div
         role="tree"
         aria-label="Files"

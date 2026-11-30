@@ -142,10 +142,10 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.
 - Code uses CodeMirror with the theme in `features/files/codeTheme.ts`, which only uses tokens. Its colors match the code blocks in markdown.
 
-### Editor (Phase 2)
+### Editor
 - CodeMirror 6 with the app's mono font at 12–13 px, line numbers, and a theme taken from the tokens.
 - Split view: editor | preview, with a resizable divider; preview can be toggled off.
-- The tab shows an unsaved dot; Ctrl/Cmd+S saves; closing with unsaved changes asks first.
+- The tab and the file name show an amber unsaved dot (`UnsavedDot`); Ctrl/Cmd+S saves; closing with unsaved changes asks first.
 
 ## 5. Interaction patterns
 - **Keyboard:**
@@ -159,7 +159,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 ## 6. Accessibility
 - WCAG AA contrast for text and essential icons in both themes (check muted-foreground on muted backgrounds).
 - All icon-only buttons have an `aria-label` and a tooltip.
-- Focus order follows the visual order; dialogs trap focus and return it to the trigger.
+- Focus order follows the visual order; dialogs trap focus and return it to where it was. Radix can't do that for dialogs opened by code, menus or shortcuts, so `returnFocus` does it in the shared dialog components. Returning the focus doesn't open tooltips, which could cover other controls.
 - Lists and tables use proper roles (`grid`/`row` for the interactive table, or native `table` with row buttons).
 
 ## 7. Writing style

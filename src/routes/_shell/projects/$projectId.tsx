@@ -7,6 +7,8 @@ const searchSchema = z.object({
   tab: z.enum(["files"]).optional().catch(undefined),
   /** The open file in the Files tab, relative to the project. */
   file: z.string().optional().catch(undefined),
+  /** Opens that file ready for editing. */
+  edit: z.boolean().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_shell/projects/$projectId")({
@@ -16,6 +18,6 @@ export const Route = createFileRoute("/_shell/projects/$projectId")({
 
 function ProjectDetailRoute() {
   const { projectId } = Route.useParams();
-  const { tab = "overview", file = null } = Route.useSearch();
-  return <ProjectDetailPage projectId={projectId} tab={tab} file={file} />;
+  const { tab = "overview", file = null, edit = false } = Route.useSearch();
+  return <ProjectDetailPage projectId={projectId} tab={tab} file={file} startEditing={edit} />;
 }

@@ -6,6 +6,7 @@ import type { WorkspaceWithCount } from "@/db/workspaces";
 import { FilesTab } from "@/features/files";
 import { useMarkOpened } from "@/features/launch";
 import { useNow } from "@/lib/hooks/useNow";
+import { useDraftStore } from "@/lib/stores/draft";
 import { whyUnavailable } from "../unavailable";
 import { useProjectActions } from "../useProjectActions";
 import { DetailHeader } from "./DetailHeader";
@@ -25,13 +26,15 @@ export interface ProjectDetailProps {
   tab: DetailTab;
   /** The open file in the Files tab. */
   file: string | null;
+  startEditing: boolean;
   workspaces: WorkspaceWithCount[];
   thresholds: StatusThresholds;
 }
 
 /** One project: its header, tabs and the open tab. */
 export function ProjectDetail(props: ProjectDetailProps) {
-  const { project, tab, file, workspaces, thresholds } = props;
+  const { project, tab, file, startEditing, workspaces, thresholds } = props;
+  const unsaved = useDraftStore((state) => state.draft?.projectId === project.id);
   const navigate = useNavigate();
   const now = useNow();
   const panelId = useId();
@@ -42,11 +45,16 @@ export function ProjectDetail(props: ProjectDetailProps) {
 
   // The tab and file are in the address, so going back works.
   const openFile = useCallback(
-    (path: string) => {
+    (path: string | null, options: { replace?: boolean; edit?: boolean } = {}) => {
       void navigate({
         to: "/projects/$projectId",
         params: { projectId: project.id },
-        search: { tab: "files", file: path },
+        search: {
+          tab: "files",
+          ...(path === null ? {} : { file: path }),
+          ...(options.edit ? { edit: true } : {}),
+        },
+        replace: options.replace === true,
       });
     },
     [navigate, project.id],
@@ -80,7 +88,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
           actions.remove([project]);
         }}
       />
-      <DetailTabs active={tab} onChange={openTab} panelId={panelId} />
+      <DetailTabs active={tab} unsaved={unsaved} onChange={openTab} panelId={panelId} />
       {tab === "files" ? (
         <div
           id={panelId}
@@ -92,6 +100,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
             project={project}
             unavailable={whyUnavailable(project)}
             file={file}
+            startEditing={startEditing}
             onOpenFile={openFile}
             editorLabel={actions.editorLabel(project)}
             onOpenEditor={() => {

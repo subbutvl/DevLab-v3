@@ -1,11 +1,12 @@
 import type { KeyboardEvent } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UnsavedDot } from "@/components/common/UnsavedDot";
 import { cn } from "@/lib/utils";
 
 export type DetailTab = "overview" | "files";
 
 const tabClass =
-  "flex h-8 items-center border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+  "flex h-8 items-center gap-1.5 border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 const TABS: readonly { id: DetailTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -19,6 +20,8 @@ const LATER = [
 
 export interface DetailTabsProps {
   active: DetailTab;
+  /** A file in this project has unsaved changes. */
+  unsaved: boolean;
   onChange: (tab: DetailTab) => void;
   /** Id of the panel below. */
   panelId: string;
@@ -35,7 +38,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
 }
 
 /** Tabs of later phases can get focus too, so their tooltip can be read. */
-export function DetailTabs({ active, onChange, panelId }: DetailTabsProps) {
+export function DetailTabs({ active, unsaved, onChange, panelId }: DetailTabsProps) {
   return (
     <div role="tablist" aria-label="Project" className="flex border-b px-2" onKeyDown={moveFocus}>
       {TABS.map(({ id, label }) => (
@@ -56,6 +59,7 @@ export function DetailTabs({ active, onChange, panelId }: DetailTabsProps) {
           }}
         >
           {label}
+          {id === "files" && unsaved ? <UnsavedDot /> : null}
         </button>
       ))}
       {LATER.map(({ label, phase }) => (

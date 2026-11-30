@@ -15,10 +15,12 @@ export interface ProjectDetailPageProps {
   tab: DetailTab;
   /** The open file in the Files tab. */
   file: string | null;
+  startEditing: boolean;
 }
 
 /** Loads one project from the list, so it shows the same data as the dashboard. */
-export function ProjectDetailPage({ projectId, tab, file }: ProjectDetailPageProps) {
+export function ProjectDetailPage(props: ProjectDetailPageProps) {
+  const { projectId, tab, file, startEditing } = props;
   const projects = useProjects();
   const workspaces = useWorkspaces();
   const { settings } = useActivitySettings();
@@ -55,6 +57,7 @@ export function ProjectDetailPage({ projectId, tab, file }: ProjectDetailPagePro
         project={project}
         tab={tab}
         file={file}
+        startEditing={startEditing}
         workspaces={workspaces.data}
         thresholds={settings.thresholds}
       />

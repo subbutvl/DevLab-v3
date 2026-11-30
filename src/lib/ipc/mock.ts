@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { mockListFolder, mockOpenFile } from "./mockFiles";
+import { createMockFiles } from "./mockFiles";
 import { handleMockSql } from "./mockSql";
 
 /**
@@ -142,6 +142,7 @@ export function installMockIpc(): void {
   let roots: MockRoot[] = [];
   let added = 0;
   let customApps: ReturnType<typeof mockApp>[] = [];
+  const files = createMockFiles(MOCK_FILES);
 
   mockIPC(
     (cmd, payload) => {
@@ -209,11 +210,28 @@ export function installMockIpc(): void {
         }
 
         case "files_list":
-          return mockListFolder(str(args, "folder"));
-        case "files_open": {
-          const project = str(args, "project");
-          return mockOpenFile(str(args, "file"), (path) => MOCK_FILES[`${project}/${path}`]);
+          return files.list(str(args, "folder"));
+        case "files_open":
+          return files.open(str(args, "file"));
+        case "files_save": {
+          const expected = args["expected"];
+          return files.save(
+            str(args, "file"),
+            str(args, "text"),
+            typeof expected === "string" ? expected : null,
+          );
         }
+        case "files_create":
+          return files.create(str(args, "folder"), str(args, "name"), str(args, "kind"));
+        case "files_rename":
+          return files.rename(str(args, "path"), str(args, "name"));
+        case "files_contents":
+          return files.contents(str(args, "path"));
+        case "files_trash":
+          return files.trash(str(args, "path"));
+        case "files_set_unsaved":
+          sessionStorage.setItem("devlab.mock.unsaved", JSON.stringify(args["file"] ?? null));
+          return null;
         case "files_reveal":
           return recordLaunch(`reveal ${str(args, "project")}/${str(args, "file")}`);
 
@@ -294,7 +312,8 @@ export function installMockIpc(): void {
         case "fs_read_text": {
           const path = str(args, "path");
           if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
-          const content = MOCK_FILES[path];
+          const inProject = path.replace("/mock/projects/web-app/", "");
+          const content = inProject === path ? MOCK_FILES[path] : files.read(inProject);
           if (content === undefined) rejectWith("NOT_FOUND", "Couldn't read the file.");
           return { path, content, truncated: false, sizeBytes: content.length };
         }

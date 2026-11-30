@@ -42,10 +42,10 @@
 | UI state | Zustand (small stores: palette, selection, layout) |
 | Tables | TanStack Table + TanStack Virtual |
 | Forms | react-hook-form + zod |
-| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for showing code and, from M10, editing (languages load only when needed) |
+| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for showing and editing code (languages load only when needed) |
 | Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index); `sql.js` (dev only) runs the same SQL in unit tests and the browser mock |
 | Tauri plugins | dialog, sql, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
-| Rust crates | `base64` (image previews), `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Rust crates | `windows` (Recycle Bin; only in `trash/windows.rs`), `trash` (macOS only, see ADR-0007 §4), `base64` (image previews), `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
 | Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
@@ -234,7 +234,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 
 ## IPC contract
 - All commands go through `src/lib/ipc/*`. Results are validated with zod; no raw `invoke()` calls in features.
-- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "IO", message, detail? }`.
+- Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "CONFLICT" | "IO", message, detail? }`.
 - Long-running commands send events (`scan://progress`, later `git://progress`, `scaffold://output`) and can be cancelled through a token.
 
 **Phase 1 commands:**
@@ -265,8 +265,18 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `files_list(project, folder)` | `{ entries: { name, kind, ignored }[], total }`: folders first, at most 2,000 entries, never `.git` |
 | `files_open(project, file)` | Size, date and content: `text` (up to 1 MB), `image` (up to 10 MB, base64), `folder`, `binary` or `tooLarge` |
 | `files_reveal(project, file)` | Shows it in Explorer or Finder |
+| `files_save(project, file, text, expected)` | Saves text that uses `\n`; the file keeps its line endings and BOM. `expected` is the version from `files_open` or the last save: `CONFLICT` if the file changed or is gone. `null` overwrites or creates it (ask first) |
+| `files_create(project, folder, name, kind)` | Creates an empty file or a folder and returns its path; `CONFLICT` if the name is taken |
+| `files_rename(project, path, name)` | Renames in the same folder and returns the new path; `CONFLICT` if the name is taken |
+| `files_contents(project, path)` | Counts what would be deleted (up to 10,000 items), and whether it contains a repository |
+| `files_trash(project, path)` | Moves it to the Recycle Bin or Trash, or fails; never deletes for good |
+| `files_set_unsaved(file)` | The file with unsaved changes, or `null`, so that closing the window asks first |
 
-The rest of Phase 2 adds commands to write, create, rename and trash files, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
+For text, `files_open` also returns the `version`, and `locked`: why the file can't be edited (`type`, `mixedLineEndings`, `readOnly`), or `null`.
+
+**Unsaved changes** are in `lib/stores/draft.ts`, not in the editor, because a refresh or a missing folder can close the editor. They are only kept in memory, as they can come from an `.env` file. There is at most one draft. `UnsavedGuard` asks before every navigation away from it. Rust asks before the window closes, in a native dialog (`unsaved.rs`), so that still works if the webview doesn't respond. "Quit" in the menu closes the window, so it asks too.
+
+The rest of Phase 2 adds `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
 
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
