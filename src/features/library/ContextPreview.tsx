@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { ContextFile } from "@/core/context/find";
 import { mayContainKeys } from "@/core/context/patterns";
 import { FileViewer } from "@/features/files";
+import { AddToLibrary } from "./AddToLibrary";
 import { ITEM_TYPE_INFO } from "./itemTypes";
 
 export interface ContextPreviewProps {
@@ -49,6 +50,8 @@ export function ContextPreview({ file }: ContextPreviewProps) {
             {file.project.name} · {ITEM_TYPE_INFO[file.type].label}
           </p>
         </div>
+        {/* Reads the file, so it waits for "Show" too. */}
+        {shown ? <AddToLibrary file={file} /> : null}
         {openButton}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">

@@ -10,6 +10,7 @@ mod file_edits;
 mod files;
 mod git;
 mod launch;
+mod library;
 mod menu;
 mod scanner;
 mod security;
@@ -19,6 +20,7 @@ mod watch;
 
 use desktop::Desktop;
 use launch::custom::CustomApps;
+use library::LibraryStore;
 use security::roots::RootsStore;
 use security::trusted::TrustedRepos;
 use tauri::{Emitter, Manager};
@@ -53,6 +55,7 @@ pub fn run() {
             app.manage(RootsStore::load(data_dir.join("roots.json")));
             app.manage(CustomApps::load(data_dir.join("apps.json")));
             app.manage(TrustedRepos::load(data_dir.join("trusted-repos.json")));
+            app.manage(LibraryStore::load(data_dir.join("library.json")));
             app.manage(Desktop::load(data_dir.join("desktop.json")));
             app.manage(watch::Watching::default());
             app.manage(git::write::WriteLocks::default());
@@ -127,6 +130,18 @@ pub fn run() {
             commands::launch::launch_terminal,
             commands::launch::reveal_path,
             commands::context::context_find,
+            commands::library::library_state,
+            commands::library::library_create,
+            commands::library::library_choose,
+            commands::library::library_forget,
+            commands::library::library_reveal,
+            commands::library::library_items,
+            commands::library::library_open,
+            commands::library::library_save,
+            commands::library::library_add,
+            commands::library::library_trash,
+            commands::library::library_history,
+            commands::library::library_diff,
             commands::data::data_folder,
             commands::data::data_folder_reveal,
             commands::data::data_reset,

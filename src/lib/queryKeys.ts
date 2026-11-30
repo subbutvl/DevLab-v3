@@ -14,6 +14,14 @@ export const queryKeys = {
     /** Belongs to one search. */
     compared: (foundAt: number) => ["context", "compared", foundAt] as const,
   },
+  library: {
+    all: ["library"] as const,
+    state: ["library", "state"] as const,
+    items: ["library", "items"] as const,
+    file: (path: string | null) => ["library", "file", path] as const,
+    history: (path: string) => ["library", "history", path] as const,
+    diff: (path: string, hash: string | null) => ["library", "diff", path, hash] as const,
+  },
   /** The global shortcut and the tray. */
   desktop: ["desktop"] as const,
   data: {

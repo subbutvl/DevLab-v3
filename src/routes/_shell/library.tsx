@@ -3,8 +3,8 @@ import { z } from "zod";
 import { LibraryPage } from "@/features/library/LibraryPage";
 
 const searchSchema = z.object({
-  /** No view means the files. */
-  view: z.enum(["compare"]).optional().catch(undefined),
+  /** No view means the found files. */
+  view: z.enum(["items", "compare"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_shell/library")({

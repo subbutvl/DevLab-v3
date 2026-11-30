@@ -112,7 +112,7 @@ test("is part of the address, and compares again after a refresh", async ({ page
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(row(page, "near.mdc")).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("radio", { name: "Files" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Found files" })).toBeChecked();
   await expect(page.getByRole("grid", { name: "AI context files" })).toBeVisible();
 });
 

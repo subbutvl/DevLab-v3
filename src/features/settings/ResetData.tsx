@@ -84,9 +84,10 @@ export function ResetData() {
                       <li>all scan roots</li>
                       <li>custom programs</li>
                       <li>which repositories you trust</li>
+                      <li>where your library is</li>
                       <li>all settings, including the global shortcut and the tray icon</li>
                     </ul>
-                    <span>Your project folders and files on disk are not touched.</span>
+                    <span>Your project folders, your library and their files are not touched.</span>
                   </>
                 ) : (
                   <label htmlFor="reset-word">

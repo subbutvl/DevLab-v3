@@ -12,6 +12,7 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0006](0006-github-first.md) | GitHub only in v1; tokens in the OS keychain | Accepted |
 | [0007](0007-security-model.md) | Path allowlist, no general shell, trash-only deletes | Accepted |
 | [0008](0008-git-writes.md) | Git writes need a trusted repository | Accepted |
+| [0009](0009-library-folder.md) | The library folder and the secret check | Accepted |
 
 Template:
 ```md

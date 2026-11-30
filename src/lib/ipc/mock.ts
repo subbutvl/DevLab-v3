@@ -4,6 +4,7 @@ import { findMockContext } from "./mockContext";
 import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
+import { createMockLibrary } from "./mockLibrary";
 import { handleMockSql } from "./mockSql";
 
 /**
@@ -154,6 +155,7 @@ export function installMockIpc(): void {
   const files = createMockFiles(MOCK_FILES);
   const git = createMockGit();
   const desktop = createMockDesktop();
+  const library = createMockLibrary();
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
     if (!(event instanceof CustomEvent)) return;
@@ -231,6 +233,30 @@ export function installMockIpc(): void {
           return git.unstage(str(args, "project"), strings(args, "paths"));
         case "git_commit":
           return git.commit(str(args, "project"), str(args, "subject"));
+        case "library_state":
+          return library.state();
+        case "library_create":
+          return library.create();
+        case "library_choose":
+          return library.choose();
+        case "library_forget":
+          return library.forget();
+        case "library_reveal":
+          return recordLaunch("reveal library");
+        case "library_items":
+          return library.items();
+        case "library_open":
+          return library.open(str(args, "path"));
+        case "library_save":
+          return library.save(str(args, "path"), str(args, "text"), str(args, "expected"));
+        case "library_add":
+          return library.add(args["item"]);
+        case "library_trash":
+          return library.trash(str(args, "type"), str(args, "slug"));
+        case "library_history":
+          return library.history(str(args, "path"));
+        case "library_diff":
+          return library.diff(str(args, "hash"));
         case "context_find":
           return findMockContext(str(args, "project"), args["patterns"]);
         case "desktop_state":
@@ -351,6 +377,7 @@ export function installMockIpc(): void {
           customApps = [];
           git.reset();
           desktop.reset();
+          library.forget();
           return null;
 
         case "scan_cancel":

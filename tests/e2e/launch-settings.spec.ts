@@ -174,7 +174,10 @@ test("shows the data folder; a reset needs two steps and starts over", async ({ 
   const reset = page.getByRole("button", { name: "Reset…" });
   const dialog = page.getByRole("alertdialog");
   await reset.click();
-  await expect(dialog.getByText("files on disk are not touched", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("where your library is")).toBeVisible();
+  await expect(
+    dialog.getByText("Your project folders, your library and their files are not touched."),
+  ).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await openProjects(page);
   await expect(page.getByText("2 projects", { exact: false }).first()).toBeVisible();

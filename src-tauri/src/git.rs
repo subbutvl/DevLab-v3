@@ -275,6 +275,21 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
     .await
 }
 
+/// Turns `dir`, which must be empty, into a repository. Without templates, because they can
+/// add hooks, which are programs.
+pub async fn init(dir: &Path) -> AppResult<()> {
+    let args = ["init", "--quiet", "--template=", "--initial-branch=main"];
+    let mut command = base_command(&[], SAFE_CONFIG.iter().copied());
+    set_repo(&mut command, dir, &args);
+    let mut ignore = |_| {};
+    let run = process::run(command, Stop::Everything, None, MAX_STDOUT, &mut ignore);
+    let output = with_timeout(READ_TIMEOUT, run).await?;
+    if output.code == Some(0) {
+        return Ok(());
+    }
+    Err(failed("Git couldn't set up the folder.").with_detail(clean_message(&output.stderr)))
+}
+
 /// Which of these `/`-separated paths git ignores. Tracked files never count as ignored.
 pub async fn ignored(repo: &Path, paths: &[String], limit: Duration) -> AppResult<HashSet<String>> {
     with_timeout(limit, async {
