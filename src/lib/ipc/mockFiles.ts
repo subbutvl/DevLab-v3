@@ -3,6 +3,8 @@
  * them. They are kept in memory, and can be changed.
  */
 
+import { MOCK_CONTEXT_TEXTS } from "./mockContext";
+
 interface MockEntry {
   name: string;
   kind: "folder" | "file" | "link";
@@ -77,6 +79,7 @@ export function createMockFiles(projectFiles: Readonly<Record<string, string>>) 
   ]);
 
   const texts = new Map<string, string>([
+    ...Object.entries(MOCK_CONTEXT_TEXTS),
     [
       "docs/guide.md",
       "# Guide\n\nBack to [the code](../src/main.ts), [the readme](/README.md#usage) " +

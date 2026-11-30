@@ -50,6 +50,7 @@ Detailed spec: [SPEC-phase-2.md](SPEC-phase-2.md).
 | 2.13 | File watching: automatic refresh of the git summary and activity for open projects | P1 |
 
 ## Phase 3 — AI context library
+Detailed spec: [SPEC-phase-3.md](SPEC-phase-3.md).
 
 | # | Feature | Pri |
 |---|---|---|

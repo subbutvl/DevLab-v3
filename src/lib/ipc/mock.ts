@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { findMockContext } from "./mockContext";
 import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
@@ -230,6 +231,8 @@ export function installMockIpc(): void {
           return git.unstage(str(args, "project"), strings(args, "paths"));
         case "git_commit":
           return git.commit(str(args, "project"), str(args, "subject"));
+        case "context_find":
+          return findMockContext(str(args, "project"), args["patterns"]);
         case "desktop_state":
           return desktop.state();
         case "desktop_set_shortcut": {

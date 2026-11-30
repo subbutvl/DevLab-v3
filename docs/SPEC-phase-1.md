@@ -14,7 +14,7 @@ File browser and editing, git write operations, the AI library, scaffolding, dis
 - Native title bar in v1 (no custom title bar).
 - Layout: **sidebar** (220 px, collapsible to 48 px icons) + **content area**.
   - Sidebar top: app logo and name.
-  - Sidebar navigation: **Projects**, **Library** (disabled, "Phase 3" tooltip), **Settings**.
+  - Sidebar navigation: **Projects**, **Library** ([Phase 3](SPEC-phase-3.md)), **Settings**.
   - Sidebar **Workspaces** section: "All projects" plus each workspace with a color dot and count. A "+" opens the create dialog. Right-click a workspace to rename, change color or delete.
   - Sidebar bottom: scan status (idle / scanning n of m) and a theme toggle.
 - App menu (macOS menu bar, Windows window menu): Rescan all (Ctrl/Cmd+R), Settings (Ctrl/Cmd+,), Command palette (Ctrl/Cmd+K), Quit.
