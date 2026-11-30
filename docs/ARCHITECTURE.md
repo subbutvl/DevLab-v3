@@ -419,7 +419,7 @@ devlab-library/
 
 **Comparing (M16).** `core/context/compare.ts` reads the files with `files_open`, which never follows links, and groups the same normalized contents. `core/context/similar.ts` then groups similar ones by their lines (Jaccard ≥ 0.8) around main versions. It only compares files that share one of their rarest lines ("prefix filtering"). Tests check that the result is the same as comparing with every main version. A checkpoint lets the page draw about every 12 ms, and stops the work when the query is cancelled. `core/context/lineDiff.ts` compares two texts line by line (Myers), with a limit of 2,000 differences.
 
-**The library (M17, [ADR-0009](decisions/0009-library-folder.md)).** Rust keeps the folder's path in `library.json` in the app data folder (`{ version, folder }`), and checks the folder again for every command. It's not a scan root: only the commands below use it, and the file and git commands for projects refuse it. Paths start with `items/`, and go through the same checks as the Files tab (`files.rs`, `file_edits.rs`).
+**The library (M17, [ADR-0009](decisions/0009-library-folder.md)).** Rust keeps the folder's path in `library.json` in the app data folder (`{ version, folder }`), and checks the folder again for every command. It's not a scan root: the commands for projects refuse its path. Paths in the commands below start with `items/`, and go through the same checks as the Files tab (`files.rs`, `file_edits.rs`).
 
 | Command | Purpose |
 |---|---|
@@ -432,12 +432,16 @@ devlab-library/
 | `library_add(item)` | Writes `item.json` and one file to a temporary folder, then renames it. `CONFLICT` if the name is taken |
 | `library_trash(type, slug)` | Moves an item to the Recycle Bin or Trash |
 | `library_history(path)` / `library_diff(hash, path)` | The last 100 commits that changed a file, and what one of them changed. Nothing from the repository runs |
+| `library_remote()` | The address of `origin` without credentials, and why it can't be set, or `null` |
+| `library_set_remote(url)` | Checks the address, then asks in a native dialog. `false` if cancelled. Needs trust (`git/remote.rs`) |
+
+**Syncing (M18).** The webview sends `library` as the `project` of the git commands, `files_open`, `launch_editor` and `launch_terminal`. Only their `work_dir` (`commands/mod.rs`) gives that name a meaning: the saved library folder, checked as always. Commands that write project files use `project_dir`, which refuses it. `GitRepository` is the part of the Git tab that works with any repository. `core/library/commitCheck.ts` checks what a commit would add. It runs inside the commit action, so nothing else in DevLab changes the repository meanwhile. Choosing another library removes everything that is cached under the name `library`.
 
 `core/library/item.ts` checks `item.json`. It keeps fields that it doesn't know. `core/library/secrets.ts` is the secret check. `ItemDialog` runs it on exactly the text and details that it then saves, and a confirmation only counts for that content. Unsaved changes in the dialog use the same question as the Files tab when the window closes (`files_set_unsaved`).
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
-2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root. Otherwise `NOT_ALLOWED`. The library folder is separate: only its own commands use it, with the same checks (ADR-0009).
+2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root. Otherwise `NOT_ALLOWED`. The library folder is separate: its own commands use it, and a few others by the fixed name `library`, with the same checks (ADR-0009 §9).
 3. **No general shell access.** Only specific commands with fixed programs: `git`, configured editor and terminal launchers, and (Phase 4) the scaffolding CLIs. Arguments are passed as arrays and never interpolated into a shell string.
 4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
 5. **Webview hardening:** a strict CSP; the markdown renderer drops raw HTML and never loads images; web links open in the system browser through `link_open` (ADR-0007 §5).

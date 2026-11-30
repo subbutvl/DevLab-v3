@@ -1,14 +1,14 @@
 //! The Files tab (SPEC-phase-2.md §2 and §3). Each command takes a project folder and a
 //! path inside it. See `crate::files` and `crate::file_edits` for the rules.
 
-use super::{blocking, project_dir};
+use super::{blocking, project_dir, work_dir};
 use crate::error::AppResult;
 use crate::file_edits::{self, Contents, NewKind, Saved};
 use crate::files::{self, Listing, OpenedFile};
 use crate::launch;
 use crate::security::roots::RootsStore;
 use crate::unsaved::Unsaved;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn files_list(
@@ -24,12 +24,8 @@ pub async fn files_list(
 }
 
 #[tauri::command]
-pub async fn files_open(
-    roots: State<'_, RootsStore>,
-    project: String,
-    file: String,
-) -> AppResult<OpenedFile> {
-    let dir = project_dir(&project, &roots.allowed_paths()?)?;
+pub async fn files_open(app: AppHandle, project: String, file: String) -> AppResult<OpenedFile> {
+    let dir = work_dir(&app, &project)?;
     blocking(move || files::open(&dir, &file)).await
 }
 

@@ -73,18 +73,27 @@ export function useMarkOpened(): (id: string) => void {
   );
 }
 
+/** A project, or the library. */
+export type LaunchTarget = Pick<Project, "id" | "name" | "path" | "editorId">;
+
 /** A double click shouldn't open two windows. */
 const REPEAT_MS = 1_000;
 
-/** Opens projects in the chosen or default apps. A failure links to the app settings. */
-export function useLauncher() {
+/**
+ * Opens projects in the chosen or default apps. A failure links to the app settings.
+ * `remember` is false for the library, which isn't in the list of projects.
+ */
+export function useLauncher({ remember = true } = {}) {
   const navigate = useNavigate();
   const apps = useApps();
   const { preferences } = usePreferences();
-  const markOpened = useMarkOpened();
+  const markProject = useMarkOpened();
+  const markOpened = (id: string) => {
+    if (remember) markProject(id);
+  };
   const lastStart = useRef(new Map<string, number>());
 
-  const editorFor = (project: Project) =>
+  const editorFor = (project: LaunchTarget) =>
     resolveApp(apps.data ?? [], "editor", [project.editorId, preferences.defaultEditorId]);
   const terminal = resolveApp(apps.data ?? [], "terminal", [preferences.defaultTerminalId]);
 
@@ -115,7 +124,7 @@ export function useLauncher() {
     editorFor,
     terminal,
     /** `editorId` is used instead of the project's own or default editor. */
-    openEditor: (project: Project, editorId?: string) => {
+    openEditor: (project: LaunchTarget, editorId?: string) => {
       const app = editorFor(project);
       const label = apps.data?.find((item) => item.id === editorId)?.label ?? app?.label;
       const title = `Couldn't open ${project.name} in ${label ?? "an editor"}`;
@@ -125,7 +134,7 @@ export function useLauncher() {
         }),
       );
     },
-    openTerminal: (project: Project) => {
+    openTerminal: (project: LaunchTarget) => {
       const title = `Couldn't open ${project.name} in ${terminal?.label ?? "a terminal"}`;
       run(`terminal:${project.id}`, title, async () =>
         launchTerminal(project.path, required(terminal, "terminal").id).then(() => {

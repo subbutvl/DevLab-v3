@@ -14,6 +14,11 @@ const NO_TRASH_KEY = "devlab.mock.libraryNoTrash";
 /** Set in localStorage: saving `item.json` fails once. */
 const DETAILS_FAIL_KEY = "devlab.mock.libraryDetailsFail";
 
+/** Set in localStorage: the user cancels the question about the remote. */
+const NO_REMOTE_KEY = "devlab.mock.libraryNoRemote";
+/** Set in localStorage: why the remote can't be set. */
+const REMOTE_PROBLEM_KEY = "devlab.mock.libraryRemoteProblem";
+
 const PATH = "/mock/Documents/my-library";
 
 function fail(code: string, message: string): never {
@@ -56,6 +61,7 @@ const versionOf = (text: string) => `${String(text.length)}:${text}`;
 
 export function createMockLibrary() {
   let chosen = false;
+  let remote: string | null = null;
   let files = new Map<string, string>();
 
   const ready = () => {
@@ -77,6 +83,7 @@ export function createMockLibrary() {
     if (localStorage.getItem(CANCEL_KEY) !== null) return false;
     chosen = true;
     files = next;
+    remote = null;
     return true;
   };
 
@@ -93,6 +100,22 @@ export function createMockLibrary() {
     forget() {
       chosen = false;
       return null;
+    },
+
+    remote() {
+      ready();
+      return { url: remote, problem: localStorage.getItem(REMOTE_PROBLEM_KEY) };
+    },
+
+    setRemote(url: string, trusted: boolean) {
+      ready();
+      if (!url.startsWith("https://") || url.includes("@")) {
+        fail("INVALID_INPUT", "Leave out the name, password or token.");
+      }
+      if (!trusted) fail("NOT_TRUSTED", "Trust this repository first.");
+      if (localStorage.getItem(NO_REMOTE_KEY) !== null) return false;
+      remote = url;
+      return true;
     },
 
     items() {

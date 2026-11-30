@@ -6,39 +6,20 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Button } from "@/components/ui/button";
 import type { ItemType } from "@/core/context/patterns";
 import { filterItems, type LibraryItem } from "@/core/library/item";
-import { revealLibrary, type LibraryState } from "@/lib/ipc/library";
+import { useBusy } from "@/features/git";
+import { LIBRARY_PROJECT, revealLibrary, type LibraryState } from "@/lib/ipc/library";
 import { pluralize } from "@/lib/utils/format";
 import { REVEAL_LABEL } from "@/lib/utils/platform";
 import { toastError } from "@/lib/utils/toast";
 import { FilterBar } from "./FilterBar";
 import { ItemList } from "./ItemList";
 import { ItemPane } from "./ItemPane";
-import { SetupPanel } from "./SetupPanel";
-import { useFolderAction, useItems, useLibraryState } from "./useLibrary";
+import { LibraryGate, LibraryLoading } from "./LibraryGate";
+import { useFolderAction, useItems } from "./useLibrary";
 
 /** The user's library (SPEC-phase-3.md §4), or how to set it up. */
 export function ItemsView() {
-  const state = useLibraryState();
-  if (state.isError) {
-    return (
-      <ErrorPanel
-        title="Couldn't read the library"
-        error={state.error}
-        onRetry={() => void state.refetch()}
-      />
-    );
-  }
-  if (state.data === undefined) return <Loading />;
-  if (state.data === null || state.data.problem) return <SetupPanel library={state.data} />;
-  return <Library library={state.data} />;
-}
-
-function Loading() {
-  return (
-    <div role="status" aria-label="Loading the library" className="p-4">
-      <div className="h-40 w-80 animate-pulse rounded-lg bg-muted" />
-    </div>
-  );
+  return <LibraryGate>{(library) => <Library key={library.path} library={library} />}</LibraryGate>;
 }
 
 function countTypes(items: readonly LibraryItem[]): ReadonlyMap<ItemType, number> {
@@ -73,7 +54,7 @@ function Library({ library }: { library: LibraryState }) {
       />
     );
   } else if (!items) {
-    list = <Loading />;
+    list = <LibraryLoading />;
   } else if (items.length === 0) {
     list = (
       <EmptyState
@@ -135,6 +116,8 @@ function Library({ library }: { library: LibraryState }) {
 
 function FolderBar({ library }: { library: LibraryState }) {
   const folder = useFolderAction();
+  // Such as a push that was started in the Sync view.
+  const busy = useBusy(LIBRARY_PROJECT);
   const [forgetting, setForgetting] = useState(false);
   return (
     <div className="flex min-h-11 items-center gap-1 border-b px-3 py-1.5">
@@ -162,7 +145,7 @@ function FolderBar({ library }: { library: LibraryState }) {
         size="icon-sm"
         title="Use another library…"
         aria-label="Use another library"
-        disabled={folder.isPending}
+        disabled={folder.isPending || busy}
         onClick={() => {
           setForgetting(true);
         }}

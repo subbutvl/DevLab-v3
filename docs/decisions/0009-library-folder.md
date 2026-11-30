@@ -23,9 +23,18 @@ The AI context library is a folder that is also a git repository ([ADR-0005](000
 7. **A library is untrusted.** Its files can come from anyone, so they are read like project files: never through links, never in `.git`, and with the same limits. Item details are checked, and an item that isn't valid is listed with its problem. Reading its history runs nothing from the repository (ADR-0008).
 8. **M17 doesn't commit.** Files are only written to the folder. Commits, the remote and the trust that they need (ADR-0008) are part of M18.
 
+9. **Syncing (M18)** uses the commands of the Git tab, with all the rules of ADR-0008. The webview names the library `library` and never sends its path. Project paths are absolute, so this can't be one. Only git, opening a file to read it, and opening an editor or terminal accept this name. Commands that write project files refuse it.
+10. **The remote is confirmed in a native dialog** that shows the address. Otherwise, a compromised webview could choose a remote and push the library to it. It also needs trust, and nothing is sent when it's set.
+    - Only `https` and SSH addresses with plain characters are allowed: no programs (`ext::`), folders, passwords, tokens or options.
+    - It can only be set if there is no remote, or changed if `origin` was never used and has no other settings. Otherwise, what git knows about the old remote would stay, and the first push to the new one wouldn't ask. It's then changed in a terminal.
+11. **What a commit adds is checked for secrets too,** because files can be changed outside DevLab. The check reads the staged diffs and the message. Files that aren't text, are too large, or come after the first 500 are listed as not fully checked. If there are findings or such files, the user has to confirm. Right before the commit, it's all checked again, and if anything changed, DevLab asks again. If the check fails, nothing is committed.
+
 ## Consequences
 - If a scan root covers most of a drive, the library has to be somewhere else, such as the Documents folder. DevLab says so.
 - Skills with scripts can't be added. Each item that DevLab adds has one file, but items with several files can be read.
-- Secrets that are already in an opened library, or in its history, aren't found.
+- Secrets that are already in an opened library, or in its history, aren't found. Neither are those in commits made outside DevLab, so pushing can send them.
+- A hook can change what is committed after the check, and another program can stage something in the moment before the commit.
+- The Sync view shows what changed in MCP settings without a "Show" button, like the Git tab. Nothing is shown until a file or commit is chosen.
+- DevLab doesn't clone. To use a library from a remote, clone it in a terminal and open it. A new library can't be joined with a remote that already has commits.
 - False alarms are possible. In a test with 48 tricky normal lines there was one, and none in DevLab's own documents.
 - The line endings and the BOM of an added file aren't kept. They don't count as differences anyway (SPEC-phase-3 §3).

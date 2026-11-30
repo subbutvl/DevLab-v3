@@ -7,18 +7,20 @@ import { commitProblem, type RepoChanges } from "@/core/git/changes";
 import { NO_MESSAGE, useCommitStore } from "@/lib/stores/commit";
 import { pluralize } from "@/lib/utils/format";
 import { GitError } from "./GitError";
-import { useGitAction } from "./queries";
+import { useGitAction, type CommitCheckFn } from "./queries";
 
 export interface CommitFormProps {
   project: { id: string; path: string };
   info: RepoChanges;
   onCommitted: () => void;
+  check: CommitCheckFn | undefined;
   /** Offered when a commit fails or isn't possible. */
   handOff: ReactNode;
 }
 
 /** Commits what is staged. The message stays until the commit worked. */
-export function CommitForm({ project, info, onCommitted, handOff }: CommitFormProps) {
+export function CommitForm(props: CommitFormProps) {
+  const { project, info, onCommitted, check, handOff } = props;
   const message = useCommitStore((state) => state.messages[project.id] ?? NO_MESSAGE);
   const setMessage = useCommitStore((state) => state.setMessage);
   const { mutation, busy } = useGitAction(project.path);
@@ -32,9 +34,9 @@ export function CommitForm({ project, info, onCommitted, handOff }: CommitFormPr
   const commit = () => {
     if (!canCommit) return;
     mutation
-      .mutateAsync({ type: "commit", subject, body })
+      .mutateAsync({ type: "commit", subject, body, check })
       .then((result) => {
-        if (!result.done) return; // not trusted
+        if (!result.done) return; // the user didn't agree
         // What was typed in the meantime is for the next commit.
         const current = useCommitStore.getState().messages[project.id];
         if (current?.subject === subject && current.body === body) {

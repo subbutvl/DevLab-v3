@@ -4,6 +4,7 @@ import { findMockContext } from "./mockContext";
 import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
+import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
 import { handleMockSql } from "./mockSql";
 
@@ -154,6 +155,9 @@ export function installMockIpc(): void {
   let customApps: ReturnType<typeof mockApp>[] = [];
   const files = createMockFiles(MOCK_FILES);
   const git = createMockGit();
+  const libraryGit = createMockGit({ library: true });
+  const repo = (args: Record<string, unknown>) =>
+    args["project"] === LIBRARY_PROJECT ? libraryGit : git;
   const desktop = createMockDesktop();
   const library = createMockLibrary();
   // Tests send the events that Rust would send, such as from the tray.
@@ -208,31 +212,35 @@ export function installMockIpc(): void {
           return mockGitSummary(path);
         }
         case "git_changes":
-          return git.changes(str(args, "project"));
+          return repo(args).changes(str(args, "project"));
         case "git_diff": {
           const original = args["original"];
-          return git.diff(
+          return repo(args).diff(
             str(args, "path"),
             typeof original === "string" ? original : null,
             args["staged"] === true,
           );
         }
         case "git_history_start":
-          return git.historyStart(args["all"] === true);
+          return repo(args).historyStart(args["all"] === true);
         case "git_log":
-          return git.log(strings(args, "start"), Number(args["skip"]));
+          return repo(args).log(strings(args, "start"), Number(args["skip"]));
         case "git_commit_info":
-          return git.commitInfo(str(args, "hash"));
+          return repo(args).commitInfo(str(args, "hash"));
         case "git_commit_diff": {
           const original = args["original"];
-          return git.diff(str(args, "path"), typeof original === "string" ? original : null, true);
+          return repo(args).diff(
+            str(args, "path"),
+            typeof original === "string" ? original : null,
+            true,
+          );
         }
         case "git_stage":
-          return git.stage(str(args, "project"), strings(args, "paths"));
+          return repo(args).stage(str(args, "project"), strings(args, "paths"));
         case "git_unstage":
-          return git.unstage(str(args, "project"), strings(args, "paths"));
+          return repo(args).unstage(str(args, "project"), strings(args, "paths"));
         case "git_commit":
-          return git.commit(str(args, "project"), str(args, "subject"));
+          return repo(args).commit(str(args, "project"), str(args, "subject"));
         case "library_state":
           return library.state();
         case "library_create":
@@ -255,6 +263,10 @@ export function installMockIpc(): void {
           return library.trash(str(args, "type"), str(args, "slug"));
         case "library_history":
           return library.history(str(args, "path"));
+        case "library_remote":
+          return library.remote();
+        case "library_set_remote":
+          return library.setRemote(str(args, "url"), libraryGit.isTrusted(LIBRARY_PROJECT));
         case "library_diff":
           return library.diff(str(args, "hash"));
         case "context_find":
@@ -274,23 +286,23 @@ export function installMockIpc(): void {
         case "watch_stop":
           return desktop.unwatch(str(args, "project"));
         case "git_refs":
-          return git.refs();
+          return repo(args).refs();
         case "git_fetch":
-          return git.fetch(str(args, "project"));
+          return repo(args).fetch(str(args, "project"));
         case "git_pull":
-          return git.pull(str(args, "project"));
+          return repo(args).pull(str(args, "project"));
         case "git_push":
-          return git.push(str(args, "project"), str(args, "branch"), args["first"] === true);
+          return repo(args).push(str(args, "project"), str(args, "branch"), args["first"] === true);
         case "git_cancel":
-          return git.cancel();
+          return repo(args).cancel();
         case "git_switch": {
           const confirmed = args["confirmed"] === true;
-          return git.switchTo(str(args, "project"), str(args, "reference"), confirmed);
+          return repo(args).switchTo(str(args, "project"), str(args, "reference"), confirmed);
         }
         case "git_branch_create":
-          return git.create(str(args, "project"), str(args, "name"));
+          return repo(args).create(str(args, "project"), str(args, "name"));
         case "git_trust":
-          return git.trust(str(args, "project"));
+          return repo(args).trust(str(args, "project"));
         case "git_trusted_list":
           return git.trustedList();
         case "git_untrust":
@@ -376,6 +388,7 @@ export function installMockIpc(): void {
           roots = [];
           customApps = [];
           git.reset();
+          libraryGit.reset();
           desktop.reset();
           library.forget();
           return null;

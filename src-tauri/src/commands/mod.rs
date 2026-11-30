@@ -18,7 +18,9 @@ pub mod scan;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::security::paths::ensure_allowed;
+use crate::security::roots::RootsStore;
 use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
 
 /// Runs slow work off the main thread.
 async fn blocking<T: Send + 'static>(
@@ -30,6 +32,19 @@ async fn blocking<T: Send + 'static>(
             AppError::new(ErrorCode::Io, "The action stopped unexpectedly.")
                 .with_detail(error.to_string())
         })?
+}
+
+/// What the webview sends as the project for the library (ADR-0009 §9). It can't be a
+/// project, because those paths are absolute.
+pub(crate) const LIBRARY: &str = "library";
+
+/// The folder for commands that also work in the library: git, editors, terminals, and
+/// opening a file to read it. Commands that change files must use [`project_dir`].
+fn work_dir(app: &AppHandle, project: &str) -> AppResult<PathBuf> {
+    if project == LIBRARY {
+        return library::folder(app);
+    }
+    project_dir(project, &app.state::<RootsStore>().allowed_paths()?)
 }
 
 /// Checks a project path from the webview. NOT_FOUND means the folder is gone.
@@ -64,6 +79,8 @@ mod tests {
             (base.join("outside"), ErrorCode::NotAllowed),
             (root.join("..").join("outside"), ErrorCode::NotAllowed),
             (PathBuf::from("app"), ErrorCode::InvalidInput),
+            // Only `work_dir` gives this name a meaning.
+            (PathBuf::from(LIBRARY), ErrorCode::InvalidInput),
             (root.join("file.txt"), ErrorCode::InvalidInput),
             (root.join("gone"), ErrorCode::NotFound),
         ] {

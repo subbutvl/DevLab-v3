@@ -167,6 +167,8 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - **My library:** the list looks like the list of files, with the name and description, or an amber "Not valid". Above it are the library's name and path (mono), with buttons to show its folder or use another library. The item's pane has the name, type, tags and description, then Content or History and a menu for the file.
 - **Item dialog:** up to 760 px wide, with the fields in two columns above the editor. In a small window, the editor gets smaller first, so that the buttons can always be seen.
 - **Secret check:** with findings, a `destructive` box between the editor and the buttons, with a checkbox to confirm them. A long list scrolls inside it. Without findings, one muted line. It never says that a text is safe.
+- **Sync:** a bar with the remote (mono, cut off, with the full address as its tooltip) and its button, then the same layout as the Git tab.
+- **Commit check:** a confirmation with up to two lists: possible secrets, and files that weren't fully checked. Both wrap. It's destructive only if there are possible secrets.
 - Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
 
 ### File tree and code

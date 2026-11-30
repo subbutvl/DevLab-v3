@@ -142,6 +142,8 @@ pub fn run() {
             commands::library::library_trash,
             commands::library::library_history,
             commands::library::library_diff,
+            commands::library::library_remote,
+            commands::library::library_set_remote,
             commands::data::data_folder,
             commands::data::data_folder_reveal,
             commands::data::data_reset,

@@ -4,7 +4,7 @@ import { LibraryPage } from "@/features/library/LibraryPage";
 
 const searchSchema = z.object({
   /** No view means the found files. */
-  view: z.enum(["items", "compare"]).optional().catch(undefined),
+  view: z.enum(["items", "sync", "compare"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_shell/library")({

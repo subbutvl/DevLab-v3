@@ -1,16 +1,15 @@
 //! The Git tab (SPEC-phase-2.md §4). Reading needs no trust, because it runs nothing from
 //! the repository. Writing does: see `crate::git::write`.
 
-use super::project_dir;
+use super::work_dir;
 use crate::error::{AppError, AppResult};
 use crate::git::changes::{self, Changes, Diff};
 use crate::git::history::{self, CommitInfo, LogPage, Start};
 use crate::git::write::{self, WriteLocks};
-use crate::security::roots::RootsStore;
 use crate::security::trusted::{self, Trusted, TrustedRepos};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Debug, Serialize)]
@@ -21,9 +20,9 @@ pub struct RepoChanges {
     trusted: bool,
 }
 
-/// The project folder, which must be a repository itself.
-pub(super) fn repo_dir(project: &str, roots: &RootsStore) -> AppResult<PathBuf> {
-    let dir = project_dir(project, &roots.allowed_paths()?)?;
+/// The folder of a project or the library, which must be a repository itself.
+pub(super) fn repo_dir(app: &AppHandle, project: &str) -> AppResult<PathBuf> {
+    let dir = work_dir(app, project)?;
     if super::git::has_git(&dir) {
         Ok(dir)
     } else {
@@ -31,21 +30,17 @@ pub(super) fn repo_dir(project: &str, roots: &RootsStore) -> AppResult<PathBuf> 
     }
 }
 
-pub(super) fn trusted_repo(
-    project: &str,
-    roots: &RootsStore,
-    trusted: &TrustedRepos,
-) -> AppResult<Trusted> {
-    trusted.check(&repo_dir(project, roots)?)
+pub(super) fn trusted_repo(app: &AppHandle, project: &str) -> AppResult<Trusted> {
+    app.state::<TrustedRepos>().check(&repo_dir(app, project)?)
 }
 
 #[tauri::command]
 pub async fn git_changes(
-    roots: State<'_, RootsStore>,
+    app: AppHandle,
     trusted: State<'_, TrustedRepos>,
     project: String,
 ) -> AppResult<RepoChanges> {
-    let dir = repo_dir(&project, &roots)?;
+    let dir = repo_dir(&app, &project)?;
     Ok(RepoChanges {
         changes: changes::read(&dir).await?,
         trusted: trusted.check(&dir).is_ok(),
@@ -54,80 +49,74 @@ pub async fn git_changes(
 
 #[tauri::command]
 pub async fn git_diff(
-    roots: State<'_, RootsStore>,
+    app: AppHandle,
     project: String,
     path: String,
     original: Option<String>,
     staged: bool,
 ) -> AppResult<Diff> {
-    let dir = repo_dir(&project, &roots)?;
+    let dir = repo_dir(&app, &project)?;
     changes::diff(&dir, &path, original.as_deref(), staged).await
 }
 
 /// Where the history starts now, and the names of branches and tags.
 #[tauri::command]
-pub async fn git_history_start(
-    roots: State<'_, RootsStore>,
-    project: String,
-    all: bool,
-) -> AppResult<Start> {
-    history::start(&repo_dir(&project, &roots)?, all).await
+pub async fn git_history_start(app: AppHandle, project: String, all: bool) -> AppResult<Start> {
+    history::start(&repo_dir(&app, &project)?, all).await
 }
 
 /// One page of commits. `start` comes from `git_history_start`.
 #[tauri::command]
 pub async fn git_log(
-    roots: State<'_, RootsStore>,
+    app: AppHandle,
     project: String,
     start: Vec<String>,
     skip: usize,
 ) -> AppResult<LogPage> {
-    history::log(&repo_dir(&project, &roots)?, &start, skip).await
+    history::log(&repo_dir(&app, &project)?, &start, skip).await
 }
 
 #[tauri::command]
 pub async fn git_commit_info(
-    roots: State<'_, RootsStore>,
+    app: AppHandle,
     project: String,
     hash: String,
 ) -> AppResult<CommitInfo> {
-    history::commit(&repo_dir(&project, &roots)?, &hash).await
+    history::commit(&repo_dir(&app, &project)?, &hash).await
 }
 
 #[tauri::command]
 pub async fn git_commit_diff(
-    roots: State<'_, RootsStore>,
+    app: AppHandle,
     project: String,
     hash: String,
     path: String,
     original: Option<String>,
 ) -> AppResult<Diff> {
-    let dir = repo_dir(&project, &roots)?;
+    let dir = repo_dir(&app, &project)?;
     history::diff(&dir, &hash, &path, original.as_deref()).await
 }
 
 #[tauri::command]
 pub async fn git_stage(
-    roots: State<'_, RootsStore>,
-    trusted: State<'_, TrustedRepos>,
+    app: AppHandle,
     locks: State<'_, WriteLocks>,
     project: String,
     paths: Vec<String>,
 ) -> AppResult<()> {
-    let repo = trusted_repo(&project, &roots, &trusted)?;
+    let repo = trusted_repo(&app, &project)?;
     let _lock = locks.lock(&repo)?;
     write::stage(&repo, &paths).await
 }
 
 #[tauri::command]
 pub async fn git_unstage(
-    roots: State<'_, RootsStore>,
-    trusted: State<'_, TrustedRepos>,
+    app: AppHandle,
     locks: State<'_, WriteLocks>,
     project: String,
     paths: Vec<String>,
 ) -> AppResult<()> {
-    let repo = trusted_repo(&project, &roots, &trusted)?;
+    let repo = trusted_repo(&app, &project)?;
     let _lock = locks.lock(&repo)?;
     write::unstage(&repo, &paths).await
 }
@@ -135,14 +124,13 @@ pub async fn git_unstage(
 /// Returns the short hash of the new commit.
 #[tauri::command]
 pub async fn git_commit(
-    roots: State<'_, RootsStore>,
-    trusted: State<'_, TrustedRepos>,
+    app: AppHandle,
     locks: State<'_, WriteLocks>,
     project: String,
     subject: String,
     body: String,
 ) -> AppResult<String> {
-    let repo = trusted_repo(&project, &roots, &trusted)?;
+    let repo = trusted_repo(&app, &project)?;
     let _lock = locks.lock(&repo)?;
     write::commit(&repo, &subject, &body).await
 }
@@ -152,11 +140,10 @@ pub async fn git_commit(
 #[tauri::command]
 pub async fn git_trust(
     app: AppHandle,
-    roots: State<'_, RootsStore>,
     trusted: State<'_, TrustedRepos>,
     project: String,
 ) -> AppResult<bool> {
-    let dir = repo_dir(&project, &roots)?;
+    let dir = repo_dir(&app, &project)?;
     if trusted.check(&dir).is_ok() {
         return Ok(true);
     }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { parseDiff } from "@/core/git/diff";
 import { readItem, type LibraryItem } from "@/core/library/item";
 import type { ShownDiff } from "@/features/git";
@@ -9,10 +9,13 @@ import {
   getFileDiff,
   getFileHistory,
   getLibraryState,
+  LIBRARY_PROJECT,
   listItems,
   openLibraryFile,
 } from "@/lib/ipc/library";
 import { queryKeys } from "@/lib/queryKeys";
+import { NO_MESSAGE, useCommitStore } from "@/lib/stores/commit";
+import { useGitSyncStore } from "@/lib/stores/gitSync";
 import { toastError } from "@/lib/utils/toast";
 
 /** Null if no library was chosen yet. */
@@ -83,12 +86,26 @@ const FOLDER_ACTIONS = {
   forget: { run: forgetLibrary, failed: "Couldn't forget the library" },
 } as const;
 
+/**
+ * Forgets what the Sync view knows. Git calls every library "library", so another one must
+ * not start with the trust, branches, error or commit message of the last one.
+ */
+function forgetSync(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: queryKeys.git.repo(LIBRARY_PROJECT) });
+  queryClient.removeQueries({ queryKey: queryKeys.gitObjects.repo(LIBRARY_PROJECT) });
+  queryClient.removeQueries({ queryKey: queryKeys.library.remote });
+  useGitSyncStore.getState().setFailure(LIBRARY_PROJECT, undefined);
+  useCommitStore.getState().setMessage(LIBRARY_PROJECT, NO_MESSAGE);
+}
+
 /** Creates, chooses or forgets the library. The first two open a native dialog. */
 export function useFolderAction() {
+  const queryClient = useQueryClient();
   const refresh = useRefreshLibrary();
   return useMutation({
     mutationFn: async (action: keyof typeof FOLDER_ACTIONS) => {
-      await FOLDER_ACTIONS[action].run();
+      // False if the native dialog was cancelled.
+      if ((await FOLDER_ACTIONS[action].run()) !== false) forgetSync(queryClient);
     },
     onError: (error, action) => {
       toastError(FOLDER_ACTIONS[action].failed, error);
