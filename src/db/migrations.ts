@@ -82,4 +82,14 @@ CREATE TABLE settings (
 );
 `,
   },
+  {
+    version: 2,
+    name: "project-activity",
+    sql: `
+ALTER TABLE projects ADD COLUMN git TEXT;              -- JSON GitSummary, or null
+ALTER TABLE projects ADD COLUMN git_error TEXT;
+ALTER TABLE projects ADD COLUMN last_activity_at TEXT;
+ALTER TABLE projects ADD COLUMN activity_source TEXT;  -- 'git', 'files' or null
+`,
+  },
 ];

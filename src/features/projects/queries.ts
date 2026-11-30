@@ -1,9 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ProjectUnavailableError, readActivity } from "@/core/activity/read";
 import { projectViewSchema, DEFAULT_PROJECT_VIEW, type ProjectView } from "@/core/projects/view";
+import { detectProject, scanFilters } from "@/core/scanning/pipeline";
 import type { Project } from "@/core/types";
 import { getDb } from "@/db";
-import { listProjects, moveProjects, removeProjects } from "@/db/projects";
+import {
+  listProjects,
+  markMissing,
+  moveProjects,
+  removeProjects,
+  saveRefreshedProject,
+} from "@/db/projects";
 import { getSetting, setSetting, settingKeys } from "@/db/settings";
+import { createActivityIO, withFolderErrors } from "@/lib/ipc/activityIO";
+import { getGitVersion } from "@/lib/ipc/git";
+import { inspectProject } from "@/lib/ipc/project";
+import { createScanIO } from "@/lib/ipc/scanIO";
 import { queryKeys } from "@/lib/queryKeys";
 import { toastError } from "@/lib/utils/toast";
 
@@ -105,4 +119,57 @@ export function useRemoveProjects() {
     },
     errorTitle: "Couldn't remove the projects",
   });
+}
+
+/** Re-runs detection, git and activity for one project (SPEC-phase-1.md §6). */
+async function refreshProject(project: Project): Promise<"refreshed" | "missing"> {
+  if (project.rootId === null) throw new Error("Its scan root was removed.");
+  const db = await getDb();
+  try {
+    const facts = await withFolderErrors(inspectProject(project.path, scanFilters()));
+    const draft = await detectProject(
+      { rootId: project.rootId, path: project.path, ...facts },
+      createScanIO(),
+    );
+    const gitInstalled = (await getGitVersion()) !== null;
+    const activity = await readActivity({ ...project, ...facts }, createActivityIO(gitInstalled));
+    await saveRefreshedProject(db, project.id, draft, activity, new Date().toISOString());
+    return "refreshed";
+  } catch (error) {
+    if (error instanceof ProjectUnavailableError && error.reason === "missing") {
+      await markMissing(db, project.id);
+      return "missing";
+    }
+    throw error;
+  }
+}
+
+/** Refreshes single projects; several can run at once, each with its own spinner. */
+export function useRefreshProject() {
+  const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(new Set());
+
+  const start = (project: Project) => {
+    if (refreshing.has(project.id)) return;
+    setRefreshing((current) => new Set([...current, project.id]));
+    refreshProject(project)
+      .then(
+        (outcome) => {
+          if (outcome === "missing") toast.warning(`The folder of ${project.name} is missing`);
+          else toast.success(`Refreshed ${project.name}`);
+        },
+        (error: unknown) => {
+          toastError(`Couldn't refresh ${project.name}`, error);
+        },
+      )
+      .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.projects.list }))
+      .finally(() => {
+        setRefreshing((current) => new Set([...current].filter((id) => id !== project.id)));
+      })
+      .catch((error: unknown) => {
+        toastError("Couldn't update the project list", error);
+      });
+  };
+
+  return { refreshing, start };
 }

@@ -123,6 +123,7 @@ export async function detectProject(
     dirModifiedAt: candidate.dirModifiedAt,
     artifacts: await findArtifacts(candidate, stacks, ordered, io).catch(() => []),
     detectionErrors,
+    activity: null,
   };
 }
 

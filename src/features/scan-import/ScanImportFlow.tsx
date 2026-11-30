@@ -42,7 +42,8 @@ export function ScanImportFlow({ roots, onDone, onCancel }: ScanImportFlowProps)
         />
       );
     case "detecting":
-      return <ScanProgressView phase="detecting" done={state.done} total={state.total} />;
+    case "activity":
+      return <ScanProgressView phase={state.phase} done={state.done} total={state.total} />;
     case "error":
       return (
         <div

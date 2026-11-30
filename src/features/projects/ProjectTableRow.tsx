@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Loader2 } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { contextMenuParts, dropdownMenuParts } from "@/components/common/menuParts";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ export interface ProjectTableRowProps {
   /** 0-based position in the filtered, sorted list. */
   index: number;
   selected: boolean;
+  refreshing: boolean;
   /** The one row in the tab order. */
   active: boolean;
   targets: Project[];
@@ -41,7 +42,7 @@ function isRowClick(event: MouseEvent<HTMLDivElement>): boolean {
 }
 
 export function ProjectTableRow(props: ProjectTableRowProps) {
-  const { project, index, selected, active, actions, targets } = props;
+  const { project, index, selected, refreshing, active, actions, targets } = props;
   const tabIndex = active ? 0 : -1;
 
   return (
@@ -82,8 +83,13 @@ export function ProjectTableRow(props: ProjectTableRowProps) {
                   tabIndex={tabIndex}
                   title="More actions"
                   aria-label={`Actions for ${project.name}`}
+                  aria-busy={refreshing}
                 >
-                  <Ellipsis aria-hidden />
+                  {refreshing ? (
+                    <Loader2 className="animate-spin" aria-hidden />
+                  ) : (
+                    <Ellipsis aria-hidden />
+                  )}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

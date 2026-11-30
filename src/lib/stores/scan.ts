@@ -4,8 +4,8 @@ import { create } from "zustand";
 export interface ScanActivity {
   /** Also the id for `cancelScan`. */
   scanId: string;
-  phase: "scanning" | "detecting";
-  /** Scanning: folders to scan. Detecting: projects to read. 1-based position and total. */
+  phase: "scanning" | "detecting" | "activity";
+  /** 1-based position and total: folders while scanning, otherwise projects. */
   current: number;
   total: number;
 }

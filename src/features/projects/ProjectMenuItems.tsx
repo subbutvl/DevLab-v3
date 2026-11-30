@@ -4,6 +4,7 @@ import { pluralize } from "@/lib/utils/format";
 
 export interface ProjectActions {
   copyPath: (project: Project) => void;
+  refresh: (project: Project) => void;
   /** Each opens a dialog that lists what will change. */
   move: (projects: Project[]) => void;
   remove: (projects: Project[]) => void;
@@ -29,6 +30,14 @@ export function ProjectMenuItems({ parts, project, targets, actions }: ProjectMe
         }}
       >
         Copy path
+      </Item>
+      <Item
+        disabled={project.rootId === null}
+        onSelect={() => {
+          actions.refresh(project);
+        }}
+      >
+        {project.rootId === null ? "Refresh (scan root removed)" : "Refresh"}
       </Item>
       <Item
         onSelect={() => {

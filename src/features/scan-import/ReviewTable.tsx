@@ -77,12 +77,13 @@ export function ReviewTable({
               <th className="px-2 font-medium">Name</th>
               <th className="px-2 font-medium">Stacks</th>
               <th className="px-2 font-medium">Path</th>
-              <th className="px-2 font-medium">Modified</th>
+              <th className="px-2 font-medium">Activity</th>
             </tr>
           </thead>
           <tbody>
             {drafts.map((draft) => {
               const root = rootPaths.get(draft.rootId);
+              const lastActivity = draft.activity?.lastActivityAt ?? draft.dirModifiedAt;
               const relative = root === undefined ? null : relativeTo(draft.path, root);
               return (
                 <tr key={draft.path} className="h-9 border-b last:border-b-0 hover:bg-muted/60">
@@ -111,9 +112,9 @@ export function ReviewTable({
                   </td>
                   <td
                     className="px-2 text-small whitespace-nowrap text-muted-foreground tabular-nums"
-                    title={formatDateTime(draft.dirModifiedAt)}
+                    title={formatDateTime(lastActivity)}
                   >
-                    {formatRelativeTime(draft.dirModifiedAt)}
+                    {formatRelativeTime(lastActivity)}
                   </td>
                 </tr>
               );

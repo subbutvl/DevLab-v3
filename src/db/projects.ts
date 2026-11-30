@@ -1,5 +1,14 @@
 import { z } from "zod";
-import type { ArtifactDir, ProjectDraft, Project, StackId, StackInfo } from "@/core/types";
+import type { ActivityResult } from "@/core/activity/read";
+import type {
+  ArtifactDir,
+  GitSummary,
+  Project,
+  ProjectActivity,
+  ProjectDraft,
+  StackId,
+  StackInfo,
+} from "@/core/types";
 import type { SqlClient, SqlValue } from "./client";
 import { queueWrite } from "./writeQueue";
 
@@ -20,6 +29,18 @@ function jsonColumn<T extends z.ZodType>(schema: T, fallback: z.output<T>) {
 const artifactSchema = z.object({ name: z.string(), path: z.string(), stack: stackIdSchema });
 const dependencySchema = z.object({ name: z.string(), version: z.string(), dev: z.boolean() });
 
+const gitSchema = z.object({
+  branch: z.string().nullable(),
+  detached: z.boolean(),
+  lastCommitAt: z.string().nullable(),
+  lastCommitMessage: z.string().nullable(),
+  dirtyCount: z.number(),
+  untrackedCount: z.number(),
+  remoteUrl: z.string().nullable(),
+  ahead: z.number(),
+  behind: z.number(),
+}) satisfies z.ZodType<GitSummary>;
+
 const projectRowSchema = z.object({
   id: z.string(),
   path: z.string(),
@@ -29,6 +50,10 @@ const projectRowSchema = z.object({
   description: z.string(),
   primary_stack: stackIdSchema.nullable().catch(null),
   has_git: z.number(),
+  git: jsonColumn(gitSchema.nullable(), null).nullable(),
+  git_error: z.string().nullable(),
+  last_activity_at: z.string().nullable(),
+  activity_source: z.enum(["git", "files"]).nullable().catch(null),
   dir_modified_at: z.string().nullable(),
   artifacts: jsonColumn(z.array(artifactSchema), []),
   favorite: z.number(),
@@ -98,6 +123,10 @@ export async function listProjects(db: SqlClient): Promise<Project[]> {
     stacks: byProject.get(row.id) ?? [],
     primaryStack: row.primary_stack,
     hasGit: row.has_git === 1,
+    git: row.git,
+    gitError: row.git_error,
+    lastActivityAt: row.last_activity_at,
+    activitySource: row.activity_source,
     dirModifiedAt: row.dir_modified_at,
     artifacts: row.artifacts,
     favorite: row.favorite === 1,
@@ -137,6 +166,80 @@ async function writeStacks(db: SqlClient, projectId: string, stacks: StackInfo[]
       values,
     );
   }
+}
+
+/** Updates what detection found. User fields and activity stay as they are. */
+async function writeDetection(
+  db: SqlClient,
+  id: string,
+  draft: ProjectDraft,
+  now: string,
+): Promise<void> {
+  await db.execute(
+    `UPDATE projects SET name = $1, description = $2, primary_stack = $3, has_git = $4,
+       dir_modified_at = $5, artifacts = $6, root_id = $7, missing = 0, scanned_at = $8
+     WHERE id = $9`,
+    [
+      draft.name,
+      draft.description,
+      draft.primaryStack,
+      draft.hasGit ? 1 : 0,
+      draft.dirModifiedAt,
+      artifactsJson(draft.artifacts),
+      draft.rootId,
+      now,
+      id,
+    ],
+  );
+  await writeStacks(db, id, draft.stacks);
+}
+
+/** One statement, so it's always applied completely. Also clears "missing". */
+async function writeActivity(db: SqlClient, id: string, activity: ProjectActivity): Promise<void> {
+  await db.execute(
+    `UPDATE projects SET has_git = $1, git = $2, git_error = $3, last_activity_at = $4,
+       activity_source = $5, missing = 0
+     WHERE id = $6`,
+    [
+      activity.hasGit ? 1 : 0,
+      activity.git ? JSON.stringify(activity.git) : null,
+      activity.gitError,
+      activity.lastActivityAt,
+      activity.activitySource,
+      id,
+    ],
+  );
+}
+
+/** Stores the results of a refresh. Skipped projects keep what they had. */
+export async function saveActivities(
+  db: SqlClient,
+  results: readonly ActivityResult<{ id: string }>[],
+): Promise<void> {
+  for (const result of results) {
+    if (result.kind === "read") await writeActivity(db, result.project.id, result.activity);
+    else if (result.kind === "missing") await markMissing(db, result.project.id);
+  }
+}
+
+export async function markMissing(db: SqlClient, id: string): Promise<void> {
+  await db.execute("UPDATE projects SET missing = 1 WHERE id = $1", [id]);
+}
+
+/** Stores a refreshed project: detection and activity. Does nothing if it was removed. */
+export function saveRefreshedProject(
+  db: SqlClient,
+  id: string,
+  draft: ProjectDraft,
+  activity: ProjectActivity,
+  now: string,
+): Promise<void> {
+  return queueWrite(async () => {
+    const found = await db.select("SELECT id FROM projects WHERE id = $1", [id]);
+    if (found.length === 0) return; // writing its stacks would break a foreign key
+    await writeDetection(db, id, draft, now);
+    await writeActivity(db, id, activity);
+  });
 }
 
 function artifactsJson(artifacts: ArtifactDir[]): string {
@@ -195,6 +298,7 @@ async function importProjectsNow(
     );
     if (rowsAffected === 0) continue;
     await writeStacks(db, id, draft.stacks);
+    if (draft.activity) await writeActivity(db, id, draft.activity);
     imported += 1;
   }
   return imported;
@@ -244,23 +348,7 @@ async function applyRescanNow(
       continue;
     }
     seen.add(existing.id);
-    await db.execute(
-      `UPDATE projects SET name = $1, description = $2, primary_stack = $3, has_git = $4,
-         dir_modified_at = $5, artifacts = $6, root_id = $7, missing = 0, scanned_at = $8
-       WHERE id = $9`,
-      [
-        draft.name,
-        draft.description,
-        draft.primaryStack,
-        draft.hasGit ? 1 : 0,
-        draft.dirModifiedAt,
-        artifactsJson(draft.artifacts),
-        draft.rootId,
-        now,
-        existing.id,
-      ],
-    );
-    await writeStacks(db, existing.id, draft.stacks);
+    await writeDetection(db, existing.id, draft, now);
     updated += 1;
   }
 
@@ -268,7 +356,7 @@ async function applyRescanNow(
   let missing = 0;
   for (const row of known) {
     if (row.root_id !== null && scanned.has(row.root_id) && !seen.has(row.id)) {
-      await db.execute("UPDATE projects SET missing = 1 WHERE id = $1", [row.id]);
+      await markMissing(db, row.id);
       missing += 1;
     }
   }

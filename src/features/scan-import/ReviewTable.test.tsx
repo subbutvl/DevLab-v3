@@ -19,6 +19,7 @@ const draft = (name: string): ProjectDraft => ({
   dirModifiedAt: null,
   artifacts: [],
   detectionErrors: [],
+  activity: null,
 });
 
 const roots: ScanRootWithCount[] = [

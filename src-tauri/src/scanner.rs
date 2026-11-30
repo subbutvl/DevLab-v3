@@ -90,11 +90,39 @@ enum Marker {
     Path(String),
 }
 
+/// Folders that are never entered: hidden ones, the built-in list and the caller's.
+pub struct SkipDirs(Vec<String>);
+
+impl SkipDirs {
+    pub fn new(extra: &[String]) -> AppResult<Self> {
+        if extra.len() > MAX_SKIP_DIRS {
+            return Err(AppError::invalid_input(format!(
+                "Send at most {MAX_SKIP_DIRS} folders to skip."
+            )));
+        }
+        let mut names: Vec<String> = DEFAULT_SKIP_DIRS.iter().map(|s| s.to_lowercase()).collect();
+        for dir in extra {
+            if dir.is_empty() || dir.contains(['/', '\\']) || dir == ".." {
+                return Err(
+                    AppError::invalid_input("Skip folders must be plain folder names.")
+                        .with_detail(dir.clone()),
+                );
+            }
+            names.push(dir.to_lowercase());
+        }
+        Ok(Self(names))
+    }
+
+    pub fn skips(&self, name: &str) -> bool {
+        name.starts_with('.') || self.0.contains(&name.to_lowercase())
+    }
+}
+
 /// Validated, ready-to-use options.
 pub struct Matcher {
     max_depth: u32,
     markers: Vec<Marker>,
-    skip_dirs: Vec<String>,
+    skip_dirs: SkipDirs,
 }
 
 impl Matcher {
@@ -109,11 +137,6 @@ impl Matcher {
                 "Send between 1 and {MAX_MARKERS} markers."
             )));
         }
-        if options.skip_dirs.len() > MAX_SKIP_DIRS {
-            return Err(AppError::invalid_input(format!(
-                "Send at most {MAX_SKIP_DIRS} folders to skip."
-            )));
-        }
 
         let markers = options
             .markers
@@ -121,31 +144,15 @@ impl Matcher {
             .map(|raw| parse_marker(raw))
             .collect::<AppResult<Vec<_>>>()?;
 
-        let mut skip_dirs: Vec<String> =
-            DEFAULT_SKIP_DIRS.iter().map(|s| s.to_lowercase()).collect();
-        for dir in &options.skip_dirs {
-            if dir.is_empty() || dir.contains(['/', '\\']) || dir == ".." {
-                return Err(
-                    AppError::invalid_input("Skip folders must be plain folder names.")
-                        .with_detail(dir.clone()),
-                );
-            }
-            skip_dirs.push(dir.to_lowercase());
-        }
-
         Ok(Self {
             max_depth: options.max_depth,
             markers,
-            skip_dirs,
+            skip_dirs: SkipDirs::new(&options.skip_dirs)?,
         })
     }
 
     fn skips(&self, name: &str) -> bool {
-        name.starts_with('.')
-            || self
-                .skip_dirs
-                .iter()
-                .any(|skip| skip == &name.to_lowercase())
+        self.skip_dirs.skips(name)
     }
 
     fn name_matches(&self, file_name: &str) -> bool {
@@ -217,15 +224,15 @@ fn glob_match(pattern: &str, name: &str) -> bool {
 }
 
 #[derive(Clone)]
-struct Entry {
-    name: String,
-    path: PathBuf,
-    is_dir: bool,
-    is_file: bool,
+pub struct Entry {
+    pub name: String,
+    pub path: PathBuf,
+    pub is_dir: bool,
+    pub is_file: bool,
 }
 
 /// Lists a folder without following symlinks or junctions. Unreadable entries are skipped.
-fn read_entries(dir: &Path) -> std::io::Result<Vec<Entry>> {
+pub fn read_entries(dir: &Path) -> std::io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for entry in fs::read_dir(dir)? {
         let Ok(entry) = entry else { continue };
@@ -249,10 +256,34 @@ fn read_entries(dir: &Path) -> std::io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
-fn mtime_ms(path: &Path) -> Option<u64> {
+pub fn mtime_ms(path: &Path) -> Option<u64> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     let millis = modified.duration_since(UNIX_EPOCH).ok()?.as_millis();
     u64::try_from(millis).ok()
+}
+
+/// The facts about one project folder, without looking for other projects.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inspection {
+    pub markers_found: Vec<String>,
+    pub has_git: bool,
+    pub dir_mtime_ms: Option<u64>,
+}
+
+/// Reads one project folder, which must be canonical and allowed.
+pub fn inspect(dir: &Path, matcher: &Matcher) -> AppResult<Inspection> {
+    let entries = read_entries(dir)
+        .map_err(|error| AppError::io("Couldn't read the project folder.", &error))?;
+    Ok(Inspection {
+        markers_found: collect_markers(&entries, matcher),
+        has_git: has_git(&entries),
+        dir_mtime_ms: mtime_ms(dir),
+    })
+}
+
+fn has_git(entries: &[Entry]) -> bool {
+    entries.iter().any(|entry| entry.name == ".git")
 }
 
 /// Walks one root. `root_path` must already be canonical and allowed.
@@ -291,7 +322,7 @@ pub fn scan_root(
             progress(scan.dirs_visited, scan.candidates.len());
         }
 
-        let has_git = entries.iter().any(|e| e.name == ".git");
+        let has_git = has_git(&entries);
         let is_project = match inside {
             // Inside a project only a deeply nested repository starts a new one (rule 5).
             Some(level) => has_git && level > MARKER_DEPTH,
@@ -454,6 +485,17 @@ mod tests {
         assert!(notes.markers_found.is_empty());
         assert!(notes.dir_mtime_ms.is_some());
         assert_eq!(notes.root_id, "r1");
+    }
+
+    #[test]
+    fn inspecting_a_project_matches_what_the_scan_reports() {
+        let (_d, base) = tree(&["app/.git/", "app/package.json", "app/web/package.json"]);
+        let scanned = scan(&base, options(4)).candidates.remove(0);
+        let inspected = inspect(&scanned.path, &Matcher::new(&options(0)).unwrap()).unwrap();
+        assert_eq!(inspected.markers_found, scanned.markers_found);
+        assert_eq!(inspected.markers_found.len(), 2);
+        assert_eq!(inspected.has_git, scanned.has_git);
+        assert_eq!(inspected.dir_mtime_ms, scanned.dir_mtime_ms);
     }
 
     #[test]

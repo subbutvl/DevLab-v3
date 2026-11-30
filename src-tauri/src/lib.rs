@@ -1,8 +1,10 @@
 //! DevLab's system layer. Rust does system access and enforces safety; everything else
 //! lives in TypeScript (docs/ARCHITECTURE.md, ADR-0002).
 
+mod activity;
 mod commands;
 mod error;
+mod git;
 mod menu;
 mod scanner;
 mod security;
@@ -23,6 +25,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));
             app.manage(commands::scan::ScanRegistry::default());
+            app.manage(commands::git::GitLimiter::default());
             Ok(())
         })
         .menu(menu::build)
@@ -41,6 +44,10 @@ pub fn run() {
             commands::scan::scan_cancel,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
+            commands::git::git_version,
+            commands::git::git_summary,
+            commands::project::project_inspect,
+            commands::project::activity_newest_mtime,
         ])
         .run(tauri::generate_context!());
 

@@ -76,6 +76,7 @@ describe("scan roots and Rust's allowlist", () => {
       dirModifiedAt: null,
       artifacts: [],
       detectionErrors: [],
+      activity: null,
     };
     await importProjects(db, [{ draft, workspaceId: workspace.id }], NOW);
 

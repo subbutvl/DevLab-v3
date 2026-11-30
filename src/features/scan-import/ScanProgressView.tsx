@@ -6,7 +6,13 @@ import { pluralize } from "@/lib/utils/format";
 
 export type ScanProgressViewProps =
   | { phase: "scanning"; progress: ScanProgress | null; onCancel: () => void }
-  | { phase: "detecting"; done: number; total: number };
+  | { phase: "detecting" | "activity"; done: number; total: number };
+
+const TITLES = {
+  scanning: "Scanning folders…",
+  detecting: "Detecting stacks…",
+  activity: "Checking git and activity…",
+} as const;
 
 export function ScanProgressView(props: ScanProgressViewProps) {
   const scanning = props.phase === "scanning";
@@ -29,7 +35,7 @@ export function ScanProgressView(props: ScanProgressViewProps) {
     <div className="flex flex-col gap-3" aria-live="polite">
       <div className="flex items-center gap-2">
         <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
-        <h2 className="text-title">{scanning ? "Scanning folders…" : "Detecting stacks…"}</h2>
+        <h2 className="text-title">{TITLES[props.phase]}</h2>
       </div>
       {percent === null ? (
         <div
@@ -40,7 +46,7 @@ export function ScanProgressView(props: ScanProgressViewProps) {
           <div className="h-full w-1/3 animate-pulse rounded-full bg-primary/60" />
         </div>
       ) : (
-        <Progress value={percent} aria-label="Detecting stacks" />
+        <Progress value={percent} aria-label={TITLES[props.phase]} />
       )}
       <p className="text-small text-muted-foreground tabular-nums">{detail}</p>
       {scanning ? (

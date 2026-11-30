@@ -5,6 +5,7 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { projectsInScope } from "@/core/projects/view";
+import { GitMissingBanner, useActivitySettings, useGitVersion } from "@/features/activity";
 import { AddProjectsDialog, useScanRoots } from "@/features/scan-import";
 import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
 import { useScanStore } from "@/lib/stores/scan";
@@ -20,6 +21,8 @@ export function ProjectsPage() {
   const projects = useProjects();
   const roots = useScanRoots();
   const { query: view, update: updateView } = useProjectView(active);
+  const { settings } = useActivitySettings();
+  const gitVersion = useGitVersion();
   const scanRunning = useScanStore((state) => state.activity !== null);
   const requestRescan = useScanStore((state) => state.requestRescan);
   const [adding, setAdding] = useState(false);
@@ -96,6 +99,8 @@ export function ProjectsPage() {
         roots={roots.data ?? []}
         view={view.data}
         onViewChange={updateView}
+        thresholds={settings.thresholds}
+        gitInstalled={gitVersion.data !== null}
       />
     );
   }
@@ -130,6 +135,7 @@ export function ProjectsPage() {
           </>
         }
       />
+      <GitMissingBanner />
       <div className="flex min-h-0 flex-1 flex-col">{content}</div>
       {adding ? (
         <AddProjectsDialog

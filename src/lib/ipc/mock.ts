@@ -22,6 +22,38 @@ const MOCK_FILES: Record<string, string> = {
 
 const HOUR = 3_600_000;
 
+/** Set this in localStorage to act as if git weren't installed. */
+const NO_GIT_KEY = "devlab.mock.noGit";
+
+function mockGitSummary(path: string) {
+  const base = {
+    branch: "main",
+    detached: false,
+    lastCommitMessage: "Update the page",
+    dirtyCount: 0,
+    untrackedCount: 0,
+    remoteUrl: null,
+    ahead: 0,
+    behind: 0,
+    newestChangeMs: null,
+  };
+  if (path === "/mock/projects/web-app") {
+    return {
+      ...base,
+      branch: "feature/login",
+      lastCommitMs: Date.now() - 3 * 24 * HOUR,
+      dirtyCount: 1,
+      untrackedCount: 2,
+      remoteUrl: "https://example.com/web-app.git",
+      ahead: 2,
+      newestChangeMs: Date.now() - 2 * HOUR,
+    };
+  }
+  const number = /^\/mock\/many\/project-(\d+)$/.exec(path)?.[1];
+  if (number === undefined) return null;
+  return { ...base, lastCommitMs: Date.now() - (Number(number) + 10) * 24 * HOUR };
+}
+
 function rejectWith(code: string, message: string): never {
   // Rejects with the same plain { code, message } shape Rust sends.
   // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -77,6 +109,33 @@ export function installMockIpc(): void {
           if (!roots.some((root) => root.id === id)) rejectWith("NOT_FOUND", "No such root.");
           roots = roots.filter((root) => root.id !== id);
           return null;
+        }
+
+        case "git_version":
+          return localStorage.getItem(NO_GIT_KEY) === null ? "2.56.1" : null;
+        case "git_summary": {
+          const path = str(args, "path");
+          if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
+          return mockGitSummary(path);
+        }
+        case "activity_newest_mtime": {
+          const path = str(args, "path");
+          if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
+          return Date.now() - 10 * 24 * HOUR;
+        }
+        case "project_inspect": {
+          const path = str(args, "path");
+          if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
+          const marker = {
+            "/mock/projects/web-app": "package.json",
+            "/mock/projects/api": "Api.csproj",
+          };
+          const found = Object.entries(marker).find(([project]) => project === path)?.[1];
+          return {
+            markersFound: found ? [found] : [],
+            hasGit: mockGitSummary(path) !== null,
+            dirMtimeMs: Date.now() - 40 * 24 * HOUR,
+          };
         }
 
         case "scan_cancel":

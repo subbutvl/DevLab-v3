@@ -10,11 +10,9 @@ use std::io;
 pub enum ErrorCode {
     NotAllowed,
     NotFound,
-    // Used from M6 (git) and M7 (launch).
-    #[allow(dead_code)]
     Timeout,
-    #[allow(dead_code)]
     GitFailed,
+    // Used from M7.
     #[allow(dead_code)]
     LaunchFailed,
     InvalidInput,

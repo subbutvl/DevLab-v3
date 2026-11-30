@@ -113,9 +113,9 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Clicking an inner action never triggers the row click.
 
 ### Badges and indicators
-- **StatusBadge:** dot + label (`Active`, `Recent`, `Dormant`, `Stale`, `Archived`).
+- **StatusBadge:** dot + label (`Active`, `Recent`, `Dormant`, `Stale`; `Archived` comes with archiving).
 - **Flag badges:** `NEW`, `MISSING`, `MONOREPO`: `text-micro` uppercase on a 15%-tinted background.
-- **GitIndicator:** branch (mono) + dirty dot (amber) + ↑n/↓n + rose icon for "no remote".
+- **GitIndicator:** branch (mono) + dirty dot (amber) + ↑n/↓n + rose icon for "no remote". The tooltip and accessible name say the same in words. An amber "Error" means git failed, and "—" means it isn't a repository (or hasn't been checked yet).
 - **Tag chips:** outline badge, mono 10–11 px.
 - **Kit drift badge** (Phase 3): the semantic colors above.
 
