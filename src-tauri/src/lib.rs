@@ -3,6 +3,7 @@
 
 mod activity;
 mod commands;
+mod desktop;
 mod error;
 mod file_edits;
 mod files;
@@ -13,16 +14,34 @@ mod scanner;
 mod security;
 mod trash;
 mod unsaved;
+mod watch;
 
+use desktop::Desktop;
 use launch::custom::CustomApps;
 use security::roots::RootsStore;
 use security::trusted::TrustedRepos;
 use tauri::{Emitter, Manager};
+use tauri_plugin_window_state::StateFlags;
 
 /// Builds and runs the app.
 pub fn run() {
-    let result = tauri::Builder::default()
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+    let builder = tauri::Builder::default();
+    // Must be the first plugin. The window can be hidden, so people start DevLab again. Two
+    // copies would overwrite each other's data.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        desktop::show_window(app);
+    }));
+
+    let result = builder
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                // DevLab always starts with a visible window, also after quitting hidden.
+                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .build(),
+        )
+        // Used from Rust only, like the tray and the watcher.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Used from Rust only (folder and file pickers); the webview is not granted dialog permissions.
         .plugin(tauri_plugin_dialog::init())
         // devlab.db is preloaded (tauri.conf.json → plugins.sql.preload); the webview may
@@ -33,10 +52,13 @@ pub fn run() {
             app.manage(RootsStore::load(data_dir.join("roots.json")));
             app.manage(CustomApps::load(data_dir.join("apps.json")));
             app.manage(TrustedRepos::load(data_dir.join("trusted-repos.json")));
+            app.manage(Desktop::load(data_dir.join("desktop.json")));
+            app.manage(watch::Watching::default());
             app.manage(git::write::WriteLocks::default());
             app.manage(unsaved::Unsaved::default());
             app.manage(commands::scan::ScanRegistry::default());
             app.manage(commands::git::GitLimiter::default());
+            desktop::apply(app.handle());
             Ok(())
         })
         .menu(menu::build)
@@ -44,6 +66,9 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id().as_ref() == menu::QUIT_ID {
                 unsaved::quit(app);
+                return;
+            }
+            if desktop::on_menu_event(app, event.id().as_ref()) {
                 return;
             }
             if let Some(action) = menu::action_for(event.id().as_ref()) {
@@ -103,11 +128,26 @@ pub fn run() {
             commands::data::data_folder,
             commands::data::data_folder_reveal,
             commands::data::data_reset,
+            commands::desktop::desktop_state,
+            commands::desktop::desktop_set_shortcut,
+            commands::desktop::desktop_set_tray,
+            commands::desktop::desktop_set_projects,
+            commands::desktop::watch_start,
+            commands::desktop::watch_stop,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(error) = result {
-        eprintln!("DevLab failed to start: {error}");
-        std::process::exit(1);
+    match result {
+        Ok(app) => app.run(|_app, _event| {
+            // A click on the icon in the Dock. The window can be hidden.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                desktop::show_window(_app);
+            }
+        }),
+        Err(error) => {
+            eprintln!("DevLab failed to start: {error}");
+            std::process::exit(1);
+        }
     }
 }
