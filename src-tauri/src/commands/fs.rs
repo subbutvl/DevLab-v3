@@ -1,7 +1,7 @@
 //! Read-only file access inside allowed roots: `fs_read_text`, `fs_stat`.
 
 use crate::error::{AppError, AppResult};
-use crate::security::paths::ensure_allowed;
+use crate::security::paths::{ensure_allowed, is_in_git_dir};
 use crate::security::roots::RootsStore;
 use serde::Serialize;
 use std::fs::{self, File};
@@ -43,6 +43,13 @@ pub fn read_text(path: &Path, max_bytes: u64, roots: &[PathBuf]) -> AppResult<Te
         )));
     }
     let path = ensure_allowed(path, roots)?;
+    // `.git/config` can hold credentials. Checked after links are resolved.
+    if is_in_git_dir(&path) {
+        return Err(
+            AppError::not_allowed("DevLab doesn't open git's own files.")
+                .with_detail(path.display().to_string()),
+        );
+    }
     let metadata = fs::metadata(&path).map_err(|e| AppError::io("Couldn't read the file.", &e))?;
     if !metadata.is_file() {
         return Err(AppError::invalid_input("This path is not a file.")
@@ -181,6 +188,19 @@ mod tests {
         let (_d, base, root) = setup();
         let error = read_text(&base.join("secret.txt"), 1024, &[root]).unwrap_err();
         assert_eq!(error.code, ErrorCode::NotAllowed);
+    }
+
+    #[test]
+    fn never_reads_git_files() {
+        let (_d, _base, root) = setup();
+        fs::create_dir_all(root.join("app").join(".git")).unwrap();
+        let config = root.join("app").join(".git").join("config");
+        fs::write(&config, "url = https://user:token@example.com").unwrap();
+        let upper = root.join("app").join(".GIT").join("config");
+        for path in [config, upper] {
+            let error = read_text(&path, 1024, std::slice::from_ref(&root)).unwrap_err();
+            assert_eq!(error.code, ErrorCode::NotAllowed, "{path:?}");
+        }
     }
 
     #[test]

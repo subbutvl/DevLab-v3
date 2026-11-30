@@ -392,3 +392,94 @@ fn cleans_error_messages() {
     );
     assert_eq!(clean_message(&"x".repeat(5_000)).len(), MAX_ERROR_CHARS);
 }
+
+fn ignored_in(path: &Path, paths: &[&str]) -> AppResult<Vec<String>> {
+    let paths: Vec<String> = paths.iter().map(|path| (*path).to_string()).collect();
+    let found = tauri::async_runtime::block_on(ignored(path, &paths, Duration::from_secs(60)))?;
+    let mut found: Vec<String> = found.into_iter().collect();
+    found.sort();
+    Ok(found)
+}
+
+#[test]
+fn finds_ignored_files_but_not_tracked_ones() {
+    let repo = Repo::new();
+    repo.write("tracked.log", "x");
+    repo.commit("first");
+    repo.write(".gitignore", "*.log\ncache/\n");
+    repo.write("new.log", "x");
+    repo.write("cache/a.txt", "x");
+    repo.write("sub/.gitignore", "local.txt\n");
+    repo.write("sub/local.txt", "x");
+    repo.write("sub/kept.txt", "x");
+
+    let paths = [
+        "tracked.log",
+        "new.log",
+        "cache",
+        "cache/a.txt",
+        "sub/local.txt",
+        "sub/kept.txt",
+        ".gitignore",
+    ];
+    assert_eq!(
+        ignored_in(&repo.path, &paths).unwrap(),
+        ["cache", "cache/a.txt", "new.log", "sub/local.txt"]
+    );
+    assert!(ignored_in(&repo.path, &["sub/kept.txt"])
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn takes_names_literally_when_checking_ignored_files() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "--stdin\n[a].txt\n!a.txt\nüber.txt\n");
+    for name in ["--stdin", "-v", "a.txt", "über.txt"] {
+        repo.write(name, "x");
+    }
+    let found = ignored_in(&repo.path, &["--stdin", "-v", "a.txt", "über.txt"]).unwrap();
+    assert_eq!(found, ["--stdin", "über.txt"]);
+
+    // Special path syntax. These names don't have to exist.
+    repo.write(".gitignore", "*.log\n");
+    let special = [":(top)x.log", ":!x.log", ":(exclude)y.txt", "*.txt"];
+    assert_eq!(
+        ignored_in(&repo.path, &special).unwrap(),
+        [":!x.log", ":(top)x.log"]
+    );
+}
+
+#[test]
+fn checks_thousands_of_ignored_files_without_blocking() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "*\n");
+    let long = "x".repeat(100);
+    let paths: Vec<String> = (0..5_000).map(|index| format!("{long}{index}")).collect();
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    assert_eq!(ignored_in(&repo.path, &paths).unwrap().len(), 5_000);
+}
+
+#[test]
+fn checking_ignored_files_runs_nothing_from_the_repository() {
+    let repo = Repo::new();
+    repo.write("a.txt", "x");
+    repo.commit("first");
+    repo.git(&["config", "core.fsmonitor", &repo.payload("fsmonitor")]);
+    repo.git(&["config", "filter.evil.clean", &repo.payload("filter")]);
+    repo.write(".gitattributes", "* filter=evil\n");
+    repo.write(".gitignore", "*.log\n");
+    repo.write("a.txt", "changed");
+    let found = ignored_in(&repo.path, &["a.txt", "b.log"]).unwrap();
+    assert_eq!(found, ["b.log"]);
+    assert!(repo.payloads_run().is_empty());
+}
+
+#[test]
+fn refuses_to_check_ignored_files_of_another_worktree() {
+    let repo = Repo::new();
+    let other = repo.base.join("other");
+    fs::create_dir(&other).unwrap();
+    repo.git(&["config", "core.worktree", &other.to_string_lossy()]);
+    assert!(ignored_in(&repo.path, &["a.txt"]).is_err());
+}

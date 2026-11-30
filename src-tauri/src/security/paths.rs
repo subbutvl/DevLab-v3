@@ -84,6 +84,29 @@ pub fn is_within(path: &Path, root: &Path) -> bool {
     true
 }
 
+/// Whether a file system could take this name for `.git`. Windows ignores case, trailing
+/// dots and spaces, and everything from `:` (alternate streams); `GIT~1` is its short name
+/// there. macOS can ignore case and some invisible characters. Git protects these names too.
+pub fn is_git_name(name: &str) -> bool {
+    let visible: String = name
+        .chars()
+        .filter(|c| {
+            !matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+                | '\u{206a}'..='\u{206f}' | '\u{feff}')
+        })
+        .collect();
+    let name = visible.split(':').next().unwrap_or_default();
+    let name = name.trim_end_matches(['.', ' ']).to_lowercase();
+    let is_short = |rest: &str| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit());
+    name == ".git" || name.strip_prefix("git~").is_some_and(is_short)
+}
+
+/// Whether any part of the path is `.git`.
+pub fn is_in_git_dir(path: &Path) -> bool {
+    path.components()
+        .any(|part| is_git_name(&part.as_os_str().to_string_lossy()))
+}
+
 /// A filesystem root (`/`, `C:\`, `\\server\share\`) is too broad to allow.
 pub fn is_filesystem_root(path: &Path) -> bool {
     path.parent().is_none()
@@ -311,6 +334,39 @@ mod tests {
         let roots = [f.root.clone()];
         let unc = Path::new(r"\\localhost\c$\Windows\win.ini");
         assert!(ensure_allowed(unc, &roots).is_err());
+    }
+
+    #[test]
+    fn recognizes_every_spelling_of_git() {
+        for name in [
+            ".git",
+            ".GIT",
+            ".git.",
+            ".git ",
+            ".git . .",
+            ".git:x",
+            ".git::$INDEX_ALLOCATION",
+            "git~1",
+            "GIT~12",
+            ".g\u{200c}it",
+            "\u{feff}.git",
+        ] {
+            assert!(is_git_name(name), "{name:?}");
+        }
+        for name in [
+            "",
+            "git",
+            ".gitignore",
+            ".github",
+            "git~",
+            "git~a",
+            "x.git",
+            "..git",
+        ] {
+            assert!(!is_git_name(name), "{name:?}");
+        }
+        assert!(is_in_git_dir(&Path::new("a").join(".Git").join("config")));
+        assert!(!is_in_git_dir(&Path::new("a").join(".gitignore")));
     }
 
     #[test]
