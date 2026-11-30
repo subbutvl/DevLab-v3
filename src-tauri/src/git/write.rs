@@ -85,7 +85,7 @@ async fn write(
         .map_err(|error| match error.code {
             ErrorCode::Timeout => AppError::new(
                 ErrorCode::Timeout,
-                "Git took too long, so DevLab stopped it. A hook may still be running.",
+                "Git took too long, so DevLab stopped it.",
             ),
             _ => error,
         })?;
