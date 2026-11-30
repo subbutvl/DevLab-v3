@@ -24,6 +24,8 @@ tauri-plugin-dialog = "2"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tokio = { version = "1", features = ["process", "time", "io-util", "macros", "sync"] }
+# Opens web links. Without this feature, it starts PowerShell on Windows. Never enable "insecure".
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 
 [lints.rust]
 unsafe_code = "forbid"
