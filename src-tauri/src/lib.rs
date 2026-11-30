@@ -3,6 +3,7 @@
 
 mod activity;
 mod commands;
+mod context;
 mod desktop;
 mod error;
 mod file_edits;
@@ -125,6 +126,7 @@ pub fn run() {
             commands::launch::launch_editor,
             commands::launch::launch_terminal,
             commands::launch::reveal_path,
+            commands::context::context_find,
             commands::data::data_folder,
             commands::data::data_folder_reveal,
             commands::data::data_reset,

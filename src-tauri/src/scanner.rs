@@ -206,7 +206,7 @@ fn parse_marker(raw: &str) -> AppResult<Marker> {
 }
 
 /// Case-insensitive match with `*` as the only wildcard.
-fn glob_match(pattern: &str, name: &str) -> bool {
+pub fn glob_match(pattern: &str, name: &str) -> bool {
     let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
     let name: Vec<char> = name.to_lowercase().chars().collect();
     let (mut p, mut n) = (0, 0);
