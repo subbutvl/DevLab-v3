@@ -6,15 +6,19 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useActivitySettings } from "@/features/activity";
 import { useWorkspaces } from "@/features/workspaces";
+import type { DetailTab } from "./detail/DetailTabs";
 import { ProjectDetail } from "./detail/ProjectDetail";
 import { useProjects } from "./queries";
 
 export interface ProjectDetailPageProps {
   projectId: string;
+  tab: DetailTab;
+  /** The open file in the Files tab. */
+  file: string | null;
 }
 
 /** Loads one project from the list, so it shows the same data as the dashboard. */
-export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
+export function ProjectDetailPage({ projectId, tab, file }: ProjectDetailPageProps) {
   const projects = useProjects();
   const workspaces = useWorkspaces();
   const { settings } = useActivitySettings();
@@ -49,6 +53,8 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
       <ProjectDetail
         key={project.id}
         project={project}
+        tab={tab}
+        file={file}
         workspaces={workspaces.data}
         thresholds={settings.thresholds}
       />

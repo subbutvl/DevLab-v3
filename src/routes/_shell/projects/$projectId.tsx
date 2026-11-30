@@ -1,11 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { ProjectDetailPage } from "@/features/projects/ProjectDetailPage";
 
+const searchSchema = z.object({
+  /** No tab means Overview. */
+  tab: z.enum(["files"]).optional().catch(undefined),
+  /** The open file in the Files tab, relative to the project. */
+  file: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_shell/projects/$projectId")({
+  validateSearch: searchSchema,
   component: ProjectDetailRoute,
 });
 
 function ProjectDetailRoute() {
   const { projectId } = Route.useParams();
-  return <ProjectDetailPage projectId={projectId} />;
+  const { tab = "overview", file = null } = Route.useSearch();
+  return <ProjectDetailPage projectId={projectId} tab={tab} file={file} />;
 }

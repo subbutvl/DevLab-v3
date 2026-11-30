@@ -1,32 +1,63 @@
+import type { KeyboardEvent } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
-const tabClass = "flex h-8 items-center border-b-2 px-2.5 text-small font-medium outline-none";
-const focusClass = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+export type DetailTab = "overview" | "files";
+
+const tabClass =
+  "flex h-8 items-center border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+
+const TABS: readonly { id: DetailTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "files", label: "Files" },
+];
 
 const LATER = [
-  { label: "Files", phase: "Phase 2" },
   { label: "Git", phase: "Phase 2" },
   { label: "AI Context", phase: "Phase 3" },
 ];
 
 export interface DetailTabsProps {
-  /** Id of the Overview panel. */
+  active: DetailTab;
+  onChange: (tab: DetailTab) => void;
+  /** Id of the panel below. */
   panelId: string;
 }
 
-/** Only Overview works for now. The others can get focus, so their tooltip can be read. */
-export function DetailTabs({ panelId }: DetailTabsProps) {
+/** Left and right move the focus. Enter opens a tab, because opening one reads files. */
+function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
+  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+  if (step === 0) return;
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
+  const current = tabs.findIndex((tab) => tab === document.activeElement);
+  tabs[(current + step + tabs.length) % tabs.length]?.focus();
+  event.preventDefault();
+}
+
+/** Tabs of later phases can get focus too, so their tooltip can be read. */
+export function DetailTabs({ active, onChange, panelId }: DetailTabsProps) {
   return (
-    <div role="tablist" aria-label="Project" className="flex border-b px-2">
-      <button
-        type="button"
-        role="tab"
-        aria-selected
-        aria-controls={panelId}
-        className={`${tabClass} ${focusClass} border-foreground`}
-      >
-        Overview
-      </button>
+    <div role="tablist" aria-label="Project" className="flex border-b px-2" onKeyDown={moveFocus}>
+      {TABS.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={id === active}
+          aria-controls={id === active ? panelId : undefined}
+          className={cn(
+            tabClass,
+            id === active
+              ? "border-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => {
+            onChange(id);
+          }}
+        >
+          {label}
+        </button>
+      ))}
       {LATER.map(({ label, phase }) => (
         <Tooltip key={label}>
           <TooltipTrigger asChild>
@@ -36,7 +67,10 @@ export function DetailTabs({ panelId }: DetailTabsProps) {
               aria-selected={false}
               aria-disabled
               aria-label={`${label} (${phase})`}
-              className={`${tabClass} ${focusClass} cursor-default border-transparent text-muted-foreground opacity-60`}
+              className={cn(
+                tabClass,
+                "cursor-default border-transparent text-muted-foreground opacity-60",
+              )}
             >
               {label}
             </button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLink, headingSlug, remoteWebUrl } from "./links";
+import { classifyLink, headingSlug, remoteWebUrl, resolveFileLink } from "./links";
 
 describe("classifyLink", () => {
   it("accepts web links and headings", () => {
@@ -24,6 +24,44 @@ describe("classifyLink", () => {
     "#%zz",
   ])("doesn't open %j", (href) => {
     expect(classifyLink(href)).toEqual({ kind: "other" });
+  });
+});
+
+describe("resolveFileLink", () => {
+  it.each([
+    ["guide.md", "", "guide.md"],
+    ["guide.md", "docs", "docs/guide.md"],
+    ["./a/../b.md#part", "docs", "docs/b.md"],
+    ["../src/main.ts?raw=1", "docs", "src/main.ts"],
+    ["/README.md", "docs/deep", "README.md"],
+    ["my%20file.md", "", "my file.md"],
+    ["docs/", "", "docs"],
+  ])("finds %s in %j", (href, folder, path) => {
+    expect(resolveFileLink(href, folder)).toBe(path);
+  });
+
+  it.each([
+    "../secret.txt",
+    "a/../../secret.txt",
+    "/../secret.txt",
+    "%2e%2e/secret.txt",
+    "..%2fsecret.txt",
+    "..\\secret.txt",
+    "//server/share/a.txt",
+    "\\\\server\\share\\a.txt",
+    "C:/Windows/win.ini",
+    "/C:/Windows/win.ini",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "mailto:someone@example.com",
+    "%zz",
+    "#heading",
+    "?x",
+    "/",
+    ".",
+    "",
+  ])("finds nothing for %j", (href) => {
+    expect(resolveFileLink(href, "")).toBeNull();
   });
 });
 

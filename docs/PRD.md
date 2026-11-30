@@ -31,6 +31,7 @@ Detailed spec: [SPEC-phase-1.md](SPEC-phase-1.md).
 | 1.14 | Build-folder presence indicators (`node_modules`, `bin/obj`, `target`) | P1 |
 
 ## Phase 2 — Files and git basics
+Detailed spec: [SPEC-phase-2.md](SPEC-phase-2.md).
 
 | # | Feature | Pri |
 |---|---|---|

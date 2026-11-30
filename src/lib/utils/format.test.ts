@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatRelativeTime, pluralize } from "./format";
+import { formatBytes, formatDateTime, formatRelativeTime, pluralize } from "./format";
 
 const NOW = new Date("2026-03-10T12:00:00.000Z");
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
@@ -28,5 +28,18 @@ describe("pluralize", () => {
     expect(pluralize(1, "project")).toBe("1 project");
     expect(pluralize(3, "project")).toBe("3 projects");
     expect(pluralize(0, "entry", "entries")).toBe("0 entries");
+  });
+});
+
+describe("formatBytes", () => {
+  it.each([
+    [0, "0 B"],
+    [1023, "1023 B"],
+    [1536, "1.5 KB"],
+    [10 * 1024, "10 KB"],
+    [5 * 1024 * 1024, "5.0 MB"],
+    [3000 * 1024 ** 3, "3000 GB"],
+  ])("formats %d as %s", (bytes, text) => {
+    expect(formatBytes(bytes)).toBe(text);
   });
 });
