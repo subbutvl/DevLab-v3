@@ -1,0 +1,475 @@
+//! Runs the system `git`, read-only (ADR-0003).
+//!
+//! DevLab runs git on its own in every project, including ones the user only downloaded.
+//! A repository's config can make even read-only git commands run programs, so every call:
+//! - ignores inherited `GIT_*` variables, and blocks prompts, locks, fetches and protocols;
+//! - turns off `core.fsmonitor`, hooks, signature checks and, for `status`, the filters
+//!   that the repository itself configures;
+//! - doesn't look into submodules, whose own config would apply.
+//!
+//! Overrides are passed as `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`. With `-c key=value`,
+//! git splits at the first `=`, so a filter named `a=b` would escape its override.
+
+use crate::error::{AppError, AppResult, ErrorCode};
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::Command;
+
+/// For everything DevLab asks git about one project (SPEC-phase-1.md §8).
+pub const SUMMARY_TIMEOUT: Duration = Duration::from_secs(5);
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_STDOUT: u64 = 8 * 1024 * 1024;
+const MAX_STDERR: u64 = 16 * 1024;
+const MAX_ERROR_CHARS: usize = 400;
+
+/// These say where the user's own git setup is. Every other `GIT_*` variable is dropped:
+/// `GIT_DIR`, for example, would point each call at the wrong repository.
+const KEPT_ENV: &[&str] = &[
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG_NOSYSTEM",
+    "GIT_EXEC_PATH",
+];
+
+const SAFE_CONFIG: &[(&str, &str)] = &[
+    ("core.fsmonitor", "false"),
+    ("core.hooksPath", "/dev/null"),
+    ("log.showSignature", "false"),
+    // Don't treat the project folder itself as a bare repository.
+    ("safe.bareRepository", "explicit"),
+];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Status {
+    /// None when HEAD is detached.
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub has_commits: bool,
+    pub ahead: u32,
+    pub behind: u32,
+    /// Tracked files with changes, including conflicts.
+    pub dirty: u32,
+    pub untracked: u32,
+    /// Changed and untracked paths, relative to the repository; folders end with `/`.
+    pub changed_paths: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Commit {
+    pub time_ms: u64,
+    pub subject: String,
+}
+
+#[derive(Debug)]
+pub struct RepoInfo {
+    pub status: Status,
+    pub last_commit: Option<Commit>,
+    /// The `origin` URL without credentials.
+    pub remote_url: Option<String>,
+}
+
+struct Output {
+    /// None if git was stopped by a signal.
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: String,
+}
+
+impl Output {
+    fn ok(self) -> AppResult<Vec<u8>> {
+        if self.code == Some(0) {
+            return Ok(self.stdout);
+        }
+        Err(failed("Git couldn't read this repository.").with_detail(clean_message(&self.stderr)))
+    }
+}
+
+fn failed(message: &str) -> AppError {
+    AppError::new(ErrorCode::GitFailed, message)
+}
+
+/// Apps started from the macOS Finder don't get the shell's PATH, so look in the usual
+/// places for a newer git before using the system one.
+fn program() -> &'static str {
+    #[cfg(target_os = "macos")]
+    for path in ["/opt/homebrew/bin/git", "/usr/local/bin/git"] {
+        if Path::new(path).is_file() {
+            return path;
+        }
+    }
+    "git"
+}
+
+fn command(args: &[&str], config: &[(String, String)]) -> Command {
+    let mut command = Command::new(program());
+    for (name, _) in std::env::vars_os() {
+        let upper = name.to_string_lossy().to_uppercase();
+        if upper.starts_with("GIT_") && !KEPT_ENV.contains(&upper.as_str()) {
+            command.env_remove(&name);
+        }
+    }
+
+    let all_config = SAFE_CONFIG
+        .iter()
+        .copied()
+        .chain(config.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    let mut count = 0;
+    for (key, value) in all_config {
+        command.env(format!("GIT_CONFIG_KEY_{count}"), key);
+        command.env(format!("GIT_CONFIG_VALUE_{count}"), value);
+        count += 1;
+    }
+
+    command
+        .env("GIT_CONFIG_COUNT", count.to_string())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        // Partial clones fetch missing objects on demand. Older versions of git don't know
+        // the first variable; the second allows only a protocol that doesn't exist.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "none")
+        .env("LC_ALL", "C")
+        .arg("--no-pager")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Dropping the future, as a timeout does, stops git.
+        .kill_on_drop(true);
+
+    // Otherwise a console window flashes up for every call in release builds.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+
+    command
+}
+
+/// Reads up to `limit` bytes and discards the rest, so git never blocks on a full pipe.
+async fn read_capped(
+    mut source: impl AsyncRead + Unpin,
+    limit: u64,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut bytes = Vec::new();
+    (&mut source).take(limit).read_to_end(&mut bytes).await?;
+    let discarded = tokio::io::copy(&mut source, &mut tokio::io::sink()).await?;
+    Ok((bytes, discarded > 0))
+}
+
+async fn run(mut command: Command) -> AppResult<Output> {
+    let mut child = command.spawn().map_err(|error| {
+        let message = if error.kind() == std::io::ErrorKind::NotFound {
+            "Git isn't installed, or isn't on the PATH."
+        } else {
+            "Couldn't start git."
+        };
+        failed(message).with_detail(error.to_string())
+    })?;
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err(failed("Couldn't read git's output."));
+    };
+
+    let (stdout, stderr, status) = tokio::try_join!(
+        read_capped(stdout, MAX_STDOUT),
+        read_capped(stderr, MAX_STDERR),
+        child.wait(),
+    )
+    .map_err(|error| failed("Couldn't read git's output.").with_detail(error.to_string()))?;
+
+    let (stdout, too_long) = stdout;
+    if too_long {
+        return Err(failed("This repository has too many changes to list."));
+    }
+    Ok(Output {
+        code: status.code(),
+        stdout,
+        stderr: String::from_utf8_lossy(&stderr.0).into_owned(),
+    })
+}
+
+/// Runs git in `repo`, which must be canonical and allowed.
+async fn run_in(repo: &Path, args: &[&str], config: &[(String, String)]) -> AppResult<Output> {
+    let mut command = command(&[], config);
+    command.arg("-C").arg(repo).args(args);
+    // Never look for a repository above the project folder.
+    if let Some(parent) = repo.parent() {
+        command.env("GIT_CEILING_DIRECTORIES", parent);
+    }
+    run(command).await
+}
+
+async fn with_timeout<T>(
+    limit: Duration,
+    work: impl std::future::Future<Output = AppResult<T>>,
+) -> AppResult<T> {
+    tokio::time::timeout(limit, work)
+        .await
+        .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Timeout, "Git took too long.")))
+}
+
+/// "2.56.1", or None if git isn't installed or doesn't work.
+pub async fn version() -> Option<String> {
+    let output = with_timeout(VERSION_TIMEOUT, run(command(&["--version"], &[])))
+        .await
+        .ok()?;
+    let text = String::from_utf8(output.ok().ok()?).ok()?;
+    let version = text.trim().strip_prefix("git version ")?;
+    Some(version.to_string())
+}
+
+/// Reads the repository at `repo`, which must be canonical, allowed and contain `.git`.
+pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
+    with_timeout(limit, async {
+        // Neither of these reads files in the working folder, so no filter can run.
+        let (top, filters) = tokio::try_join!(
+            run_in(repo, &["rev-parse", "--show-toplevel"], &[]),
+            filter_overrides(repo),
+        )?;
+        ensure_top_level(repo, &top.ok()?)?;
+
+        let status_args = [
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--ahead-behind",
+            "--untracked-files=normal",
+            // "dirty" would run `git status` inside each submodule, with its own config.
+            "--ignore-submodules=dirty",
+            "-z",
+        ];
+        let log_args = [
+            "log",
+            "-1",
+            "--no-show-signature",
+            "--no-color",
+            "--encoding=UTF-8",
+            "--format=%ct%x1f%s",
+        ];
+        let (status, log, remote) = tokio::try_join!(
+            run_in(repo, &status_args, &filters),
+            run_in(repo, &log_args, &[]),
+            run_in(repo, &["remote", "get-url", "origin"], &[]),
+        )?;
+
+        let status = parse_status(&status.ok()?);
+        // `git log` fails when there are no commits yet.
+        let last_commit = if status.has_commits {
+            Some(parse_commit(&log.ok()?)?)
+        } else {
+            None
+        };
+        Ok(RepoInfo {
+            status,
+            last_commit,
+            // Fails when there is no remote called "origin".
+            remote_url: remote
+                .ok()
+                .ok()
+                .map(|url| strip_credentials(String::from_utf8_lossy(&url).trim()))
+                .filter(|url| !url.is_empty()),
+        })
+    })
+    .await
+}
+
+/// `core.worktree` can point git at any folder. Only accept the project folder itself.
+fn ensure_top_level(repo: &Path, output: &[u8]) -> AppResult<()> {
+    let text = String::from_utf8_lossy(output);
+    let top = crate::security::paths::resolve(Path::new(text.trim_end_matches(['\r', '\n'])))?;
+    let same = crate::security::paths::is_within(&top, repo)
+        && crate::security::paths::is_within(repo, &top);
+    if same {
+        Ok(())
+    } else {
+        Err(failed(
+            "This repository's files are in a different folder, so DevLab doesn't read it.",
+        ))
+    }
+}
+
+/// Settings that turn off every filter driver the repository itself configures. Drivers
+/// from the user's own config, such as Git LFS, keep working.
+async fn filter_overrides(repo: &Path) -> AppResult<Vec<(String, String)>> {
+    let args = [
+        "config",
+        "-z",
+        "--show-scope",
+        "--name-only",
+        "--get-regexp",
+        r"^filter\.",
+    ];
+    let output = run_in(repo, &args, &[]).await?;
+    if output.code == Some(1) {
+        return Ok(Vec::new()); // no filters at all
+    }
+    Ok(overrides_for(&output.ok()?))
+}
+
+/// Parses `scope NUL name NUL …`.
+fn overrides_for(output: &[u8]) -> Vec<(String, String)> {
+    let text = String::from_utf8_lossy(output);
+    let mut fields = text.split('\0');
+    let mut drivers: Vec<&str> = Vec::new();
+    while let (Some(scope), Some(name)) = (fields.next(), fields.next()) {
+        let trusted = matches!(scope, "system" | "global" | "command");
+        // "filter.<driver>.<key>"; the driver itself may contain dots.
+        let driver = name.rsplit_once('.').map(|(driver, _)| driver);
+        if let (false, Some(driver)) = (trusted, driver) {
+            if !drivers.contains(&driver) {
+                drivers.push(driver);
+            }
+        }
+    }
+    drivers
+        .iter()
+        .flat_map(|driver| {
+            [
+                (format!("{driver}.clean"), String::new()),
+                (format!("{driver}.process"), String::new()),
+                (format!("{driver}.required"), "false".to_string()),
+            ]
+        })
+        .collect()
+}
+
+/// Parses `git status --porcelain=v2 --branch -z`.
+fn parse_status(output: &[u8]) -> Status {
+    let text = String::from_utf8_lossy(output);
+    let mut status = Status {
+        has_commits: true,
+        ..Status::default()
+    };
+    let mut records = text.split('\0');
+    while let Some(record) = records.next() {
+        let Some((kind, rest)) = record.split_once(' ') else {
+            continue;
+        };
+        // The path is the last field and may contain spaces.
+        let path = match kind {
+            "#" => {
+                parse_header(rest, &mut status);
+                continue;
+            }
+            "1" => rest.splitn(8, ' ').nth(7),
+            "2" => {
+                records.next(); // the path before the rename
+                rest.splitn(9, ' ').nth(8)
+            }
+            "u" => rest.splitn(10, ' ').nth(9),
+            "?" => Some(rest),
+            _ => continue,
+        };
+        if kind == "?" {
+            status.untracked += 1;
+        } else {
+            status.dirty += 1;
+        }
+        status.changed_paths.extend(path.map(str::to_owned));
+    }
+    status
+}
+
+fn parse_header(header: &str, status: &mut Status) {
+    match header.split_once(' ') {
+        Some(("branch.oid", "(initial)")) => status.has_commits = false,
+        Some(("branch.head", "(detached)")) => status.detached = true,
+        Some(("branch.head", name)) => status.branch = Some(name.to_string()),
+        Some(("branch.ab", counts)) => {
+            for count in counts.split(' ') {
+                if let Some(ahead) = count.strip_prefix('+') {
+                    status.ahead = ahead.parse().unwrap_or(0);
+                } else if let Some(behind) = count.strip_prefix('-') {
+                    status.behind = behind.parse().unwrap_or(0);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Parses `%ct%x1f%s`. The time is in seconds, so there is no time zone to get wrong.
+fn parse_commit(output: &[u8]) -> AppResult<Commit> {
+    let text = String::from_utf8_lossy(output);
+    let parsed = text
+        .trim_end()
+        .split_once('\x1f')
+        .and_then(|(time, subject)| {
+            let seconds = u64::try_from(time.parse::<i64>().ok()?.max(0)).ok()?;
+            Some(Commit {
+                time_ms: seconds.checked_mul(1000)?,
+                subject: subject.to_string(),
+            })
+        });
+    parsed.ok_or_else(|| failed("Git returned a commit DevLab can't read."))
+}
+
+/// Removes passwords, tokens and query strings from a remote URL (AGENTS.md rule 5).
+/// An HTTP username is removed too, because it can be a token. When a URL is unclear this
+/// removes too much rather than too little.
+pub fn strip_credentials(url: &str) -> String {
+    if let Some((scheme, rest)) = url.split_once("://") {
+        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let authority = rest.split(['/', '\\']).next().unwrap_or_default();
+        let (user, location) = if let Some((user, host)) = authority.rsplit_once('@') {
+            (user, format!("{host}{}", &rest[authority.len()..]))
+        } else if has_plain_host(authority) {
+            return format!("{scheme}://{rest}");
+        } else {
+            // Probably a password that contains "/": "user:pa/ss@host/path".
+            let location = rest.rsplit_once('@').map_or("", |(_, after)| after);
+            ("", location.to_string())
+        };
+        // An SSH username ("git") isn't a secret and is part of the address.
+        let name = user.split(':').next().unwrap_or_default();
+        if scheme.to_ascii_lowercase().ends_with("ssh") && !name.is_empty() {
+            return format!("{scheme}://{name}@{location}");
+        }
+        return format!("{scheme}://{location}");
+    }
+
+    // "helper::address" runs a program; its arguments can be anything.
+    if let Some((helper, _)) = url.split_once("::") {
+        return format!("{helper}::…");
+    }
+
+    // "git@host:path". A local path can contain "@" too, but only after a slash.
+    match url.split_once('@') {
+        Some((user, location)) if !user.contains(['/', '\\']) => {
+            let name = user.split(':').next().unwrap_or_default();
+            format!("{name}@{location}")
+        }
+        _ => url.to_string(),
+    }
+}
+
+/// "host", "host:443", "[::1]:443" or nothing (as in file:///path).
+fn has_plain_host(authority: &str) -> bool {
+    if authority.starts_with('[') {
+        return true;
+    }
+    match authority.split_once(':') {
+        Some((_, port)) => port.chars().all(|c| c.is_ascii_digit()),
+        None => true,
+    }
+}
+
+/// Git's error text, made safe to show and store: no credentials, one line, limited length.
+fn clean_message(stderr: &str) -> String {
+    let words: Vec<String> = stderr
+        .split_whitespace()
+        .map(|word| {
+            if word.contains("://") || word.contains('@') {
+                let quotes: &[char] = &['\'', '"', '`', ',', ';', ':', '(', ')'];
+                strip_credentials(word.trim_matches(quotes))
+            } else {
+                word.to_string()
+            }
+        })
+        .collect();
+    words.join(" ").chars().take(MAX_ERROR_CHARS).collect()
+}
+
+#[cfg(test)]
+mod tests;

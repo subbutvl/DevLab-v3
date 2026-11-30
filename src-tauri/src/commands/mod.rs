@@ -2,5 +2,77 @@
 //! `security::paths::ensure_allowed` (AGENTS.md → Where code goes).
 
 pub mod fs;
+pub mod git;
+pub mod project;
 pub mod roots;
 pub mod scan;
+
+use crate::error::{AppError, AppResult};
+use crate::security::paths::ensure_allowed;
+use std::path::{Path, PathBuf};
+
+/// Checks a project path from the webview. NOT_FOUND means the folder is gone.
+fn project_dir(path: &str, roots: &[PathBuf]) -> AppResult<PathBuf> {
+    let dir = ensure_allowed(Path::new(path), roots)?;
+    match std::fs::metadata(&dir) {
+        Ok(metadata) if metadata.is_dir() => Ok(dir),
+        Ok(_) => Err(AppError::invalid_input("This path is not a folder.")
+            .with_detail(dir.display().to_string())),
+        Err(error) => Err(AppError::io("Couldn't open the project folder.", &error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::ErrorCode;
+    use std::fs;
+
+    #[test]
+    fn project_dir_accepts_only_existing_folders_inside_the_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
+        let root = base.join("root");
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::create_dir_all(base.join("outside")).unwrap();
+        fs::write(root.join("file.txt"), "x").unwrap();
+        let roots = [root.clone()];
+        let check = |path: PathBuf| project_dir(&path.display().to_string(), &roots);
+
+        assert_eq!(check(root.join("app")).unwrap(), root.join("app"));
+        for (path, code) in [
+            (base.join("outside"), ErrorCode::NotAllowed),
+            (root.join("..").join("outside"), ErrorCode::NotAllowed),
+            (PathBuf::from("app"), ErrorCode::InvalidInput),
+            (root.join("file.txt"), ErrorCode::InvalidInput),
+            (root.join("gone"), ErrorCode::NotFound),
+        ] {
+            assert_eq!(check(path.clone()).unwrap_err().code, code, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn project_dir_rejects_links_that_leave_the_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
+        let root = base.join("root");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(base.join("outside")).unwrap();
+        let link = root.join("link");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(base.join("outside"), &link).unwrap();
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(base.join("outside"))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+
+        let error = project_dir(&link.display().to_string(), &[root]).unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotAllowed);
+    }
+}
