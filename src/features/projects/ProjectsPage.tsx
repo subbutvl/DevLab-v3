@@ -1,117 +1,154 @@
-import { Link } from "@tanstack/react-router";
-import { FolderPlus, FolderSearch, RotateCcw, TriangleAlert } from "lucide-react";
+import { FolderPlus, FolderSearch, Layers, RotateCcw } from "lucide-react";
+import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
-import { StackChips } from "@/components/common/StackChips";
 import { Button } from "@/components/ui/button";
-import type { Project } from "@/core/types";
-import { formatDateTime, formatRelativeTime, pluralize } from "@/lib/utils/format";
-import { useProjects } from "./queries";
+import { projectsInScope } from "@/core/projects/view";
+import { AddProjectsDialog, useScanRoots } from "@/features/scan-import";
+import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
+import { useScanStore } from "@/lib/stores/scan";
+import { cn } from "@/lib/utils";
+import { formatRelativeTime, pluralize } from "@/lib/utils/format";
+import { ProjectsDashboard } from "./ProjectsDashboard";
+import { useProjects, useProjectView } from "./queries";
 
-function FlagBadge({ label, tone }: { label: string; tone: "info" | "warning" }) {
-  return (
-    <span
-      className={
-        tone === "info"
-          ? "rounded bg-sky-500/15 px-1 py-px text-micro text-sky-600 uppercase dark:text-sky-400"
-          : "rounded bg-amber-500/15 px-1 py-px text-micro text-amber-600 uppercase dark:text-amber-400"
-      }
-    >
-      {label}
-    </span>
-  );
-}
-
-function ProjectRow({ project }: { project: Project }) {
-  return (
-    <tr className="h-9 border-b hover:bg-muted/60">
-      <td className="max-w-80 px-4 py-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-mono">{project.name}</span>
-          {project.isNew ? <FlagBadge label="New" tone="info" /> : null}
-          {project.missing ? <FlagBadge label="Missing" tone="warning" /> : null}
-        </div>
-        {project.description ? (
-          <div className="truncate text-small text-muted-foreground">{project.description}</div>
-        ) : null}
-      </td>
-      <td className="px-2">
-        <StackChips stacks={project.stacks} />
-      </td>
-      <td
-        className="max-w-96 truncate px-2 font-mono text-small text-muted-foreground"
-        title={project.path}
-      >
-        {project.path}
-      </td>
-      <td
-        className="px-4 text-small whitespace-nowrap text-muted-foreground tabular-nums"
-        title={formatDateTime(project.dirModifiedAt)}
-      >
-        {formatRelativeTime(project.dirModifiedAt)}
-      </td>
-    </tr>
-  );
-}
-
-/**
- * Imported projects. M5 replaces this list with the full dashboard table (filters,
- * workspaces, sorting, row actions).
- */
+/** The projects dashboard (SPEC-phase-1.md §4). */
 export function ProjectsPage() {
+  const { active, workspace, isPending: scopePending } = useActiveWorkspace();
+  const workspaces = useWorkspaces();
   const projects = useProjects();
-  const count = projects.data?.length ?? 0;
+  const roots = useScanRoots();
+  const { query: view, update: updateView } = useProjectView(active);
+  const scanRunning = useScanStore((state) => state.activity !== null);
+  const requestRescan = useScanStore((state) => state.requestRescan);
+  const [adding, setAdding] = useState(false);
+
+  const inScope = useMemo(
+    () => (projects.data ? projectsInScope(projects.data, active) : []),
+    [projects.data, active],
+  );
+  const lastScan = (roots.data ?? [])
+    .map((root) => root.lastScannedAt)
+    .reduce((latest, at) => (at !== null && (latest === null || at > latest) ? at : latest), null);
+
+  const openAdd = () => {
+    setAdding(true);
+  };
+
+  let content: React.ReactNode;
+  if (projects.isError) {
+    content = (
+      <ErrorPanel
+        title="Couldn't load projects"
+        error={projects.error}
+        onRetry={() => void projects.refetch()}
+      />
+    );
+  } else if (workspaces.isError) {
+    content = (
+      <ErrorPanel
+        title="Couldn't load workspaces"
+        error={workspaces.error}
+        onRetry={() => void workspaces.refetch()}
+      />
+    );
+  } else if (view.isError) {
+    content = (
+      <ErrorPanel
+        title="Couldn't load this view"
+        error={view.error}
+        onRetry={() => void view.refetch()}
+      />
+    );
+  } else if (scopePending || !projects.data || !workspaces.data || !view.data) {
+    content = <LoadingRows />;
+  } else if (projects.data.length === 0) {
+    content = (
+      <EmptyState
+        icon={FolderSearch}
+        title="No projects yet"
+        hint="Add folders to get started. DevLab scans them and lists the projects it finds."
+        action={
+          <Button size="md" onClick={openAdd}>
+            <FolderPlus aria-hidden />
+            Add folders
+          </Button>
+        }
+      />
+    );
+  } else if (inScope.length === 0) {
+    content = (
+      <EmptyState
+        icon={Layers}
+        title="This workspace is empty"
+        hint="Move projects here from another workspace, or add projects."
+        action={<Button onClick={openAdd}>Add projects</Button>}
+      />
+    );
+  } else {
+    content = (
+      <ProjectsDashboard
+        key={active}
+        scope={active}
+        projects={inScope}
+        workspaces={workspaces.data}
+        roots={roots.data ?? []}
+        view={view.data}
+        onViewChange={updateView}
+      />
+    );
+  }
 
   return (
     <>
-      <PageHeader title="Projects" meta={projects.data ? pluralize(count, "project") : undefined} />
-      <div className="min-h-0 flex-1 overflow-auto">
-        {projects.isPending ? (
-          <p className="p-4 text-small text-muted-foreground">Loading projects…</p>
-        ) : projects.isError ? (
-          <div
-            role="alert"
-            className="m-4 flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3"
-          >
-            <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-            <p className="flex-1 text-small">Couldn't load projects: {projects.error.message}</p>
-            <Button variant="outline" size="xs" onClick={() => void projects.refetch()}>
-              <RotateCcw aria-hidden />
-              Retry
+      <PageHeader
+        title={workspace?.name ?? "All projects"}
+        meta={
+          projects.data
+            ? [
+                pluralize(inScope.length, "project"),
+                lastScan ? `scanned ${formatRelativeTime(lastScan)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
+        actions={
+          <>
+            <Button variant="outline" disabled={scanRunning} onClick={openAdd}>
+              <FolderPlus aria-hidden />
+              Add projects
             </Button>
-          </div>
-        ) : count === 0 ? (
-          <EmptyState
-            icon={FolderSearch}
-            title="No projects yet"
-            hint="Add folders to get started. DevLab scans them and lists the projects it finds."
-            action={
-              <Button size="md" asChild>
-                <Link to="/onboarding">
-                  <FolderPlus aria-hidden />
-                  Add folders
-                </Link>
-              </Button>
-            }
-          />
-        ) : (
-          <table className="w-full text-body">
-            <thead className="sticky top-0 bg-background/95 backdrop-blur">
-              <tr className="h-8 border-b text-left text-caption tracking-[0.05em] text-muted-foreground uppercase">
-                <th className="px-4 font-medium">Name</th>
-                <th className="px-2 font-medium">Stacks</th>
-                <th className="px-2 font-medium">Path</th>
-                <th className="px-4 font-medium">Modified</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.data.map((project) => (
-                <ProjectRow key={project.id} project={project} />
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+            <Button
+              disabled={scanRunning || !roots.data || roots.data.length === 0}
+              onClick={requestRescan}
+            >
+              <RotateCcw className={cn(scanRunning && "animate-spin")} aria-hidden />
+              Rescan
+            </Button>
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+      {adding ? (
+        <AddProjectsDialog
+          onClose={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** First load only. */
+function LoadingRows() {
+  return (
+    <div role="status" aria-label="Loading projects" className="flex flex-col gap-2 p-4">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} className="h-7 animate-pulse rounded-md bg-muted" />
+      ))}
+    </div>
   );
 }

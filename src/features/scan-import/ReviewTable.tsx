@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { StackChips } from "@/components/common/StackChips";
+import { StackIcons } from "@/components/common/StackIcons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -104,7 +104,7 @@ export function ReviewTable({
                     ) : null}
                   </td>
                   <td className="px-2">
-                    <StackChips stacks={draft.stacks} />
+                    <StackIcons stacks={draft.stacks} />
                   </td>
                   <td className="max-w-72 truncate px-2 font-mono text-small text-muted-foreground">
                     {relative || draft.path}

@@ -1,14 +1,9 @@
-import {
-  BookOpen,
-  FolderKanban,
-  Layers,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings,
-} from "lucide-react";
+import { BookOpen, FolderKanban, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ScanStatus } from "@/features/scan-import";
+import { WorkspaceList } from "@/features/workspaces";
 import { cn } from "@/lib/utils";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { ThemeToggle } from "./ThemeToggle";
@@ -57,22 +52,10 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           />
         </nav>
 
-        <section aria-label="Workspaces" className="mt-4 flex flex-col gap-0.5 px-2">
-          {collapsed ? null : (
-            <h2 className="px-2 pb-1 text-caption font-medium tracking-[0.05em] text-muted-foreground uppercase">
-              Workspaces
-            </h2>
-          )}
-          <SidebarNavItem
-            icon={Layers}
-            label="All projects"
-            collapsed={collapsed}
-            link={{ to: "/projects" }}
-            exact
-          />
-        </section>
+        <WorkspaceList collapsed={collapsed} />
       </ScrollArea>
 
+      <ScanStatus collapsed={collapsed} />
       <div
         className={cn(
           "flex items-center gap-1 border-t p-2",

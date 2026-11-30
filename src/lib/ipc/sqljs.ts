@@ -5,8 +5,12 @@ import type { SqlClient, SqlValue } from "@/db/client";
  * A SqlClient over an in-memory sql.js database, with the Tauri plugin's semantics
  * ($1 placeholders, multi-statement execute without params, rows as objects).
  * Used by unit tests and the browser mock (`pnpm dev`, Playwright).
+ *
+ * Foreign keys are enforced because the plugin's driver (sqlx) enforces them too.
  */
 export function createSqlJsClient(database: Database): SqlClient {
+  database.exec("PRAGMA foreign_keys = ON");
+
   const run = (sql: string, params: SqlValue[]): { rows: unknown[]; changes: number } => {
     const statement = database.prepare(sql);
     try {

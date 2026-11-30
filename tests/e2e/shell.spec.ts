@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("shows the projects page inside the shell", async ({ page }) => {
   await page.goto("/projects");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "All projects" })).toBeVisible();
   await expect(page.getByText("No projects yet")).toBeVisible();
   await expect(page.getByRole("link", { name: "Library (Phase 3)" })).toHaveAttribute(
     "aria-disabled",

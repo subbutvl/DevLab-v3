@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ArtifactDir, ProjectDraft, Project, StackId, StackInfo } from "@/core/types";
 import type { SqlClient, SqlValue } from "./client";
+import { queueWrite } from "./writeQueue";
 
 const stackIdSchema = z.enum(["node", "dotnet", "tauri"]) satisfies z.ZodType<StackId>;
 
@@ -152,7 +153,15 @@ export interface ImportItem {
  * the NEW badge. A path that is already known is skipped, so retrying a failed import is
  * safe (the steps are not one transaction; see migrate.ts).
  */
-export async function importProjects(
+export function importProjects(
+  db: SqlClient,
+  items: readonly ImportItem[],
+  now: string,
+): Promise<number> {
+  return queueWrite(() => importProjectsNow(db, items, now));
+}
+
+async function importProjectsNow(
   db: SqlClient,
   items: readonly ImportItem[],
   now: string,
@@ -204,7 +213,16 @@ export interface RescanResult {
  * updated by path, projects in those roots that weren't found are marked missing, and new
  * folders are returned for review (never imported silently).
  */
-export async function applyRescan(
+export function applyRescan(
+  db: SqlClient,
+  drafts: readonly ProjectDraft[],
+  scannedRootIds: readonly string[],
+  now: string,
+): Promise<RescanResult> {
+  return queueWrite(() => applyRescanNow(db, drafts, scannedRootIds, now));
+}
+
+async function applyRescanNow(
   db: SqlClient,
   drafts: readonly ProjectDraft[],
   scannedRootIds: readonly string[],
@@ -256,4 +274,80 @@ export async function applyRescan(
   }
 
   return { newDrafts, updated, missing };
+}
+
+/** Keeps each statement well below SQLite's bound-parameter limit. */
+const ID_CHUNK = 500;
+
+function chunks(ids: readonly string[]): string[][] {
+  const result: string[][] = [];
+  for (let start = 0; start < ids.length; start += ID_CHUNK) {
+    result.push(ids.slice(start, start + ID_CHUNK));
+  }
+  return result;
+}
+
+/** "$first, $first+1, …" for `count` values. */
+function placeholders(count: number, first: number): string {
+  return Array.from({ length: count }, (_, index) => `$${String(first + index)}`).join(", ");
+}
+
+/** Moves projects to another workspace. Folders on disk are not affected. */
+export function moveProjects(
+  db: SqlClient,
+  ids: readonly string[],
+  workspaceId: string,
+): Promise<number> {
+  return queueWrite(() => moveProjectsNow(db, ids, workspaceId));
+}
+
+async function moveProjectsNow(
+  db: SqlClient,
+  ids: readonly string[],
+  workspaceId: string,
+): Promise<number> {
+  let moved = 0;
+  for (const chunk of chunks(ids)) {
+    const { rowsAffected } = await db.execute(
+      `UPDATE projects SET workspace_id = $1
+       WHERE EXISTS (SELECT 1 FROM workspaces WHERE id = $1)
+         AND id IN (${placeholders(chunk.length, 2)})`,
+      [workspaceId, ...chunk],
+    );
+    moved += rowsAffected;
+  }
+  if (ids.length > 0 && moved === 0) {
+    throw new Error("The projects or the workspace no longer exist.");
+  }
+  return moved;
+}
+
+/** Removes projects from DevLab's list only. Folders on disk are never touched. */
+export function removeProjects(db: SqlClient, ids: readonly string[]): Promise<number> {
+  return queueWrite(() => removeProjectsNow(db, ids));
+}
+
+async function removeProjectsNow(db: SqlClient, ids: readonly string[]): Promise<number> {
+  let removed = 0;
+  for (const chunk of chunks(ids)) {
+    const list = placeholders(chunk.length, 1);
+    // Child rows first: the app's SQLite connection enforces foreign keys.
+    await db.execute(`DELETE FROM project_stacks WHERE project_id IN (${list})`, chunk);
+    await db.execute(`DELETE FROM project_tags WHERE project_id IN (${list})`, chunk);
+    const { rowsAffected } = await db.execute(`DELETE FROM projects WHERE id IN (${list})`, chunk);
+    removed += rowsAffected;
+  }
+  return removed;
+}
+
+/** Names of the projects in a workspace, for confirmations. */
+export async function listProjectNames(db: SqlClient, workspaceId: string): Promise<string[]> {
+  return z
+    .array(z.object({ name: z.string() }))
+    .parse(
+      await db.select("SELECT name FROM projects WHERE workspace_id = $1 ORDER BY name", [
+        workspaceId,
+      ]),
+    )
+    .map((row) => row.name);
 }

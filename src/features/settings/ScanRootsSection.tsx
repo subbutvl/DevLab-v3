@@ -17,6 +17,7 @@ import {
   useRemoveScanRoot,
   useScanRoots,
 } from "@/features/scan-import";
+import { useScanStore } from "@/lib/stores/scan";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils/format";
 import { RemoveRootDialog } from "./RemoveRootDialog";
 
@@ -26,6 +27,7 @@ export function ScanRootsSection() {
   const removeRoot = useRemoveScanRoot();
   const [removing, setRemoving] = useState<ScanRootWithCount | null>(null);
   const [scanning, setScanning] = useState(false);
+  const scanRunning = useScanStore((store) => store.activity !== null);
   const closeScan = useCallback(() => {
     setScanning(false);
   }, []);
@@ -57,7 +59,7 @@ export function ScanRootsSection() {
             Add folder
           </Button>
           <Button
-            disabled={list.length === 0}
+            disabled={list.length === 0 || scanRunning}
             onClick={() => {
               setScanning(true);
             }}

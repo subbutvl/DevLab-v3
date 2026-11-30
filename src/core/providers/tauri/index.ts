@@ -59,5 +59,6 @@ export const tauriProvider: StackProvider = {
   priority: 30,
   markers: [CONFIG],
   artifactDirs: ["target"],
+  iconFor: () => "tauri",
   detect,
 };

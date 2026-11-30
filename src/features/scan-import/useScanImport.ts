@@ -9,20 +9,25 @@ import { toAppError, type AppError } from "@/lib/ipc/errors";
 import { cancelScan, onScanProgress, scanRoots, type ScanProgress } from "@/lib/ipc/scan";
 import { createScanIO } from "@/lib/ipc/scanIO";
 import { queryKeys } from "@/lib/queryKeys";
+import { useScanStore } from "@/lib/stores/scan";
 import { importReviewed } from "./api";
+
+export interface ScanReview {
+  phase: "review";
+  drafts: ProjectDraft[];
+  updated: number;
+  missing: number;
+  importing: boolean;
+}
 
 export type ScanImportState =
   | { phase: "idle"; cancelled: boolean }
   | { phase: "scanning"; progress: ScanProgress | null }
   | { phase: "detecting"; done: number; total: number }
-  | {
-      phase: "review";
-      drafts: ProjectDraft[];
-      updated: number;
-      missing: number;
-      importing: boolean;
-    }
+  | ScanReview
   | { phase: "error"; error: AppError };
+
+const IDLE: ScanImportState = { phase: "idle", cancelled: false };
 
 const now = () => new Date().toISOString();
 
@@ -32,10 +37,11 @@ const now = () => new Date().toISOString();
  *
  * Each run has an id; results of a run that is no longer current (cancelled, superseded or
  * unmounted) are ignored, which also keeps React StrictMode's double mount harmless.
+ * The run is also reported to the scan store, for the sidebar.
  */
 export function useScanImport() {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<ScanImportState>({ phase: "idle", cancelled: false });
+  const [state, setState] = useState<ScanImportState>(IDLE);
   const current = useRef<string | null>(null);
 
   const stop = useCallback((reason: "user" | "unmount") => {
@@ -52,19 +58,36 @@ export function useScanImport() {
     [stop],
   );
 
+  /** Resolves to the final state, or null if this run is no longer current. */
   const start = useCallback(
-    async (roots: readonly ScanRootWithCount[]) => {
+    async (roots: readonly ScanRootWithCount[]): Promise<ScanImportState | null> => {
       const id = crypto.randomUUID();
       current.current = id;
-      const update = (next: ScanImportState) => {
-        if (current.current === id) setState(next);
+      const isCurrent = () => current.current === id;
+      const { report, finish } = useScanStore.getState();
+      const update = (next: ScanImportState): ScanImportState | null => {
+        if (!isCurrent()) return null;
+        setState(next);
+        return next;
       };
-      update({ phase: "scanning", progress: null });
 
-      const unlisten = await onScanProgress((progress) => {
-        if (progress.scanId === id) update({ phase: "scanning", progress });
-      });
+      let unlisten: (() => void) | undefined;
+      update({ phase: "scanning", progress: null });
+      report({ scanId: id, phase: "scanning", current: 1, total: roots.length });
       try {
+        unlisten = await onScanProgress((progress) => {
+          if (progress.scanId !== id || !isCurrent()) return;
+          update({ phase: "scanning", progress });
+          report({
+            scanId: id,
+            phase: "scanning",
+            current: progress.rootIndex + 1,
+            total: progress.rootCount,
+          });
+        });
+        // Stopped while attaching the listener: there was no scan to cancel yet.
+        if (!isCurrent()) return null;
+
         const rootIds = roots.map((root) => root.id);
         const result = await scanRoots({
           scanId: id,
@@ -72,18 +95,23 @@ export function useScanImport() {
           maxDepth: Math.max(...roots.map((root) => root.maxDepth)),
           ...scanFilters(),
         });
-        if (result.cancelled) {
-          update({ phase: "idle", cancelled: true });
-          return;
-        }
+        if (result.cancelled) return update({ phase: "idle", cancelled: true });
 
-        update({ phase: "detecting", done: 0, total: result.candidates.length });
+        const total = result.candidates.length;
+        update({ phase: "detecting", done: 0, total });
         const drafts = await detectProjects(result.candidates, createScanIO(), {
-          onProgress: (done, total) => {
+          onProgress: (done) => {
+            if (!isCurrent()) return;
             update({ phase: "detecting", done, total });
+            report({
+              scanId: id,
+              phase: "detecting",
+              current: Math.min(done + 1, total),
+              total,
+            });
           },
         });
-        if (current.current !== id) return;
+        if (!isCurrent()) return null;
 
         const db = await getDb();
         const finishedAt = now();
@@ -93,7 +121,7 @@ export function useScanImport() {
           queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
           queryClient.invalidateQueries({ queryKey: queryKeys.scanRoots.list }),
         ]);
-        update({
+        return update({
           phase: "review",
           drafts: summary.newDrafts,
           updated: summary.updated,
@@ -101,9 +129,10 @@ export function useScanImport() {
           importing: false,
         });
       } catch (error) {
-        update({ phase: "error", error: toAppError(error) });
+        return update({ phase: "error", error: toAppError(error) });
       } finally {
-        unlisten();
+        unlisten?.();
+        finish(id);
       }
     },
     [queryClient],
@@ -112,6 +141,10 @@ export function useScanImport() {
   const cancel = useCallback(() => {
     stop("user");
   }, [stop]);
+
+  const reset = useCallback(() => {
+    setState(IDLE);
+  }, []);
 
   /** Imports the reviewed items. Resolves to the number imported. */
   const runImport = useCallback(
@@ -133,5 +166,5 @@ export function useScanImport() {
     [queryClient],
   );
 
-  return { state, start, cancel, runImport };
+  return { state, start, cancel, reset, runImport };
 }

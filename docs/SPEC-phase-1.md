@@ -35,7 +35,9 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 ## 3. Workspaces
 - Fields: name (1–40 characters, unique, case-insensitive), color (8 preset swatches), order.
 - Create, rename, recolor, reorder (drag in the sidebar), delete.
-- **Delete** asks where the workspace's projects should go (another workspace); it never deletes projects.
+- **Delete** asks where the workspace's projects should go (another workspace); it never deletes projects. The only workspace can't be deleted.
+- "Personal" is created only when there are no workspaces, so renaming or deleting it doesn't bring it back.
+- Besides dragging, "Move up" and "Move down" in a workspace's menu change the order (for keyboard use).
 - A project belongs to exactly one workspace. To move projects: multi-select → "Move to…", or a field on the detail page.
 - The active workspace selection is remembered (setting `ui.activeWorkspaceId`, or `all`).
 
@@ -68,6 +70,17 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 - Column visibility, sort and filters are saved per workspace.
 - Empty states: no projects ("Add folders to get started"), no matches ("Clear filters"), workspace empty ("Move projects here or add projects").
 
+**Built so far (M5):** everything above except the parts that need a later milestone. These are hidden until then:
+- **M6:** the Git, Activity and Status columns and filters, and "Refresh". Until then a **Modified** column (the folder's modified date) takes Activity's place, including the default sort.
+- **M7:** Open in editor, Terminal and Reveal.
+- **M8:** favorites, pinning, tags, and opening the detail page with a click or Enter. A plain click only focuses the row.
+
+Details:
+- Moving projects opens a dialog that lists them and asks for the workspace; the change then shows right away.
+- Bulk actions apply only to selected projects that the current filters show. A row's menu applies to the whole selection if that row is selected, otherwise to that row.
+- The search text isn't saved with the view.
+- Keyboard: arrows, Page Up/Down, Home and End move between rows; Ctrl/Cmd+A selects all; Escape clears the selection.
+
 ## 5. Project detail (`/projects/$projectId`)
 - **Header:** back link, stack icon, name, status badge, favorite and pin toggles, actions (Editor, Terminal, Reveal, ⋯).
 - **Tabs:** **Overview** (Phase 1); Files and Git tabs appear disabled with a "Phase 2" tooltip; AI Context with "Phase 3".
@@ -84,6 +97,7 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 - If the project is **missing**: a warning banner with **Locate…** (pick the new folder; it must be inside an allowed root; keeps the id and metadata) and **Remove from DevLab**.
 
 ## 6. Scanning and refresh
+- Only one scan runs at a time. **Rescan** runs in the background with its progress (and a Cancel button) in the sidebar; a dialog opens only when there are new projects to review.
 - **Rescan all:** scans every root, updates known projects (by path), shows new projects in the review dialog (never imported without review), marks missing ones.
 - **Refresh one project:** re-runs detection, git summary and activity for that path only.
 - **Background refresh:** on app start and when the window regains focus (at most every 5 min), refresh the git summary and activity for **all** projects. Concurrency limit: 8.

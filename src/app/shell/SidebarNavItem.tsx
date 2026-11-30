@@ -1,10 +1,8 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
+import { sidebarItemActiveClass, sidebarItemClass } from "@/components/common/sidebarItem";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-
-const itemClass =
-  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground/80 transition-colors duration-150 ease-out outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:size-4 [&_svg]:shrink-0";
 
 export interface SidebarNavItemProps {
   icon: LucideIcon;
@@ -14,8 +12,6 @@ export interface SidebarNavItemProps {
   link?: Pick<LinkProps, "to" | "params">;
   /** Tooltip on disabled items, e.g. "Phase 3". */
   disabledReason?: string;
-  /** Highlight only on an exact path match. */
-  exact?: boolean;
 }
 
 export function SidebarNavItem({
@@ -24,7 +20,6 @@ export function SidebarNavItem({
   collapsed,
   link,
   disabledReason,
-  exact = false,
 }: SidebarNavItemProps) {
   const content = (
     <>
@@ -37,10 +32,9 @@ export function SidebarNavItem({
     <Link
       {...link}
       aria-label={collapsed ? label : undefined}
-      activeOptions={{ exact }}
-      className={cn(itemClass, collapsed && "justify-center px-0")}
+      className={cn(sidebarItemClass, collapsed && "justify-center px-0")}
       activeProps={{
-        className: "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+        className: sidebarItemActiveClass,
         "aria-current": "page",
       }}
     >
@@ -53,7 +47,7 @@ export function SidebarNavItem({
       aria-label={`${label} (${disabledReason ?? "unavailable"})`}
       tabIndex={0}
       className={cn(
-        itemClass,
+        sidebarItemClass,
         "cursor-default opacity-50 hover:bg-transparent",
         collapsed && "justify-center px-0",
       )}

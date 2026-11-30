@@ -12,5 +12,10 @@ export const queryKeys = {
   projects: {
     all: ["projects"] as const,
     list: ["projects", "list"] as const,
+    namesIn: (workspaceId: string) => ["projects", "names", workspaceId] as const,
+  },
+  settings: {
+    activeWorkspace: ["settings", "activeWorkspace"] as const,
+    projectView: (scope: string) => ["settings", "projectView", scope] as const,
   },
 } as const;

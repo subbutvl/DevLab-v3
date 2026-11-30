@@ -4,6 +4,7 @@ import type { DetectContext, StackProvider } from "../types";
 import {
   dependenciesOf,
   detectFramework,
+  frameworkIcon,
   hasWorkspaces,
   LOCKFILES,
   parsePackageJson,
@@ -89,5 +90,6 @@ export const nodeProvider: StackProvider = {
     "out",
     "coverage",
   ],
+  iconFor: (stack) => frameworkIcon(stack.framework),
   detect,
 };

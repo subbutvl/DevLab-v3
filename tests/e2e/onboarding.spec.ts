@@ -23,7 +23,7 @@ test("first run: add a folder, scan, review and import", async ({ page }) => {
   await page.getByRole("button", { name: "Import 1 project" }).click();
 
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByText("1 project", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 project · scanned just now")).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "web-app" });
   await expect(row).toBeVisible();
   await expect(row.getByText("New", { exact: true })).toBeVisible();
