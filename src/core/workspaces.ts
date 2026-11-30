@@ -30,3 +30,17 @@ export function validateWorkspaceName(name: string): string | null {
   if (trimmed.length > WORKSPACE_NAME_MAX) return `Use at most ${WORKSPACE_NAME_MAX} characters.`;
   return null;
 }
+
+/** Where imports go unless the user picks another one: their choice, "Personal", the first. */
+export function defaultImportWorkspace<T extends { id: string; name: string }>(
+  workspaces: readonly T[],
+  preferredId: string | null,
+): T | undefined {
+  return (
+    workspaces.find((workspace) => workspace.id === preferredId) ??
+    workspaces.find(
+      (workspace) => workspace.name.toLowerCase() === DEFAULT_WORKSPACE_NAME.toLowerCase(),
+    ) ??
+    workspaces[0]
+  );
+}

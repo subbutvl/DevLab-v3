@@ -4,9 +4,10 @@ import {
   DEFAULT_ACTIVITY_SETTINGS,
   type ActivitySettings,
 } from "@/core/activity/status";
+import { scanFilters } from "@/core/scanning/pipeline";
 import { getDb } from "@/db";
 import { listProjects, saveActivities } from "@/db/projects";
-import { getSetting, settingKeys } from "@/db/settings";
+import { getSetting, loadPreferences, settingKeys } from "@/db/settings";
 import { createActivityIO } from "@/lib/ipc/activityIO";
 import { getGitVersion } from "@/lib/ipc/git";
 
@@ -38,8 +39,9 @@ export async function refreshAll({
   if (projects.length === 0) return null;
 
   const gitInstalled = (await getGitVersion()) !== null;
+  const { skipDirs } = scanFilters(undefined, (await loadPreferences(db)).ignorePatterns);
   onProgress(0, projects.length);
-  const results = await readActivities(projects, createActivityIO(gitInstalled), {
+  const results = await readActivities(projects, createActivityIO(gitInstalled, skipDirs), {
     onProgress,
     shouldStop,
   });

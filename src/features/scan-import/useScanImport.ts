@@ -6,8 +6,10 @@ import type { ProjectDraft } from "@/core/types";
 import { getDb } from "@/db";
 import { applyRescan, type ImportItem } from "@/db/projects";
 import { markScanned, type ScanRootWithCount } from "@/db/scanRoots";
+import { loadPreferences } from "@/db/settings";
 import { createActivityIO } from "@/lib/ipc/activityIO";
 import { toAppError, type AppError } from "@/lib/ipc/errors";
+import { pathsExist } from "@/lib/ipc/fs";
 import { getGitVersion } from "@/lib/ipc/git";
 import { cancelScan, onScanProgress, scanRoots, type ScanProgress } from "@/lib/ipc/scan";
 import { createScanIO } from "@/lib/ipc/scanIO";
@@ -38,11 +40,12 @@ const now = () => new Date().toISOString();
 /** Adds git and activity to new projects, for the review and the import. */
 async function withActivity(
   drafts: ProjectDraft[],
+  skipDirs: string[],
   options: { onProgress: (done: number, total: number) => void; shouldStop: () => boolean },
 ): Promise<ProjectDraft[]> {
   if (drafts.length === 0) return drafts;
   const gitInstalled = (await getGitVersion()) !== null;
-  const results = await readActivities(drafts, createActivityIO(gitInstalled), options);
+  const results = await readActivities(drafts, createActivityIO(gitInstalled, skipDirs), options);
   // A project that couldn't be read is still offered; the next refresh tries again.
   return results.map((result) =>
     result.kind === "read" ? { ...result.project, activity: result.activity } : result.project,
@@ -106,12 +109,14 @@ export function useScanImport() {
         // Stopped while attaching the listener: there was no scan to cancel yet.
         if (!isCurrent()) return null;
 
+        const db = await getDb();
+        const filters = scanFilters(undefined, (await loadPreferences(db)).ignorePatterns);
+        if (!isCurrent()) return null;
         const rootIds = roots.map((root) => root.id);
         const result = await scanRoots({
           scanId: id,
-          rootIds,
-          maxDepth: Math.max(...roots.map((root) => root.maxDepth)),
-          ...scanFilters(),
+          roots: roots.map(({ id: rootId, maxDepth }) => ({ id: rootId, maxDepth })),
+          ...filters,
         });
         if (result.cancelled) return update({ phase: "idle", cancelled: true });
 
@@ -131,9 +136,8 @@ export function useScanImport() {
         });
         if (!isCurrent()) return null;
 
-        const db = await getDb();
         const finishedAt = now();
-        const summary = await applyRescan(db, detected, rootIds, finishedAt);
+        const summary = await applyRescan(db, detected, rootIds, finishedAt, pathsExist);
         await markScanned(db, rootIds, finishedAt);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
@@ -141,7 +145,7 @@ export function useScanImport() {
         ]);
         if (summary.updated > 0) useRefreshStore.getState().requestRefresh();
 
-        const drafts = await withActivity(summary.newDrafts, {
+        const drafts = await withActivity(summary.newDrafts, filters.skipDirs, {
           onProgress: (done, count) => {
             if (!isCurrent()) return;
             update({ phase: "activity", done, total: count });

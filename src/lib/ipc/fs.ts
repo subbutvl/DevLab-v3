@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mapLimit } from "@/core/utils/mapLimit";
 import { call, msToIso } from "./call";
 
 export const textFileSchema = z.object({
@@ -34,4 +35,20 @@ export function readTextFile(path: string, maxBytes: number): Promise<TextFile> 
 /** Existence, type, size and modified time for each path, in input order. */
 export function statPaths(paths: string[]): Promise<PathStat[]> {
   return call("fs_stat", z.array(pathStatSchema), { paths });
+}
+
+/**
+ * Whether each path exists. One that can't be checked counts as existing, so a project is
+ * never called missing by mistake. Checked one by one: `fs_stat` fails as a whole if any
+ * path isn't allowed.
+ */
+export function pathsExist(paths: string[]): Promise<boolean[]> {
+  return mapLimit(paths, 8, async (path) => {
+    try {
+      const [stat] = await statPaths([path]);
+      return stat?.exists ?? true;
+    } catch {
+      return true;
+    }
+  });
 }

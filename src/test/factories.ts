@@ -75,6 +75,7 @@ export function makeProject(name: string, overrides: Partial<Project> = {}): Pro
     favorite: false,
     pinned: false,
     notes: "",
+    editorId: null,
     missing: false,
     isNew: false,
     addedAt: "2026-01-01T00:00:00.000Z",

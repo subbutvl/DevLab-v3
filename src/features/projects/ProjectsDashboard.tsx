@@ -16,6 +16,8 @@ import {
 import type { Project } from "@/core/types";
 import type { ScanRootWithCount } from "@/db/scanRoots";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import { OpenWithDialog, useLauncher } from "@/features/launch";
+import { useDates } from "@/features/preferences";
 import { useNow } from "@/lib/hooks/useNow";
 import { pluralize } from "@/lib/utils/format";
 import { toastError } from "@/lib/utils/toast";
@@ -23,7 +25,12 @@ import { MoveProjectsDialog } from "./MoveProjectsDialog";
 import type { ProjectActions } from "./ProjectMenuItems";
 import { ProjectsToolbar } from "./ProjectsToolbar";
 import { ProjectTable } from "./ProjectTable";
-import { useMoveProjects, useRefreshProject, useRemoveProjects } from "./queries";
+import {
+  useMoveProjects,
+  useRefreshProject,
+  useRemoveProjects,
+  useSetProjectEditor,
+} from "./queries";
 import { RemoveProjectsDialog } from "./RemoveProjectsDialog";
 import { SelectionBar } from "./SelectionBar";
 
@@ -46,6 +53,9 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
   const { thresholds, gitInstalled } = props;
   const now = useNow();
   const refresh = useRefreshProject();
+  const launcher = useLauncher();
+  const setEditor = useSetProjectEditor();
+  const formatDate = useDates();
   const move = useMoveProjects();
   const remove = useRemoveProjects();
   const [search, setSearch] = useState("");
@@ -57,6 +67,7 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
   const closeDialog = () => {
     setDialog(null);
   };
+  const [openWith, setOpenWith] = useState<Project | null>(null);
 
   const workspacesById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const rootPaths = useMemo(() => new Map(roots.map((root) => [root.id, root.path])), [roots]);
@@ -115,6 +126,15 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
   };
 
   const actions: ProjectActions = {
+    editorLabel: (project) => `Open in ${launcher.editorFor(project)?.label ?? "editor"}`,
+    terminalLabel: `Open in ${launcher.terminal?.label ?? "terminal"}`,
+    // Not passed directly: its second parameter would override the editor.
+    openEditor: (project) => {
+      launcher.openEditor(project);
+    },
+    openWith: setOpenWith,
+    openTerminal: launcher.openTerminal,
+    reveal: launcher.reveal,
     copyPath: (project) => {
       navigator.clipboard.writeText(project.path).then(
         () => toast.success("Path copied"),
@@ -199,6 +219,7 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
           workspaces={workspacesById}
           rootPaths={rootPaths}
           statusOf={statusOf}
+          formatDate={formatDate}
           refreshing={refresh.refreshing}
           visibleColumns={visibleColumns}
           sort={view.sort}
@@ -212,6 +233,19 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
         />
       )}
 
+      {openWith ? (
+        <OpenWithDialog
+          project={openWith}
+          onClose={() => {
+            setOpenWith(null);
+          }}
+          onConfirm={(editorId) => {
+            setOpenWith(null);
+            if (editorId !== openWith.editorId) setEditor.mutate({ id: openWith.id, editorId });
+            launcher.openEditor({ ...openWith, editorId });
+          }}
+        />
+      ) : null}
       {dialog?.kind === "move" ? (
         <MoveProjectsDialog
           projects={dialog.projects}

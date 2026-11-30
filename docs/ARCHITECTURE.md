@@ -156,8 +156,9 @@ How the database is used:
 - Migrations run on first use (`getDb()`). Each one is a single multi-statement `execute` wrapped in `BEGIN…COMMIT`, because separate `execute` calls may run on different pooled connections. For the same reason, multi-step writes (import, rescan) aren't one transaction; they're written to be safe to retry (an import skips paths that already exist).
 - **Write queue** (`src/db/writeQueue.ts`): writes that take several statements (import, rescan, moving or removing projects, deleting a workspace, syncing or removing scan roots) run one after another, so they can't mix. Queued functions must not call each other, because that would deadlock. Anything a queued write depends on must be read **inside** the queue: `syncScanRoots` reads Rust's allowlist there, because an older copy could undo a folder added in the meantime.
 - **Foreign keys** are enforced by the plugin's driver (sqlx), so child rows are deleted first. The sql.js client turns them on too, so tests behave like the app.
-- Migration 2 adds `git` (JSON), `git_error`, `last_activity_at` and `activity_source` to `projects`.
-- `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`activity`, `ui.activeWorkspaceId`, `ui.gitBannerDismissed`, `ui.projectView.<scope>`).
+- Migration 2 adds `git` (JSON), `git_error`, `last_activity_at` and `activity_source` to `projects`. Migration 3 adds `editor_id`.
+- "Reset all data" must empty every table except `schema_migrations`. A test fails if a new table is left out.
+- `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`preferences`, `activity`, `ui.activeWorkspaceId`, `ui.gitBannerDismissed`, `ui.projectView.<scope>`).
 - `projects.is_new` marks the latest import into a workspace; each import clears it for the other projects in its target workspaces.
 
 ## Stack providers
@@ -213,7 +214,7 @@ The provider registry (`core/providers/registry.ts`) is the only place that list
 3. **TS `core/scanning`** (`detectProjects`, 8 at a time) runs the providers on each candidate, reads the README summary and checks which artifact folders exist, producing `ProjectDraft`s. The git summary and activity are added in M6. Its I/O (`ScanIO`) is injected: `src/lib/ipc/scanIO.ts` in the app, the real file system in fixture tests.
 4. The UI shows the drafts for review. Import writes them to SQLite.
 
-Re-scan updates known projects by path and marks projects whose folder is gone as `missing` (they are never removed automatically).
+Re-scan updates known projects by path. A known project that isn't found is marked `missing` only after checking that its folder is really gone: after a change in the settings, it may just be too deep or ignored. Projects are never removed automatically.
 
 ## Activity and status
 - `lastActivityAt` is the **last commit date** for a git repo with commits. Otherwise it's the **newest file modification time**, from a bounded walk that skips ignored and artifact folders and stops after 5,000 files.
@@ -237,7 +238,7 @@ Re-scan updates known projects by path and marks projects whose folder is gone a
 |---|---|
 | `roots_add()` | Opens the native folder picker **in Rust**, adds the chosen folder to the allowlist, returns it (`null` if cancelled; refuses files and whole drives; re-adding returns the existing root) |
 | `roots_list()` / `roots_remove(id)` | Manage the allowlist |
-| `scan_roots(scanId, rootIds, maxDepth, markers, skipDirs)` / `scan_cancel(scanId)` | Walks the roots and returns candidates; cancellable |
+| `scan_roots(scanId, roots, markers, skipDirs)` / `scan_cancel(scanId)` | Walks the roots and returns candidates; cancellable. `roots` is `{ id, maxDepth }[]`, so each root has its own depth. Names in `skipDirs` may contain `*` |
 | `fs_read_text(path, maxBytes)` | Reads a UTF-8 text file within an allowed root (`maxBytes` ≤ 1 MiB; returns `truncated`) |
 | `fs_stat(paths[])` | Checks whether paths exist and gets size and modified time (≤ 2,000 paths; one path outside the roots fails the whole call) |
 | `activity_newest_mtime(path, skipDirs, limit)` | Bounded walk for file-based activity |
@@ -245,6 +246,10 @@ Re-scan updates known projects by path and marks projects whose folder is gone a
 | `git_summary(path, skipDirs)` | Read-only summary plus the newest uncommitted change, or `null` if the folder isn't a repository. At most 8 run at a time |
 | `project_inspect(path, markers, skipDirs)` | What `scan_roots` reports for a project, for one known folder ("Refresh") |
 | `launch_editor(path, editorId)` / `launch_terminal(path, terminalId)` / `reveal_path(path)` | Hand-off |
+| `apps_list()` | Known and custom editors and terminals, and whether each is installed |
+| `apps_add_custom(kind, label, args)` / `apps_remove_custom(id)` | Adding opens a native file picker, then a native confirmation; returns `false` if either is cancelled |
+| `data_folder()` / `data_folder_reveal()` | DevLab's data folder |
+| `data_reset()` | Forgets the scan roots and custom programs. `src/db/reset.ts` empties the database first |
 
 Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash`, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
 
@@ -326,13 +331,16 @@ Harvest uses the stored project list plus `fs_read_text`. Grouping uses the norm
 ## Platform notes
 | Concern | Windows | macOS |
 |---|---|---|
-| Editors | `code`, `cursor` (`.cmd` shims, launched via `cmd /c`), Visual Studio (`devenv`), Rider, WebStorm | `code`, `cursor`, `open -a <App>` |
-| Terminals | Windows Terminal (`wt -d`), PowerShell, cmd | Terminal.app, iTerm, Warp (`open -a … <dir>`) |
-| Reveal | `explorer /select,` or `explorer <dir>` | `open -R` / `open` |
+| Editors | The real `.exe` with the folder as its only argument: VS Code and Cursor (known places, or next to their `.cmd` on the PATH, which is never run), Visual Studio (through `vswhere`), Rider, WebStorm | `open -a <App> <dir>` |
+| Terminals | Started in the folder, never with its path: Windows Terminal (`wt -d .`), PowerShell (7 if installed) and cmd in a new console | Terminal, iTerm, Warp (`open -a <App> <dir>`) |
+| Reveal | `explorer /select,"<path>"` (Explorer needs exactly these quotes) | `open -R <path>` |
 | Permissions | — | Folders under Documents/Desktop trigger a system permission prompt; onboarding explains this |
 | Signing | Unsigned triggers SmartScreen; signing is needed only for public release | Unsigned needs right-click → Open; Developer ID + notarization for public release |
 
-Editors and terminals are a registry of `{ id, label, platform, detect(), command, args }`, plus a "custom command" entry where `{path}` is replaced (passed as an argument array).
+**Launching (`src-tauri/src/launch/`, [ADR-0007](decisions/0007-security-model.md) §7–8).** Rust has the list of known apps and looks for them again at every launch. Custom programs are in `apps.json`. The webview sends only a project path and an app id, never a program. `launch::plan` decides what to start without starting it, so tests can check the exact program, arguments and starting folder for dangerous folder names.
+
+- Editors start in their own folder, so nothing is loaded from the project's folder. Terminals have to start in the project.
+- TypeScript chooses the app (`core/apps.ts`): the project's editor, then the default, then the first one found. It skips any that aren't installed.
 
 ## Testing strategy
 - **Core (TS):** unit tests for every provider against `tests/fixtures/projects/*` (`vite-react-ts`, `next-pnpm`, `fullstack`, `dotnet-sln`, `tauri-react`, `pnpm-monorepo`, `git-only-docs`, `nested-repos`; the Rust scanner test checks the same folders against `expected.json`). Also status rules, placeholder rendering and the drift table.

@@ -26,8 +26,7 @@ describe("ipc wrappers", () => {
 
     const result = await scanRoots({
       scanId: "s1",
-      rootIds: ["r"],
-      maxDepth: 4,
+      roots: [{ id: "r", maxDepth: 4 }],
       markers: ["package.json"],
       skipDirs: ["node_modules"],
     });
@@ -36,8 +35,7 @@ describe("ipc wrappers", () => {
       cmd: "scan_roots",
       args: {
         scanId: "s1",
-        rootIds: ["r"],
-        maxDepth: 4,
+        roots: [{ id: "r", maxDepth: 4 }],
         markers: ["package.json"],
         skipDirs: ["node_modules"],
       },

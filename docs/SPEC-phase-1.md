@@ -70,13 +70,13 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 - Column visibility, sort and filters are saved per workspace.
 - Empty states: no projects ("Add folders to get started"), no matches ("Clear filters"), workspace empty ("Move projects here or add projects").
 
-**Built so far (M5 and M6):** everything above except the parts that need a later milestone. These are hidden until then:
-- **M7:** Open in editor, Terminal and Reveal.
+**Built so far (M5 to M7):** everything above except the parts that need a later milestone. These are hidden until then:
 - **M8:** favorites, pinning, tags, and opening the detail page with a click or Enter. A plain click only focuses the row.
 
 Details:
 - Moving projects opens a dialog that lists them and asks for the workspace; the change then shows right away.
 - Bulk actions apply only to selected projects that the current filters show. A row's menu applies to the whole selection if that row is selected, otherwise to that row.
+- The row actions stay in view when the table scrolls sideways. They are disabled, with the reason, if the project's folder is missing or its scan root was removed.
 - The search text isn't saved with the view. Views saved with the old "Modified" column use Activity instead.
 - Sorting by status goes from Active to Stale; projects whose status isn't known yet come last.
 - "Refresh" isn't available once a project's scan root was removed, because DevLab may no longer read the folder.
@@ -105,7 +105,8 @@ Details:
 - A refresh also updates "missing": set when the folder is gone, and cleared when it's back.
 - Only one refresh runs at a time. A request during a refresh starts one more when it ends. Progress is shown in the sidebar.
 - **Background refresh:** on app start and when the window regains focus (at most every 5 min), refresh the git summary and activity for **all** projects. Concurrency limit: 8.
-- The scan setting `maxDepth` defaults to 4 (range 1–8). Extra ignore patterns use globs and are added to the built-in skip list.
+- The scan setting `maxDepth` defaults to 4 (range 1–8) and is set for each root. Extra ignore patterns are folder names that may contain `*`. They ignore case, are added to the built-in skip list, and can't match every folder.
+- Changing the depth or ignore patterns affects the next scan. Projects already in DevLab stay and aren't marked missing while their folder exists.
 - The ignore list includes `node_modules`, `.git`, `bin`, `obj`, `target`, `dist`, `build`, `out`, `.next`, `.nuxt`, `.turbo`, `.vite`, `.cache`, `coverage`, `.idea`, `.vs`, `.vscode`, and all hidden folders.
 
 ## 7. Stack detection rules (Phase 1 providers)
@@ -155,7 +156,10 @@ Details:
 - **Editors (built in):** VS Code, Cursor, Visual Studio (Windows), Rider, WebStorm, plus Custom.
 - **Terminals:** Windows Terminal, PowerShell, cmd (Windows); Terminal, iTerm, Warp (macOS); plus Custom.
 - Each one is checked at startup and when Settings opens (on PATH or app installed); missing ones are shown disabled.
-- Defaults: the first editor and terminal found.
+- Defaults: the first editor and terminal found. If the chosen app isn't installed any more, the next choice is used: the default app, then the first one found.
+- **Custom** programs are added in Settings → Apps: a name and one argument per line. The program is then chosen in a native file picker, and the exact command is confirmed in a native dialog (ADR-0007 §7).
+- Editors need `{path}` in an argument. Terminals start in the project's folder, and shells can't use `{path}`.
+- Clicking twice within a second opens a project only once.
 - A failed launch shows a toast with the error and an "Open settings" link.
 - A project can override the editor (⋯ → "Open with…", the choice is remembered per project).
 
@@ -166,7 +170,7 @@ Details:
 | Scan roots | List (path, max depth, last scanned, project count), Add/Remove, "Scan and import…", extra ignore patterns |
 | Apps | Default editor and terminal, detected apps list, custom command templates (`{path}`) |
 | Activity | Status thresholds in days (active, recent, dormant), background refresh on/off |
-| About | Version, data folder path (Reveal button), "Reset all data" (two-step confirmation) |
+| About | Version, data folder path (Reveal button), "Reset all data" (two steps: what will be removed, then typing "reset"). Not available during a scan or refresh |
 
 Removing a scan root asks: keep its projects (marked "root removed"), or remove them from DevLab.
 

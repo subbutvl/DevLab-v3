@@ -2,7 +2,7 @@
 export { AddProjectsDialog } from "./AddProjectsDialog";
 export { fetchScanRoots } from "./api";
 export { FolderList } from "./FolderList";
-export { useAddScanRoot, useRemoveScanRoot, useScanRoots } from "./queries";
+export { useAddScanRoot, useChangeScanRootDepth, useRemoveScanRoot, useScanRoots } from "./queries";
 export { RescanController } from "./RescanController";
 export { ScanImportFlow } from "./ScanImportFlow";
 export { ScanStatus } from "./ScanStatus";

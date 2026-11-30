@@ -23,8 +23,9 @@ import { ProjectTableRow } from "./ProjectTableRow";
 
 const ROW_HEIGHT = 36;
 const HEADER_HEIGHT = 32;
-/** Width of the checkbox and ⋯ columns. */
-const EDGE_WIDTH = 40;
+const CHECKBOX_WIDTH = 40;
+/** Three buttons and the ⋯ menu. */
+const ACTIONS_WIDTH = 112;
 const PAGE_ROWS = 10;
 
 export interface ProjectTableProps extends ProjectColumnsInput {
@@ -43,15 +44,15 @@ export interface ProjectTableProps extends ProjectColumnsInput {
 /** The virtualized project grid (SPEC-phase-1.md §4). */
 export function ProjectTable(props: ProjectTableProps) {
   const { projects, visibleColumns, selected, onSelectedChange } = props;
-  const { workspaces, rootPaths, statusOf } = props;
+  const { workspaces, rootPaths, statusOf, formatDate } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** Set when a key moved the active row: focus it once it is rendered. */
   const focusPending = useRef(false);
 
   const columns = useMemo(
-    () => createProjectColumns({ workspaces, rootPaths, statusOf }),
-    [workspaces, rootPaths, statusOf],
+    () => createProjectColumns({ workspaces, rootPaths, statusOf, formatDate }),
+    [workspaces, rootPaths, statusOf, formatDate],
   );
   const columnVisibility = useMemo(
     () => Object.fromEntries(PROJECT_COLUMNS.map((id) => [id, visibleColumns.includes(id)])),
@@ -136,16 +137,18 @@ export function ProjectTable(props: ProjectTableProps) {
   const selectedProjects = projects.filter((project) => selected.has(project.id));
   const allSelected = selectedProjects.length === projects.length;
   const shown = PROJECT_COLUMNS.filter((id) => visibleColumns.includes(id));
-  const edge = `${String(EDGE_WIDTH)}px`;
   const gridTemplateColumns = [
-    edge,
+    `${String(CHECKBOX_WIDTH)}px`,
     ...shown.map((id) => {
       const { min, grow } = COLUMN_WIDTHS[id];
       return `minmax(${String(min)}px, ${grow > 0 ? `${String(grow)}fr` : `${String(min)}px`})`;
     }),
-    edge,
+    `${String(ACTIONS_WIDTH)}px`,
   ].join(" ");
-  const minWidth = shown.reduce((sum, id) => sum + COLUMN_WIDTHS[id].min, EDGE_WIDTH * 2);
+  const minWidth = shown.reduce(
+    (sum, id) => sum + COLUMN_WIDTHS[id].min,
+    CHECKBOX_WIDTH + ACTIONS_WIDTH,
+  );
 
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
@@ -176,7 +179,11 @@ export function ProjectTable(props: ProjectTableProps) {
           {shown.map((id) => (
             <HeaderCell key={id} id={id} sort={props.sort} onSortBy={props.onSortBy} />
           ))}
-          <div role="columnheader" aria-label="Actions" />
+          <div
+            role="columnheader"
+            aria-label="Actions"
+            className="sticky right-0 h-full bg-background"
+          />
         </div>
 
         <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>

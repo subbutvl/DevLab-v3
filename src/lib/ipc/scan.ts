@@ -38,8 +38,8 @@ export const SCAN_PROGRESS_EVENT = "scan://progress";
 export interface ScanRootsInput {
   /** Caller-chosen id, used to cancel and to match progress events. */
   scanId: string;
-  rootIds: string[];
-  maxDepth: number;
+  /** Each root is scanned to its own depth. */
+  roots: { id: string; maxDepth: number }[];
   /** Union of every provider's markers (file names, `*` globs or relative paths). */
   markers: string[];
   /** Union of every provider's artifact folders plus user ignore patterns. */
