@@ -4,12 +4,15 @@
 mod activity;
 mod commands;
 mod error;
+mod file_edits;
 mod files;
 mod git;
 mod launch;
 mod menu;
 mod scanner;
 mod security;
+mod trash;
+mod unsaved;
 
 use launch::custom::CustomApps;
 use security::roots::RootsStore;
@@ -28,12 +31,18 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));
             app.manage(CustomApps::load(data_dir.join("apps.json")));
+            app.manage(unsaved::Unsaved::default());
             app.manage(commands::scan::ScanRegistry::default());
             app.manage(commands::git::GitLimiter::default());
             Ok(())
         })
         .menu(menu::build)
+        .on_window_event(unsaved::on_window_event)
         .on_menu_event(|app, event| {
+            if event.id().as_ref() == menu::QUIT_ID {
+                unsaved::quit(app);
+                return;
+            }
             if let Some(action) = menu::action_for(event.id().as_ref()) {
                 if let Err(error) = app.emit(menu::MENU_EVENT, action) {
                     eprintln!("failed to emit menu action {action}: {error}");
@@ -51,6 +60,12 @@ pub fn run() {
             commands::files::files_list,
             commands::files::files_open,
             commands::files::files_reveal,
+            commands::files::files_save,
+            commands::files::files_create,
+            commands::files::files_rename,
+            commands::files::files_contents,
+            commands::files::files_trash,
+            commands::files::files_set_unsaved,
             commands::git::git_version,
             commands::git::git_summary,
             commands::links::link_open,

@@ -70,5 +70,42 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      - name: Trash tests
+        working-directory: src-tauri
+        run: cargo test --lib moves_real_files_and_folders_to_the_trash -- --ignored
+
+      # With the Recycle Bin off, Windows can't recycle anything. DevLab must not delete
+      # anything either. This changes settings, so it only runs here, on a machine that is
+      # thrown away. A dialog would wait forever, so there is a time limit.
+      - name: Trash tests with the Recycle Bin off
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        working-directory: src-tauri
+        shell: pwsh
+        run: |
+          $explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer'
+          $test = 'keeps_everything_when_the_recycle_bin_is_off'
+
+          $volumes = (Get-Volume).UniqueId | Where-Object { $_ -match '\{[0-9a-f-]+\}' } |
+            ForEach-Object { $Matches[0] }
+          foreach ($volume in $volumes) {
+            $key = "$explorer\BitBucket\Volume\$volume"
+            New-Item $key -Force | Out-Null
+            Set-ItemProperty $key MaxCapacity 10000 -Type DWord
+            Set-ItemProperty $key NukeOnDelete 1 -Type DWord
+          }
+          cargo test --lib $test -- --ignored
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($volume in $volumes) {
+            Set-ItemProperty "$explorer\BitBucket\Volume\$volume" NukeOnDelete 0 -Type DWord
+          }
+
+          # The same through a policy.
+          $policies = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+          New-Item $policies -Force | Out-Null
+          Set-ItemProperty $policies NoRecycleFiles 1 -Type DWord
+          cargo test --lib $test -- --ignored
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Tauri build
         run: pnpm tauri build --no-bundle

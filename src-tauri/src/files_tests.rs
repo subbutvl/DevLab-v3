@@ -50,6 +50,13 @@ fn content(f: &Fixture, name: &str, bytes: &[u8]) -> Content {
     open(&f.project, name).unwrap().content
 }
 
+fn text_of(content: Content) -> Option<String> {
+    match content {
+        Content::Text { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
 #[test]
 fn accepts_only_plain_paths_inside_the_project() {
     let f = fixture();
@@ -121,8 +128,8 @@ fn refuses_everything_in_git_folders() {
     assert_eq!(names(&read_folder(&f.project, "").unwrap()), ["src"]);
     // Similar names are fine.
     assert_eq!(
-        content(&f, ".gitignore", b"x"),
-        Content::Text { text: "x".into() }
+        text_of(content(&f, ".gitignore", b"x")).as_deref(),
+        Some("x")
     );
 }
 
@@ -203,19 +210,19 @@ fn reports_missing_paths_files_and_folders() {
 #[test]
 fn opens_text_and_recognizes_everything_else() {
     let f = fixture();
-    let text = |text: &str| Content::Text { text: text.into() };
+    let read = |name: &str, bytes: &[u8]| text_of(content(&f, name, bytes));
     assert_eq!(
-        content(&f, "bom.txt", b"\xEF\xBB\xBFhi\r\n"),
-        text("hi\r\n")
+        read("bom.txt", b"\xEF\xBB\xBFhi\r\n").as_deref(),
+        Some("hi\r\n")
     );
-    assert_eq!(content(&f, "empty", b""), text(""));
+    assert_eq!(read("empty", b"").as_deref(), Some(""));
     assert_eq!(content(&f, "zero.txt", b"a\0b"), Content::Binary);
     assert_eq!(content(&f, "latin1.txt", b"caf\xE9"), Content::Binary);
     assert_eq!(content(&f, "utf16.txt", b"\xFF\xFEa\0"), Content::Binary);
 
     let limit = usize::try_from(MAX_TEXT_BYTES).unwrap();
     let full = "a".repeat(limit);
-    assert_eq!(content(&f, "full.txt", full.as_bytes()), text(&full));
+    assert_eq!(read("full.txt", full.as_bytes()), Some(full));
     let long = vec![b'a'; limit + 1];
     assert_eq!(content(&f, "long.txt", &long), Content::TooLarge);
     assert_eq!(content(&f, "fake.png", &long), Content::TooLarge);

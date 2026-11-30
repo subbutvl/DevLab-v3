@@ -28,8 +28,19 @@ tokio = { version = "1", features = ["process", "time", "io-util", "macros", "sy
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 base64 = "0.22"
 
+# Only for the Recycle Bin (src/trash/windows.rs). Both are already part of tauri.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
+windows-core = "0.62"
+
+# Not on Windows: there, it lets the user delete for good, and doesn't say so (src/trash/mod.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+trash = { version = "5.4", default-features = false }
+
 [lints.rust]
-unsafe_code = "forbid"
+# "deny" instead of "forbid", because src/trash/windows.rs needs an exception. No other
+# module may have one (ADR-0007 §4).
+unsafe_code = "deny"
 
 [lints.clippy]
 # AGENTS.md → Rust conventions: no unwrap()/expect() outside tests.
