@@ -336,6 +336,12 @@ Known limits:
 - Skipped folders are found by name, so changes in a tracked folder called `build` only show up on focus. So do changes to the git data of linked worktrees and submodules, which is outside the folder.
 - Some network drives don't report changes. The refresh on focus still works.
 
+**AI context (Phase 3):**
+
+| Command | Purpose |
+|---|---|
+| `context_find(project, patterns, skipDirs)` | The AI context files of one project, as `{ files: { path, pattern, sizeBytes, modifiedMs }[], incomplete }`. `pattern` is the index of the first pattern that fits. It returns no contents, at most 500 files, and nothing called `.git`, and it never follows links |
+
 ## Git integration ([ADR-0003](decisions/0003-system-git-cli.md))
 - Uses the **system `git`** command: `git -C <path> …` with arguments passed as an array (never through a shell).
 - It runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, plus a timeout, so it never hangs waiting for a password. Authentication failures come back as `GIT_FAILED` with a hand-off hint.
@@ -408,7 +414,9 @@ devlab-library/
 | yes | no | `local-changes` |
 | yes | yes | `diverged` (manual merge; hand off or side-by-side view) |
 
-Harvest uses the stored project list plus `fs_read_text`. Grouping uses the normalized content hash for exact duplicates and line similarity (Jaccard ≥ 0.8) for near-duplicates. A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
+**Finding files (M15).** `core/context/patterns.ts` has the patterns and their types, and `core/context/find.ts` combines the projects and lists the files of a nested project only once. Rust (`context.rs`) checks the patterns, walks one project and says which pattern each file fits, so only one place decides that. Only folders that can contain a match are read. The results stay in memory (TanStack Query). Previews use `files_open`, like the Files tab, and MCP settings are only read when the user asks.
+
+**Comparing and adding (M16 and M17).** Grouping uses the normalized content hash for exact duplicates and line similarity (Jaccard ≥ 0.8) for near-duplicates. A secret scan (regexes for common key and token formats, `.env`-style assignments, private keys) blocks promotion until the user removes the secret or overrides the warning.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

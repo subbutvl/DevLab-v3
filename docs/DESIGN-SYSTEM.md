@@ -158,6 +158,12 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - A button shows the shortcut, with "Turn off" next to it. While recording, it says "Press the keys…". Hints and problems are below it, in a status region.
 - It focuses itself when clicked, because WebKit on macOS doesn't do that.
 
+### Library
+- The list takes up 40% of the width (at least 320 px), with 40 px rows: the type's icon, the name (mono), the project and folder below it, and the date and size on the right. It's a grid with one row in the tab order.
+- Each type has an icon with its name as the tooltip and accessible name (`features/library/itemTypes.ts`).
+- What is missing from the list is said in an amber notice above it.
+- Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
+
 ### File tree and code
 - Tree rows are 26 px high, with 12 px per level. Folders have an arrow, links have their own icon, and names are in mono. Ignored files are dimmed and in italics.
 - It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.

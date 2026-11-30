@@ -5,6 +5,13 @@ export const queryKeys = {
   apps: {
     list: ["apps", "list"] as const,
   },
+  context: {
+    /** AI context files. Other projects or ignore patterns are another search. */
+    found: (
+      projects: readonly { id: string; name: string; path: string }[],
+      ignorePatterns: readonly string[],
+    ) => ["context", "found", projects, ignorePatterns] as const,
+  },
   /** The global shortcut and the tray. */
   desktop: ["desktop"] as const,
   data: {

@@ -35,12 +35,14 @@ describe("app shell", () => {
     );
   });
 
-  it("shows Library as disabled with its phase", async () => {
-    await renderApp("/projects");
+  it("navigates to the library", async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp("/projects");
 
-    const library = screen.getByRole("link", { name: /library/i });
-    expect(library).toHaveAttribute("aria-disabled", "true");
-    expect(library).toHaveAccessibleName("Library (Phase 3)");
+    await user.click(screen.getByRole("link", { name: "Library" }));
+
+    expect(router.state.location.pathname).toBe("/library");
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
   });
 
   it("navigates to settings and shows the app version", async () => {

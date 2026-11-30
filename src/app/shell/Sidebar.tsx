@@ -42,7 +42,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             icon={BookOpen}
             label="Library"
             collapsed={collapsed}
-            disabledReason="Phase 3"
+            link={{ to: "/library" }}
           />
           <SidebarNavItem
             icon={Settings}

@@ -32,6 +32,14 @@ export function usePaletteCommands(onNewWorkspace: () => void): RunnableCommand[
           },
         ]),
     {
+      id: "library",
+      label: "Go to Library",
+      keywords: "ai context rules prompts agents skills claude",
+      run: () => {
+        void navigate({ to: "/library" });
+      },
+    },
+    {
       id: "settings",
       label: "Settings",
       keywords: "preferences options",

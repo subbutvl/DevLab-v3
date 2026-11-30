@@ -5,10 +5,9 @@ test("shows the projects page inside the shell", async ({ page }) => {
 
   await expect(page.getByRole("heading", { level: 1, name: "All projects" })).toBeVisible();
   await expect(page.getByText("No projects yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Library (Phase 3)" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page.getByText("No AI context files found")).toBeVisible();
+  await expect(page.getByText("Import projects first.")).toBeVisible();
 });
 
 test("returns the focus when dialogs close", async ({ page }) => {
