@@ -8,7 +8,7 @@ import { relativeTo } from "@/core/paths";
 import { primaryFramework, type ProjectColumnId, type StatusOf } from "@/core/projects/view";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
-import { formatDateTime, formatRelativeTime } from "@/lib/utils/format";
+import { formatDateTime } from "@/lib/utils/format";
 import { FlagBadge } from "./FlagBadge";
 
 /** Sorting and filtering live in core/projects/view.ts; the table only handles columns. */
@@ -28,13 +28,13 @@ export const COLUMN_LABELS: Record<ProjectColumnId, string> = {
 
 /** Minimum width in px, and the share of the leftover width. */
 export const COLUMN_WIDTHS: Record<ProjectColumnId, { min: number; grow: number }> = {
-  name: { min: 240, grow: 3 },
+  name: { min: 200, grow: 3 },
   stacks: { min: 96, grow: 0 },
   framework: { min: 120, grow: 1 },
   git: { min: 144, grow: 1 },
   activity: { min: 96, grow: 0 },
   status: { min: 96, grow: 0 },
-  workspace: { min: 120, grow: 1 },
+  workspace: { min: 110, grow: 1 },
   artifacts: { min: 160, grow: 1 },
   path: { min: 200, grow: 2 },
 };
@@ -46,9 +46,16 @@ export interface ProjectColumnsInput {
   /** Scan root id → path, for relative paths. */
   rootPaths: ReadonlyMap<string, string>;
   statusOf: StatusOf;
+  /** Shows a date the way the user chose. */
+  formatDate: (iso: string | null) => string;
 }
 
-export function createProjectColumns({ workspaces, rootPaths, statusOf }: ProjectColumnsInput) {
+export function createProjectColumns({
+  workspaces,
+  rootPaths,
+  statusOf,
+  formatDate,
+}: ProjectColumnsInput) {
   return helper.columns([
     helper.display({
       id: "name",
@@ -102,7 +109,7 @@ export function createProjectColumns({ workspaces, rootPaths, statusOf }: Projec
               : `${formatDateTime(project.lastActivityAt)} (from ${project.activitySource ?? "files"})`
           }
         >
-          {formatRelativeTime(project.lastActivityAt)}
+          {formatDate(project.lastActivityAt)}
         </span>
       ),
     }),

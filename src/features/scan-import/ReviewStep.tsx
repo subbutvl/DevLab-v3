@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import type { ImportItem } from "@/db/projects";
 import type { ScanRootWithCount } from "@/db/scanRoots";
+import { usePreferences } from "@/features/preferences";
 import { useWorkspaces } from "@/features/workspaces";
 import { pluralize } from "@/lib/utils/format";
 import { ReviewTable } from "./ReviewTable";
@@ -17,6 +18,7 @@ export interface ReviewStepProps {
 /** The review of new projects. Import failures show up as the flow's error state. */
 export function ReviewStep({ review, roots, runImport, onDone, onCancel }: ReviewStepProps) {
   const workspaces = useWorkspaces();
+  const { query: preferences } = usePreferences();
 
   if (workspaces.isError) {
     return (
@@ -25,7 +27,8 @@ export function ReviewStep({ review, roots, runImport, onDone, onCancel }: Revie
       </p>
     );
   }
-  if (!workspaces.data) {
+  // The table picks its workspace once. If the preferences fail to load, use the defaults.
+  if (!workspaces.data || preferences.isPending) {
     return <p className="text-small text-muted-foreground">Loading workspaces…</p>;
   }
 
@@ -39,6 +42,7 @@ export function ReviewStep({ review, roots, runImport, onDone, onCancel }: Revie
         drafts={review.drafts}
         roots={roots}
         workspaces={workspaces.data}
+        defaultWorkspaceId={preferences.data?.defaultWorkspaceId ?? null}
         importing={review.importing}
         onCancel={onCancel}
         onImport={(items) => {

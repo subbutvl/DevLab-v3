@@ -11,16 +11,19 @@ import {
 } from "@/components/ui/select";
 import { relativeTo } from "@/core/paths";
 import type { ProjectDraft } from "@/core/types";
-import { DEFAULT_WORKSPACE_NAME } from "@/core/workspaces";
+import { defaultImportWorkspace } from "@/core/workspaces";
 import type { ImportItem } from "@/db/projects";
 import type { ScanRootWithCount } from "@/db/scanRoots";
 import type { WorkspaceWithCount } from "@/db/workspaces";
-import { formatDateTime, formatRelativeTime, pluralize } from "@/lib/utils/format";
+import { useDates } from "@/features/preferences";
+import { formatDateTime, pluralize } from "@/lib/utils/format";
 
 export interface ReviewTableProps {
   drafts: ProjectDraft[];
   roots: ScanRootWithCount[];
   workspaces: WorkspaceWithCount[];
+  /** From the settings; null = chosen automatically. */
+  defaultWorkspaceId: string | null;
   importing: boolean;
   onImport: (items: ImportItem[]) => void;
   onCancel: () => void;
@@ -31,16 +34,17 @@ export function ReviewTable({
   drafts,
   roots,
   workspaces,
+  defaultWorkspaceId,
   importing,
   onImport,
   onCancel,
 }: ReviewTableProps) {
   const [selected, setSelected] = useState(() => new Set(drafts.map((draft) => draft.path)));
-  const defaultWorkspace =
-    workspaces.find((w) => w.name.toLowerCase() === DEFAULT_WORKSPACE_NAME.toLowerCase()) ??
-    workspaces[0];
-  const [workspaceId, setWorkspaceId] = useState(defaultWorkspace?.id ?? "");
+  const [workspaceId, setWorkspaceId] = useState(
+    () => defaultImportWorkspace(workspaces, defaultWorkspaceId)?.id ?? "",
+  );
 
+  const formatDates = useDates();
   const rootPaths = useMemo(() => new Map(roots.map((root) => [root.id, root.path])), [roots]);
   const allSelected = selected.size === drafts.length;
 
@@ -114,7 +118,7 @@ export function ReviewTable({
                     className="px-2 text-small whitespace-nowrap text-muted-foreground tabular-nums"
                     title={formatDateTime(lastActivity)}
                   >
-                    {formatRelativeTime(lastActivity)}
+                    {formatDates(lastActivity)}
                   </td>
                 </tr>
               );

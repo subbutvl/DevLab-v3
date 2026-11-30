@@ -5,7 +5,7 @@ use crate::error::{AppError, AppResult};
 use crate::scanner::{self, Matcher, ScanCandidate, ScanOptions};
 use crate::security::paths;
 use crate::security::roots::RootsStore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,6 +71,21 @@ pub struct ScanProgress {
     pub candidates_found: usize,
 }
 
+/// A root to scan, as sent by the webview.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootRequest {
+    pub id: String,
+    pub max_depth: u32,
+}
+
+/// A root from the allowlist, with the depth to scan it to.
+pub struct ScanTarget {
+    pub id: String,
+    pub path: PathBuf,
+    pub max_depth: u32,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanResult {
@@ -81,17 +96,29 @@ pub struct ScanResult {
 /// Scans the given roots. Every root id must be in the allowlist, and its folder must still
 /// resolve to the stored canonical path (so a root swapped for a link is refused).
 pub fn run_scan(
-    roots: &[(String, PathBuf)],
-    options: &ScanOptions,
+    targets: &[ScanTarget],
+    markers: &[String],
+    skip_dirs: &[String],
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(usize, &str, usize, usize),
 ) -> AppResult<ScanResult> {
-    let matcher = Matcher::new(options)?;
+    // Check every root's options before scanning the first one.
+    let matchers = targets
+        .iter()
+        .map(|target| {
+            Matcher::new(&ScanOptions {
+                max_depth: target.max_depth,
+                markers: markers.to_vec(),
+                skip_dirs: skip_dirs.to_vec(),
+            })
+        })
+        .collect::<AppResult<Vec<_>>>()?;
     let mut seen = HashSet::new();
     let mut candidates = Vec::new();
     let mut cancelled = false;
 
-    for (index, (root_id, root_path)) in roots.iter().enumerate() {
+    for (index, (target, matcher)) in targets.iter().zip(&matchers).enumerate() {
+        let (root_id, root_path) = (&target.id, &target.path);
         let resolved = paths::resolve(root_path)?;
         if !(paths::is_within(&resolved, root_path) && paths::is_within(root_path, &resolved)) {
             return Err(
@@ -99,7 +126,7 @@ pub fn run_scan(
                     .with_detail(root_path.display().to_string()),
             );
         }
-        let scan = scanner::scan_root(root_id, &resolved, &matcher, cancel, &mut |dirs, found| {
+        let scan = scanner::scan_root(root_id, &resolved, matcher, cancel, &mut |dirs, found| {
             progress(index, root_id, dirs, found);
         })?;
         for candidate in scan.candidates {
@@ -120,29 +147,29 @@ pub fn run_scan(
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn scan_roots(
     app: AppHandle,
-    roots: State<'_, RootsStore>,
+    store: State<'_, RootsStore>,
     registry: State<'_, ScanRegistry>,
     scan_id: String,
-    root_ids: Vec<String>,
-    max_depth: u32,
+    roots: Vec<RootRequest>,
     markers: Vec<String>,
     skip_dirs: Vec<String>,
 ) -> AppResult<ScanResult> {
     if scan_id.is_empty() || scan_id.len() > MAX_SCAN_ID_LEN {
         return Err(AppError::invalid_input("Invalid scan id."));
     }
-    let targets = root_ids
+    let targets = roots
         .iter()
-        .map(|id| roots.get(id).map(|root| (root.id, root.path)))
+        .map(|request| {
+            let root = store.get(&request.id)?;
+            Ok(ScanTarget {
+                id: root.id,
+                path: root.path,
+                max_depth: request.max_depth,
+            })
+        })
         .collect::<AppResult<Vec<_>>>()?;
-    let options = ScanOptions {
-        max_depth,
-        markers,
-        skip_dirs,
-    };
 
     let cancel = registry.start(&scan_id)?;
     let worker_app = app.clone();
@@ -151,7 +178,8 @@ pub async fn scan_roots(
         let root_count = targets.len();
         run_scan(
             &targets,
-            &options,
+            &markers,
+            &skip_dirs,
             &cancel,
             &mut |root_index, root_id, dirs, found| {
                 let event = ScanProgress {
@@ -191,12 +219,16 @@ mod tests {
     use super::*;
     use std::fs;
 
-    fn options() -> ScanOptions {
-        ScanOptions {
+    fn target(id: &str, path: PathBuf) -> ScanTarget {
+        ScanTarget {
+            id: id.to_string(),
+            path,
             max_depth: 4,
-            markers: vec!["package.json".into()],
-            skip_dirs: vec![],
         }
+    }
+
+    fn markers() -> Vec<String> {
+        vec!["package.json".into()]
     }
 
     #[test]
@@ -206,13 +238,14 @@ mod tests {
         fs::create_dir_all(base.join("outer/inner/app")).unwrap();
         fs::write(base.join("outer/inner/app/package.json"), "{}").unwrap();
         let roots = vec![
-            ("a".to_string(), base.join("outer")),
-            ("b".to_string(), base.join("outer/inner")),
+            target("a", base.join("outer")),
+            target("b", base.join("outer/inner")),
         ];
         let mut events = Vec::new();
         let result = run_scan(
             &roots,
-            &options(),
+            &markers(),
+            &[],
             &AtomicBool::new(false),
             &mut |i, id, _, n| {
                 events.push((i, id.to_string(), n));
@@ -227,6 +260,33 @@ mod tests {
             1,
             "progress reported for both roots"
         );
+    }
+
+    #[test]
+    fn scans_each_root_to_its_own_depth() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
+        for root in ["shallow", "deep"] {
+            let app = base.join(root).join("a").join("app");
+            fs::create_dir_all(&app).unwrap();
+            fs::write(app.join("package.json"), "{}").unwrap();
+        }
+        let mut targets = [
+            target("shallow", base.join("shallow")),
+            target("deep", base.join("deep")),
+        ];
+        targets[0].max_depth = 1;
+        let cancel = AtomicBool::new(false);
+        let scan = |targets: &[ScanTarget]| {
+            run_scan(targets, &markers(), &[], &cancel, &mut |_, _, _, _| {})
+        };
+
+        let result = scan(&targets).unwrap();
+        assert_eq!(result.candidates.len(), 1);
+        assert_eq!(result.candidates[0].root_id, "deep");
+
+        targets[1].max_depth = scanner::MAX_DEPTH_LIMIT + 1;
+        assert!(scan(&targets).is_err());
     }
 
     #[test]
@@ -254,10 +314,11 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
-        let roots = vec![("a".to_string(), base.join("root"))];
+        let roots = vec![target("a", base.join("root"))];
         let error = run_scan(
             &roots,
-            &options(),
+            &markers(),
+            &[],
             &AtomicBool::new(false),
             &mut |_, _, _, _| {},
         )
@@ -272,10 +333,11 @@ mod tests {
         let base = dunce::canonicalize(dir.path()).unwrap();
         fs::create_dir_all(base.join("elsewhere")).unwrap();
         std::os::unix::fs::symlink(base.join("elsewhere"), base.join("root")).unwrap();
-        let roots = vec![("a".to_string(), base.join("root"))];
+        let roots = vec![target("a", base.join("root"))];
         let error = run_scan(
             &roots,
-            &options(),
+            &markers(),
+            &[],
             &AtomicBool::new(false),
             &mut |_, _, _, _| {},
         )

@@ -2,6 +2,12 @@ export const queryKeys = {
   app: {
     version: ["app", "version"] as const,
   },
+  apps: {
+    list: ["apps", "list"] as const,
+  },
+  data: {
+    folder: ["data", "folder"] as const,
+  },
   git: {
     version: ["git", "version"] as const,
   },
@@ -18,6 +24,7 @@ export const queryKeys = {
     namesIn: (workspaceId: string) => ["projects", "names", workspaceId] as const,
   },
   settings: {
+    preferences: ["settings", "preferences"] as const,
     activity: ["settings", "activity"] as const,
     gitBannerDismissed: ["settings", "gitBannerDismissed"] as const,
     activeWorkspace: ["settings", "activeWorkspace"] as const,

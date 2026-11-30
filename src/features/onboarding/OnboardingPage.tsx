@@ -11,12 +11,11 @@ import {
   useScanRoots,
 } from "@/features/scan-import";
 import { pluralize } from "@/lib/utils/format";
+import { isMac } from "@/lib/utils/platform";
 
 type Step = "welcome" | "folders" | "scan";
 
 const STEP_NUMBER: Record<Step, number> = { welcome: 1, folders: 2, scan: 3 };
-
-const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
 /** First run (SPEC-phase-1.md §2): welcome → add folders → scan → review → done. */
 export function OnboardingPage() {

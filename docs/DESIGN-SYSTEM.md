@@ -109,7 +109,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 ### Table (project list and similar lists)
 - Header: 32 px, `text-caption` uppercase, muted, sticky, slightly translucent background.
 - Rows: 36 px, `text-body`; hover `bg-muted/60`; selected `bg-muted`; focus ring 1 px.
-- Row actions are always visible (not only on hover) for discoverability, as ghost icon buttons.
+- Row actions are always visible (not only on hover) for discoverability, as ghost icon buttons. They are pinned to the right edge, with a solid background, so they stay in view when the table scrolls sideways.
 - Clicking an inner action never triggers the row click.
 
 ### Badges and indicators
@@ -120,7 +120,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - **Kit drift badge** (Phase 3): the semantic colors above.
 
 ### Feedback
-- **Toasts** (sonner, bottom-right): success (short, auto-dismiss 3 s), error (stays until dismissed; has a "Copy details" action when detail is available).
+- **Toasts** (sonner, bottom-right): success (short, auto-dismiss 3 s), error (stays until dismissed; has a "Copy details" action, and a second one if something can fix the problem, such as "Open settings").
 - **Inline errors:** a destructive-tinted box inside the panel that failed, with a retry button.
 - **Empty states:** icon in a 36 px muted square, a title (`text-title`), one line of hint text, at most one call to action.
 - **Skeletons** for the first load of tables and panels; spinners for actions.

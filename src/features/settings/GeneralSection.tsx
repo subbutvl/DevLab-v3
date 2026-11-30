@@ -1,17 +1,26 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { useThemeStore, type ThemePreference } from "@/lib/stores/theme";
-import { cn } from "@/lib/utils";
+import { ErrorPanel } from "@/components/common/ErrorPanel";
+import { defaultImportWorkspace } from "@/core/workspaces";
+import { usePreferences } from "@/features/preferences";
+import { useWorkspaces, WorkspaceSelect } from "@/features/workspaces";
+import { useThemeStore } from "@/lib/stores/theme";
+import { SegmentedControl } from "./SegmentedControl";
 import { SettingRow } from "./SettingRow";
 
-const THEME_OPTIONS = [
+const THEMES = [
   { value: "system", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
-] as const satisfies readonly { value: ThemePreference; label: string; icon: unknown }[];
+] as const;
+
+const DATE_FORMATS = [
+  { value: "relative", label: "3d ago" },
+  { value: "absolute", label: "Date" },
+] as const;
 
 export function GeneralSection() {
-  const preference = useThemeStore((state) => state.preference);
-  const setPreference = useThemeStore((state) => state.setPreference);
+  const theme = useThemeStore((state) => state.preference);
+  const setTheme = useThemeStore((state) => state.setPreference);
 
   return (
     <section aria-labelledby="settings-general" className="max-w-2xl">
@@ -19,31 +28,53 @@ export function GeneralSection() {
         General
       </h2>
       <SettingRow label="Theme" description="Follow the system, or always use light or dark.">
-        <div
-          role="radiogroup"
-          aria-label="Theme"
-          className="inline-flex h-7 items-center rounded-md border p-0.5"
-        >
-          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={preference === value}
-              onClick={() => {
-                setPreference(value);
-              }}
-              className={cn(
-                "flex h-full items-center gap-1.5 rounded-sm px-2 text-small text-muted-foreground transition-colors duration-150 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                preference === value && "bg-muted font-medium text-foreground",
-              )}
-            >
-              <Icon className="size-3.5" aria-hidden />
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl label="Theme" options={THEMES} value={theme} onChange={setTheme} />
       </SettingRow>
+      <SavedPreferences />
     </section>
+  );
+}
+
+/** The settings that are stored in the database. */
+function SavedPreferences() {
+  const { query, preferences, save } = usePreferences();
+  const workspaces = useWorkspaces();
+  const failed = [query, workspaces].find((item) => item.isError);
+
+  if (failed?.error) {
+    return (
+      <ErrorPanel
+        title="Couldn't load the settings"
+        error={failed.error}
+        onRetry={() => void failed.refetch()}
+      />
+    );
+  }
+  if (!query.data || !workspaces.data) return null;
+  const workspace = defaultImportWorkspace(workspaces.data, preferences.defaultWorkspaceId);
+
+  return (
+    <>
+      <SettingRow label="Dates" description="How dates are shown. Hover for the full date.">
+        <SegmentedControl
+          label="Dates"
+          options={DATE_FORMATS}
+          value={preferences.dateFormat}
+          onChange={(dateFormat) => {
+            save.mutate({ dateFormat });
+          }}
+        />
+      </SettingRow>
+      <div className="py-3">
+        <WorkspaceSelect
+          label="Import new projects into"
+          workspaces={workspaces.data}
+          value={workspace?.id ?? ""}
+          onChange={(defaultWorkspaceId) => {
+            save.mutate({ defaultWorkspaceId });
+          }}
+        />
+      </div>
+    </>
   );
 }

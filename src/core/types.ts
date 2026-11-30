@@ -145,6 +145,8 @@ export interface Project extends ProjectActivity {
   favorite: boolean;
   pinned: boolean;
   notes: string;
+  /** Chosen with "Open with…"; null = the default editor. */
+  editorId: string | null;
   /** The folder is gone from disk; never removed automatically. */
   missing: boolean;
   /** Part of the most recent import into its workspace. */

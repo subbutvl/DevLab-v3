@@ -12,6 +12,7 @@ import {
 import type { Project } from "@/core/types";
 import { cn } from "@/lib/utils";
 import { ProjectMenuItems, type ProjectActions } from "./ProjectMenuItems";
+import { RowActions } from "./RowActions";
 
 export interface ProjectTableRowProps {
   project: Project;
@@ -56,7 +57,7 @@ export function ProjectTableRow(props: ProjectTableRowProps) {
           tabIndex={tabIndex}
           style={props.style}
           className={cn(
-            "absolute inset-x-0 top-0 grid h-9 items-center border-b text-body outline-none hover:bg-muted/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
+            "group absolute inset-x-0 top-0 grid h-9 items-center border-b text-body outline-none hover:bg-muted/60 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
             selected && "bg-muted",
           )}
           onFocus={props.onActivate}
@@ -74,33 +75,38 @@ export function ProjectTableRow(props: ProjectTableRowProps) {
             />
           </div>
           {props.children}
-          <div role="gridcell" className="flex justify-center">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  tabIndex={tabIndex}
-                  title="More actions"
-                  aria-label={`Actions for ${project.name}`}
-                  aria-busy={refreshing}
-                >
-                  {refreshing ? (
-                    <Loader2 className="animate-spin" aria-hidden />
-                  ) : (
-                    <Ellipsis aria-hidden />
-                  )}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <ProjectMenuItems
-                  parts={dropdownMenuParts}
-                  project={project}
-                  targets={targets}
-                  actions={actions}
-                />
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {/* Stays visible when the table scrolls sideways. The solid background hides the
+              cells underneath; the inner one repeats the row's color. */}
+          <div role="gridcell" className="sticky right-0 h-full bg-background">
+            <div className="flex h-full items-center justify-center group-hover:bg-muted/60 group-aria-selected:bg-muted">
+              <RowActions project={project} actions={actions} tabIndex={tabIndex} />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    tabIndex={tabIndex}
+                    title="More actions"
+                    aria-label={`Actions for ${project.name}`}
+                    aria-busy={refreshing}
+                  >
+                    {refreshing ? (
+                      <Loader2 className="animate-spin" aria-hidden />
+                    ) : (
+                      <Ellipsis aria-hidden />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <ProjectMenuItems
+                    parts={dropdownMenuParts}
+                    project={project}
+                    targets={targets}
+                    actions={actions}
+                  />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
       </ContextMenuTrigger>

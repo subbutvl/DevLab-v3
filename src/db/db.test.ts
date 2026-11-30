@@ -42,6 +42,9 @@ const draft = (path: string, overrides: Partial<ProjectDraft> = {}): ProjectDraf
   ...overrides,
 });
 
+/** Every folder that a scan didn't find is gone. */
+const allGone = (paths: string[]) => Promise.resolve(paths.map(() => false));
+
 let db: SqlClient;
 beforeEach(async () => {
   db = await createTestDb();
@@ -51,7 +54,7 @@ describe("migrations", () => {
   it("applies each migration once", async () => {
     const SQL = await initSqlJs();
     const fresh = createSqlJsClient(new SQL.Database());
-    expect(await runMigrations(fresh)).toEqual([1, 2]);
+    expect(await runMigrations(fresh)).toEqual([1, 2, 3]);
     expect(await runMigrations(fresh)).toEqual([]);
   });
 
@@ -201,6 +204,7 @@ describe("projects", () => {
       ],
       ["root-1"],
       later,
+      allGone,
     );
 
     expect(result.updated).toBe(1);
@@ -217,6 +221,26 @@ describe("projects", () => {
     expect(byName["gone"]?.missing).toBe(true);
     expect(byName["elsewhere"]?.missing).toBe(false); // root-2 wasn't scanned
     expect(byName["fresh"]).toBeUndefined(); // never imported without review
+  });
+
+  it("doesn't call a project missing while its folder exists", async () => {
+    const workspace = await ensureDefaultWorkspace(db, NOW);
+    const items = ["/r/too-deep", "/r/gone", "/r/found"].map((path) => ({
+      draft: draft(path),
+      workspaceId: workspace.id,
+    }));
+    await importProjects(db, items, NOW);
+
+    const checked: string[][] = [];
+    const result = await applyRescan(db, [draft("/r/found")], ["root-1"], NOW, (paths) => {
+      checked.push([...paths].sort());
+      return Promise.resolve(paths.map((path) => path === "/r/too-deep"));
+    });
+
+    expect(checked).toEqual([["/r/gone", "/r/too-deep"]]);
+    expect(result.missing).toBe(1);
+    const missing = (await listProjects(db)).filter((project) => project.missing);
+    expect(missing.map((project) => project.path)).toEqual(["/r/gone"]);
   });
 
   it("counts projects per workspace and root", async () => {

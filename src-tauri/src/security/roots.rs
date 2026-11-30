@@ -3,9 +3,8 @@
 //! (`roots_add`), never by sending a path.
 
 use crate::error::{AppError, AppResult};
-use crate::security::paths;
+use crate::security::{json_file, paths};
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -35,17 +34,7 @@ impl RootsStore {
     /// Loads `file`. A missing file means no roots. An unreadable or corrupt file is moved
     /// aside to `roots.json.corrupt` so the app still starts (with no roots).
     pub fn load(file: PathBuf) -> Self {
-        let roots = match fs::read_to_string(&file) {
-            Ok(text) => match serde_json::from_str::<RootsFile>(&text) {
-                Ok(parsed) => parsed.roots,
-                Err(error) => {
-                    eprintln!("roots.json is corrupt ({error}); starting with no roots");
-                    let _ = fs::rename(&file, file.with_extension("json.corrupt"));
-                    Vec::new()
-                }
-            },
-            Err(_) => Vec::new(),
-        };
+        let roots = json_file::load::<RootsFile>(&file).roots;
         Self {
             file,
             roots: Mutex::new(roots),
@@ -114,29 +103,26 @@ impl RootsStore {
         Ok(())
     }
 
+    /// Removes every root.
+    pub fn clear(&self) -> AppResult<()> {
+        let mut roots = self.lock()?;
+        self.save(&[])?;
+        roots.clear();
+        Ok(())
+    }
+
     fn lock(&self) -> AppResult<std::sync::MutexGuard<'_, Vec<Root>>> {
         self.roots
             .lock()
             .map_err(|_| AppError::new(crate::error::ErrorCode::Io, "Root list is unavailable."))
     }
 
-    /// Writes to a temp file, then renames over the old one.
     fn save(&self, roots: &[Root]) -> AppResult<()> {
-        if let Some(dir) = self.file.parent() {
-            fs::create_dir_all(dir)
-                .map_err(|e| AppError::io("Couldn't create the app data folder.", &e))?;
-        }
         let body = RootsFile {
             version: FILE_VERSION,
             roots: roots.to_vec(),
         };
-        let json = serde_json::to_string_pretty(&body).map_err(|e| {
-            AppError::new(crate::error::ErrorCode::Io, "Couldn't save scan roots.")
-                .with_detail(e.to_string())
-        })?;
-        let temp = self.file.with_extension("json.tmp");
-        fs::write(&temp, json).map_err(|e| AppError::io("Couldn't save scan roots.", &e))?;
-        fs::rename(&temp, &self.file).map_err(|e| AppError::io("Couldn't save scan roots.", &e))
+        json_file::save(&self.file, &body)
     }
 }
 
@@ -144,6 +130,7 @@ impl RootsStore {
 mod tests {
     use super::*;
     use crate::error::ErrorCode;
+    use std::fs;
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
@@ -188,6 +175,16 @@ mod tests {
             store.remove(&root.id).unwrap_err().code,
             ErrorCode::NotFound
         );
+    }
+
+    #[test]
+    fn clears_every_root() {
+        let (_dir, folder, file) = setup();
+        let store = RootsStore::load(file.clone());
+        store.add(&folder).unwrap();
+        store.clear().unwrap();
+        assert!(store.allowed_paths().unwrap().is_empty());
+        assert!(RootsStore::load(file).list().unwrap().is_empty());
     }
 
     #[test]

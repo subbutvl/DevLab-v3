@@ -1,5 +1,4 @@
 import { ProjectUnavailableError, type ActivityIO } from "@/core/activity/read";
-import { scanFilters } from "@/core/scanning/pipeline";
 import { AppError } from "./errors";
 import { getGitSummary } from "./git";
 import { getNewestFileTime } from "./project";
@@ -21,9 +20,8 @@ export async function withFolderErrors<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-/** The real I/O for `core/activity`. */
-export function createActivityIO(gitInstalled: boolean): ActivityIO {
-  const { skipDirs } = scanFilters();
+/** The real I/O for `core/activity`. `skipDirs` comes from `scanFilters`. */
+export function createActivityIO(gitInstalled: boolean, skipDirs: string[]): ActivityIO {
   return {
     readGit: gitInstalled ? (path) => withFolderErrors(getGitSummary(path, skipDirs)) : null,
     newestFileAt: (path) => withFolderErrors(getNewestFileTime(path, skipDirs, MAX_FILES)),

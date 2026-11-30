@@ -12,8 +12,6 @@ pub enum ErrorCode {
     NotFound,
     Timeout,
     GitFailed,
-    // Used from M7.
-    #[allow(dead_code)]
     LaunchFailed,
     InvalidInput,
     Io,

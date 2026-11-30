@@ -12,8 +12,9 @@ import {
   moveProjects,
   removeProjects,
   saveRefreshedProject,
+  setProjectEditor,
 } from "@/db/projects";
-import { getSetting, setSetting, settingKeys } from "@/db/settings";
+import { getSetting, loadPreferences, setSetting, settingKeys } from "@/db/settings";
 import { createActivityIO, withFolderErrors } from "@/lib/ipc/activityIO";
 import { getGitVersion } from "@/lib/ipc/git";
 import { inspectProject } from "@/lib/ipc/project";
@@ -126,13 +127,17 @@ async function refreshProject(project: Project): Promise<"refreshed" | "missing"
   if (project.rootId === null) throw new Error("Its scan root was removed.");
   const db = await getDb();
   try {
-    const facts = await withFolderErrors(inspectProject(project.path, scanFilters()));
+    const filters = scanFilters(undefined, (await loadPreferences(db)).ignorePatterns);
+    const facts = await withFolderErrors(inspectProject(project.path, filters));
     const draft = await detectProject(
       { rootId: project.rootId, path: project.path, ...facts },
       createScanIO(),
     );
     const gitInstalled = (await getGitVersion()) !== null;
-    const activity = await readActivity({ ...project, ...facts }, createActivityIO(gitInstalled));
+    const activity = await readActivity(
+      { ...project, ...facts },
+      createActivityIO(gitInstalled, filters.skipDirs),
+    );
     await saveRefreshedProject(db, project.id, draft, activity, new Date().toISOString());
     return "refreshed";
   } catch (error) {
@@ -172,4 +177,14 @@ export function useRefreshProject() {
   };
 
   return { refreshing, start };
+}
+
+/** Remembers the editor chosen with "Open with…". */
+export function useSetProjectEditor() {
+  return useOptimisticProjects<{ id: string; editorId: string | null }>({
+    save: async ({ id, editorId }) => setProjectEditor(await getDb(), id, editorId),
+    apply: (projects, { id, editorId }) =>
+      projects.map((project) => (project.id === id ? { ...project, editorId } : project)),
+    errorTitle: "Couldn't remember the editor",
+  });
 }

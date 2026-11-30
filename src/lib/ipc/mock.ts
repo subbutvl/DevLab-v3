@@ -54,6 +54,34 @@ function mockGitSummary(path: string) {
   return { ...base, lastCommitMs: Date.now() - (Number(number) + 10) * 24 * HOUR };
 }
 
+/** Set this in localStorage to make every launch fail. */
+const LAUNCH_FAILS_KEY = "devlab.mock.launchFails";
+/** What was launched, as a JSON list in sessionStorage, for the e2e tests. */
+const LAUNCHES_KEY = "devlab.mock.launches";
+
+function mockApp(id: string, label: string, kind: string, installed: boolean) {
+  const command = installed ? `C:\\Apps\\${id}.exe` : null;
+  return { id, label, kind, custom: false, installed, command };
+}
+
+const MOCK_APPS = [
+  mockApp("vscode", "VS Code", "editor", true),
+  mockApp("cursor", "Cursor", "editor", true),
+  mockApp("rider", "Rider", "editor", false),
+  mockApp("windows-terminal", "Windows Terminal", "terminal", true),
+  mockApp("powershell", "PowerShell", "terminal", true),
+];
+
+function recordLaunch(launch: string): null {
+  if (localStorage.getItem(LAUNCH_FAILS_KEY) !== null) {
+    rejectWith("LAUNCH_FAILED", "Couldn't start the program.");
+  }
+  const launches: unknown = JSON.parse(sessionStorage.getItem(LAUNCHES_KEY) ?? "[]");
+  const list: unknown[] = Array.isArray(launches) ? launches : [];
+  sessionStorage.setItem(LAUNCHES_KEY, JSON.stringify([...list, launch]));
+  return null;
+}
+
 function rejectWith(code: string, message: string): never {
   // Rejects with the same plain { code, message } shape Rust sends.
   // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -73,6 +101,7 @@ function str(args: Record<string, unknown>, key: string): string {
 export function installMockIpc(): void {
   let roots: MockRoot[] = [];
   let added = 0;
+  let customApps: ReturnType<typeof mockApp>[] = [];
 
   mockIPC(
     (cmd, payload) => {
@@ -138,12 +167,40 @@ export function installMockIpc(): void {
           };
         }
 
+        case "apps_list":
+          return [...MOCK_APPS, ...customApps];
+        case "apps_add_custom": {
+          // Stands in for the native file picker and confirmation.
+          const id = `custom-${customApps.length + 1}`;
+          const app = mockApp(id, str(args, "label"), str(args, "kind"), true);
+          customApps = [...customApps, { ...app, custom: true }];
+          return true;
+        }
+        case "apps_remove_custom":
+          customApps = customApps.filter((app) => app.id !== args["id"]);
+          return null;
+        case "launch_editor":
+          return recordLaunch(`editor ${str(args, "editorId")} ${str(args, "path")}`);
+        case "launch_terminal":
+          return recordLaunch(`terminal ${str(args, "terminalId")} ${str(args, "path")}`);
+        case "reveal_path":
+          return recordLaunch(`reveal ${str(args, "path")}`);
+
+        case "data_folder":
+          return "C:\\Users\\me\\AppData\\Roaming\\com.devlab.desktop";
+        case "data_folder_reveal":
+          return recordLaunch("reveal data folder");
+        case "data_reset":
+          roots = [];
+          customApps = [];
+          return null;
+
         case "scan_cancel":
           return false;
         case "scan_roots": {
           const now = Date.now();
-          const rootIds = Array.isArray(args["rootIds"]) ? args["rootIds"] : [];
-          const scanned = roots.filter((root) => rootIds.includes(root.id));
+          const requested = JSON.stringify(args["roots"]);
+          const scanned = roots.filter((root) => requested.includes(`"${root.id}"`));
           return {
             cancelled: false,
             candidates: scanned.flatMap((root) =>

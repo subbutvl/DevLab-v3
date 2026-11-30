@@ -4,6 +4,8 @@ import type { SqlClient } from "./client";
 import { queueWrite } from "./writeQueue";
 
 export const DEFAULT_MAX_DEPTH = 4;
+/** The same limit as in Rust. */
+export const MAX_DEPTH_LIMIT = 8;
 
 const scanRootRowSchema = z.object({
   id: z.string(),
@@ -70,6 +72,14 @@ async function syncScanRootsNow(
   for (const id of known) {
     if (!allowedIds.has(id)) await detachScanRootNow(db, id, { removeProjects: false });
   }
+}
+
+/** How deep to look for projects in a root, from 1 to 8 folders. Used by the next scan. */
+export async function setScanRootDepth(db: SqlClient, id: string, maxDepth: number): Promise<void> {
+  if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > MAX_DEPTH_LIMIT) {
+    throw new Error(`Choose a depth from 1 to ${String(MAX_DEPTH_LIMIT)}.`);
+  }
+  await db.execute("UPDATE scan_roots SET max_depth = $1 WHERE id = $2", [maxDepth, id]);
 }
 
 export async function markScanned(

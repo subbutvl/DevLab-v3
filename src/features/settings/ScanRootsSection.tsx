@@ -9,22 +9,36 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { ScanRootWithCount } from "@/db/scanRoots";
+import { MAX_DEPTH_LIMIT, type ScanRootWithCount } from "@/db/scanRoots";
+import { useDates } from "@/features/preferences";
 import {
   ScanImportFlow,
   useAddScanRoot,
+  useChangeScanRootDepth,
   useRemoveScanRoot,
   useScanRoots,
 } from "@/features/scan-import";
 import { useScanStore } from "@/lib/stores/scan";
-import { formatDateTime, formatRelativeTime } from "@/lib/utils/format";
+import { formatDateTime } from "@/lib/utils/format";
+import { IgnorePatterns } from "./IgnorePatterns";
 import { RemoveRootDialog } from "./RemoveRootDialog";
+
+const DEPTHS = Array.from({ length: MAX_DEPTH_LIMIT }, (_, index) => String(index + 1));
 
 export function ScanRootsSection() {
   const roots = useScanRoots();
   const addRoot = useAddScanRoot();
   const removeRoot = useRemoveScanRoot();
+  const changeDepth = useChangeScanRootDepth();
+  const formatDate = useDates();
   const [removing, setRemoving] = useState<ScanRootWithCount | null>(null);
   const [scanning, setScanning] = useState(false);
   const scanRunning = useScanStore((store) => store.activity !== null);
@@ -83,6 +97,9 @@ export function ScanRootsSection() {
           <thead>
             <tr className="h-8 border-b text-left text-caption tracking-[0.05em] text-muted-foreground uppercase">
               <th className="px-3 font-medium">Path</th>
+              <th className="px-2 font-medium" title="How many folders deep to look">
+                Depth
+              </th>
               <th className="px-2 font-medium">Last scanned</th>
               <th className="px-2 text-right font-medium">Projects</th>
               <th className="w-10" />
@@ -94,11 +111,30 @@ export function ScanRootsSection() {
                 <td className="max-w-md truncate px-3 font-mono text-small" title={root.path}>
                   {root.path}
                 </td>
+                <td className="px-2">
+                  <Select
+                    value={String(root.maxDepth)}
+                    onValueChange={(value) => {
+                      changeDepth.mutate({ id: root.id, maxDepth: Number(value) });
+                    }}
+                  >
+                    <SelectTrigger size="sm" aria-label={`Depth of ${root.path}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DEPTHS.map((depth) => (
+                        <SelectItem key={depth} value={depth}>
+                          {depth}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </td>
                 <td
                   className="px-2 text-small text-muted-foreground tabular-nums"
                   title={formatDateTime(root.lastScannedAt)}
                 >
-                  {root.lastScannedAt ? formatRelativeTime(root.lastScannedAt) : "Never"}
+                  {root.lastScannedAt ? formatDate(root.lastScannedAt) : "Never"}
                 </td>
                 <td className="px-2 text-right text-small tabular-nums">{root.projectCount}</td>
                 <td className="px-1">
@@ -123,6 +159,8 @@ export function ScanRootsSection() {
           </tbody>
         </table>
       )}
+
+      <IgnorePatterns />
 
       <RemoveRootDialog
         root={removing}

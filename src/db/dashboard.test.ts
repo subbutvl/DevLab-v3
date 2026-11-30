@@ -2,6 +2,7 @@ import initSqlJs from "sql.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { makeDraft as draft, makeGit, makeStack } from "@/test/factories";
+import { DEFAULT_PREFERENCES } from "@/core/preferences";
 import { createSqlJsClient } from "@/lib/ipc/sqljs";
 import { createTestDb } from "@/test/memoryDb";
 import type { SqlClient } from "./client";
@@ -14,10 +15,13 @@ import {
   removeProjects,
   saveActivities,
   saveRefreshedProject,
+  setProjectEditor,
 } from "./projects";
 import { MIGRATIONS } from "./migrations";
 import { runMigrations } from "./migrate";
-import { getSetting, setSetting, settingKeys } from "./settings";
+import { resetAllData } from "./reset";
+import { setScanRootDepth, syncScanRoots, listScanRoots } from "./scanRoots";
+import { getSetting, loadPreferences, savePreferences, setSetting, settingKeys } from "./settings";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -28,6 +32,8 @@ import {
 } from "./workspaces";
 
 const NOW = "2026-02-01T10:00:00.000Z";
+
+const allGone = (paths: string[]) => Promise.resolve(paths.map(() => false));
 
 let db: SqlClient;
 let work: string;
@@ -158,7 +164,7 @@ describe("activity", () => {
     await importProjects(db, [{ draft: draft("a", { activity }), workspaceId: work }], NOW);
     expect((await listProjects(db))[0]).toMatchObject(activity);
 
-    await applyRescan(db, [draft("a", { hasGit: true })], ["r"], NOW);
+    await applyRescan(db, [draft("a", { hasGit: true })], ["r"], NOW, allGone);
     expect((await listProjects(db))[0]).toMatchObject(activity);
   });
 
@@ -212,9 +218,9 @@ describe("activity", () => {
       INSERT INTO projects (id, path, workspace_id, name, notes, added_at, scanned_at)
         VALUES ('p', '/r/a', 'w', 'a', 'my notes', '${NOW}', '${NOW}');`);
 
-    expect(await runMigrations(old)).toEqual([2]);
+    expect(await runMigrations(old)).toEqual([2, 3]);
     expect(await listProjects(old)).toMatchObject([
-      { id: "p", notes: "my notes", git: null, lastActivityAt: null },
+      { id: "p", notes: "my notes", git: null, lastActivityAt: null, editorId: null },
     ]);
   });
 });
@@ -233,9 +239,9 @@ describe("overlapping writes", () => {
     const drafts = [draft("a"), draft("b"), draft("c")];
 
     await Promise.all([
-      applyRescan(slow, drafts, ["r"], NOW),
+      applyRescan(slow, drafts, ["r"], NOW, allGone),
       importProjects(slow, [{ draft: draft("c"), workspaceId: work }], NOW),
-      applyRescan(slow, drafts, ["r"], NOW),
+      applyRescan(slow, drafts, ["r"], NOW, allGone),
     ]);
 
     const projects = await listProjects(db);
@@ -267,5 +273,83 @@ describe("settings", () => {
     expect(await getSetting(db, "k", schema, { size: 1 })).toEqual({ size: 1 });
     await db.execute("UPDATE settings SET value = 'not json'");
     expect(await getSetting(db, "k", schema, { size: 1 })).toEqual({ size: 1 });
+  });
+});
+
+describe("preferences and project settings", () => {
+  it("changes only the given preferences and refuses bad ignore patterns", async () => {
+    await savePreferences(db, { dateFormat: "absolute" });
+    await savePreferences(db, { ignorePatterns: ["old*"] });
+    await expect(savePreferences(db, { ignorePatterns: ["*"] })).rejects.toThrow(/every folder/);
+    expect(await loadPreferences(db)).toEqual({
+      ...DEFAULT_PREFERENCES,
+      dateFormat: "absolute",
+      ignorePatterns: ["old*"],
+    });
+  });
+
+  it("remembers a project's editor, also after a rescan", async () => {
+    await importInto(work, "a");
+    await setProjectEditor(db, (await idsByName())["a"] ?? "", "cursor");
+    await applyRescan(db, [draft("a")], ["r"], NOW, allGone);
+    expect((await listProjects(db))[0]?.editorId).toBe("cursor");
+  });
+
+  it("limits the scan depth, and keeps it when the folders are synced", async () => {
+    const sync = () => syncScanRoots(db, () => Promise.resolve([{ id: "r", path: "/r" }]), NOW);
+    await sync();
+    await setScanRootDepth(db, "r", 8);
+    await sync();
+    expect((await listScanRoots(db))[0]?.maxDepth).toBe(8);
+    for (const bad of [0, 9, 1.5, Number.NaN]) {
+      await expect(setScanRootDepth(db, "r", bad)).rejects.toThrow(/1 to 8/);
+    }
+  });
+});
+
+describe("resetAllData", () => {
+  it("empties every table but keeps the database usable", async () => {
+    await importInto(work, "a");
+    await savePreferences(db, { dateFormat: "absolute" });
+    await syncScanRoots(db, () => Promise.resolve([{ id: "r", path: "/r" }]), NOW);
+    const [project] = await listProjects(db);
+    await db.execute("INSERT INTO project_tags (project_id, tag) VALUES ($1, 'x')", [
+      project?.id ?? "",
+    ]);
+
+    let resetRust = 0;
+    await resetAllData(db, () => {
+      resetRust += 1;
+      return Promise.resolve();
+    });
+
+    expect(resetRust).toBe(1);
+    const tables = z
+      .array(z.object({ name: z.string() }))
+      .parse(await db.select("SELECT name FROM sqlite_master WHERE type = 'table'"))
+      .map((row) => row.name)
+      .filter((name) => !name.startsWith("sqlite_") && name !== "schema_migrations");
+    expect(tables.length).toBeGreaterThanOrEqual(6);
+    // Also fails if a new table isn't added to the reset.
+    for (const table of tables) expect(await db.select(`SELECT * FROM ${table}`)).toEqual([]);
+
+    expect(await runMigrations(db)).toEqual([]);
+    await ensureDefaultWorkspace(db, NOW);
+    expect((await listWorkspaces(db)).map((w) => w.name)).toEqual(["Personal"]);
+  });
+
+  it("changes nothing if the database can't be emptied", async () => {
+    await importInto(work, "a");
+    await db.execute(
+      "CREATE TRIGGER stop BEFORE DELETE ON workspaces BEGIN SELECT RAISE(ABORT, 'no'); END",
+    );
+    let resetRust = 0;
+    const reset = resetAllData(db, () => {
+      resetRust += 1;
+      return Promise.resolve();
+    });
+    await expect(reset).rejects.toThrow(/no/);
+    expect(resetRust).toBe(0);
+    expect(await listProjects(db)).toHaveLength(1);
   });
 });

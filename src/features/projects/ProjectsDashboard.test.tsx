@@ -23,6 +23,7 @@ const workspace = (id: string, name: string): WorkspaceWithCount => ({
 const projects = [
   makeProject("alpha", { lastActivityAt: "2026-03-03T00:00:00.000Z" }),
   makeProject("beta", {
+    missing: true,
     lastActivityAt: "2026-02-02T00:00:00.000Z",
     stacks: [makeStack({ stack: "dotnet", framework: "ASP.NET Core" })],
   }),
@@ -116,6 +117,20 @@ describe("ProjectsDashboard", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  it("can't open a project whose folder isn't available", () => {
+    setup();
+    const reveal = (name: string) =>
+      screen.getByRole("button", { name: new RegExp("^Show in .*: " + name + "$") });
+    expect(reveal("alpha")).toBeEnabled();
+    expect(reveal("beta")).toBeDisabled();
+    expect(reveal("beta")).toHaveAttribute(
+      "title",
+      "Its folder is missing. Refresh to check again",
+    );
+    expect(reveal("gamma")).toBeDisabled();
+    expect(reveal("gamma")).toHaveAttribute("title", "Its scan root was removed");
   });
 
   it("filters by stack, then resets", async () => {

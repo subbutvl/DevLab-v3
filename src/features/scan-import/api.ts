@@ -3,6 +3,7 @@ import { importProjects, type ImportItem } from "@/db/projects";
 import {
   detachScanRoot,
   listScanRoots,
+  setScanRootDepth,
   syncScanRoots,
   type ScanRootWithCount,
 } from "@/db/scanRoots";
@@ -25,6 +26,10 @@ export async function addScanRoot(): Promise<boolean> {
 /** Removes a root from the allowlist; its projects are kept (root removed) or removed. */
 export async function removeScanRoot(id: string, removeProjects: boolean): Promise<void> {
   await detachScanRoot(await getDb(), id, { removeProjects, revoke: () => removeRoot(id) });
+}
+
+export async function changeScanRootDepth(id: string, maxDepth: number): Promise<void> {
+  await setScanRootDepth(await getDb(), id, maxDepth);
 }
 
 export async function importReviewed(items: ImportItem[]): Promise<number> {

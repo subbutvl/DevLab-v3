@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { projectsInScope } from "@/core/projects/view";
 import { GitMissingBanner, useActivitySettings, useGitVersion } from "@/features/activity";
 import { AddProjectsDialog, useScanRoots } from "@/features/scan-import";
+import { useDates } from "@/features/preferences";
 import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
 import { useScanStore } from "@/lib/stores/scan";
 import { cn } from "@/lib/utils";
-import { formatRelativeTime, pluralize } from "@/lib/utils/format";
+import { pluralize } from "@/lib/utils/format";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 import { useProjects, useProjectView } from "./queries";
 
@@ -23,6 +24,7 @@ export function ProjectsPage() {
   const { query: view, update: updateView } = useProjectView(active);
   const { settings } = useActivitySettings();
   const gitVersion = useGitVersion();
+  const formatDate = useDates();
   const scanRunning = useScanStore((state) => state.activity !== null);
   const requestRescan = useScanStore((state) => state.requestRescan);
   const [adding, setAdding] = useState(false);
@@ -113,7 +115,7 @@ export function ProjectsPage() {
           projects.data
             ? [
                 pluralize(inScope.length, "project"),
-                lastScan ? `scanned ${formatRelativeTime(lastScan)}` : null,
+                lastScan ? `scanned ${formatDate(lastScan)}` : null,
               ]
                 .filter(Boolean)
                 .join(" · ")

@@ -59,6 +59,7 @@ const projectRowSchema = z.object({
   favorite: z.number(),
   pinned: z.number(),
   notes: z.string(),
+  editor_id: z.string().nullable(),
   missing: z.number(),
   is_new: z.number(),
   added_at: z.string(),
@@ -132,6 +133,7 @@ export async function listProjects(db: SqlClient): Promise<Project[]> {
     favorite: row.favorite === 1,
     pinned: row.pinned === 1,
     notes: row.notes,
+    editorId: row.editor_id,
     missing: row.missing === 1,
     isNew: row.is_new === 1,
     addedAt: row.added_at,
@@ -222,6 +224,15 @@ export async function saveActivities(
   }
 }
 
+/** Remembers the editor for a project. Null = the default editor. */
+export async function setProjectEditor(
+  db: SqlClient,
+  id: string,
+  editorId: string | null,
+): Promise<void> {
+  await db.execute("UPDATE projects SET editor_id = $1 WHERE id = $2", [editorId, id]);
+}
+
 export async function markMissing(db: SqlClient, id: string): Promise<void> {
   await db.execute("UPDATE projects SET missing = 1 WHERE id = $1", [id]);
 }
@@ -308,22 +319,25 @@ export interface RescanResult {
   /** Drafts for folders DevLab doesn't know yet; shown for review. */
   newDrafts: ProjectDraft[];
   updated: number;
-  /** Known projects in the scanned roots that weren't found. */
+  /** Known projects in the scanned roots whose folder is gone. */
   missing: number;
 }
 
 /**
  * Applies a completed scan of `scannedRootIds` (SPEC-phase-1.md §6): known projects are
- * updated by path, projects in those roots that weren't found are marked missing, and new
- * folders are returned for review (never imported silently).
+ * updated by path, and new folders are returned for review (never imported silently).
+ *
+ * Projects in those roots that weren't found are marked missing only if `exists` says their
+ * folder is gone. They may just be too deep or ignored after a change in the settings.
  */
 export function applyRescan(
   db: SqlClient,
   drafts: readonly ProjectDraft[],
   scannedRootIds: readonly string[],
   now: string,
+  exists: (paths: string[]) => Promise<boolean[]>,
 ): Promise<RescanResult> {
-  return queueWrite(() => applyRescanNow(db, drafts, scannedRootIds, now));
+  return queueWrite(() => applyRescanNow(db, drafts, scannedRootIds, now, exists));
 }
 
 async function applyRescanNow(
@@ -331,6 +345,7 @@ async function applyRescanNow(
   drafts: readonly ProjectDraft[],
   scannedRootIds: readonly string[],
   now: string,
+  exists: (paths: string[]) => Promise<boolean[]>,
 ): Promise<RescanResult> {
   const known = z
     .array(z.object({ id: z.string(), path: z.string(), root_id: z.string().nullable() }))
@@ -353,9 +368,13 @@ async function applyRescanNow(
   }
 
   const scanned = new Set(scannedRootIds);
+  const notFound = known.filter(
+    (row) => row.root_id !== null && scanned.has(row.root_id) && !seen.has(row.id),
+  );
+  const stillThere = await exists(notFound.map((row) => row.path));
   let missing = 0;
-  for (const row of known) {
-    if (row.root_id !== null && scanned.has(row.root_id) && !seen.has(row.id)) {
+  for (const [index, row] of notFound.entries()) {
+    if (stillThere[index] === false) {
       await markMissing(db, row.id);
       missing += 1;
     }
