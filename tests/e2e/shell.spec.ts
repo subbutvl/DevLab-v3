@@ -32,21 +32,22 @@ test("returns the focus when dialogs close", async ({ page }) => {
     await expect(menu).toBeFocused();
   }
 
-  // Its tooltip stays closed, so it can't cover anything. Tab still opens it.
+  // A clicked button, which WebKit on macOS doesn't focus. Its tooltip stays closed, so it
+  // can't cover anything, but normal focus still opens it. (Not with Tab: on macOS, it can
+  // skip buttons.)
+  const search = page.getByRole("searchbox");
   const add = page.getByRole("button", { name: "New workspace" });
   await add.click();
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(add).toBeFocused();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
-  await expect(add).toBeFocused();
+  await search.focus();
+  await add.focus();
   await expect(page.getByRole("tooltip")).toHaveText("New workspace");
 
   // Opened by a shortcut. For a few milliseconds after the palette opens, a tooltip that is
   // still closing would get Escape, so wait until it's gone.
-  const search = page.getByRole("searchbox");
   await search.focus();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Control+k");
