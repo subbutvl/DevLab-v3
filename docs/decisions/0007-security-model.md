@@ -11,6 +11,18 @@ The V2 prototype exposed an HTTP API with open CORS that would open, launch or `
 2. **Containment check on every path:** canonicalize (resolving `..` and symlinks), then require the path to be inside an allowed root or the library folder. Otherwise `NOT_ALLOWED`.
 3. **No general shell or file access for the webview.** The Tauri `shell` and `fs` plugins are not granted to the frontend. Only DevLab's specific commands run fixed programs (`git`, configured editor and terminal launchers, scaffolding CLIs in Phase 4), with argument arrays and no shell interpolation.
 4. **No permanent deletes.** File and folder deletes go to the OS trash. Bulk operations need a preview and confirmation in the UI, and Rust re-checks the limits (count and containment).
+   - **On Windows, asking for the Recycle Bin isn't enough.** This is what `IFileOperation` does with an item that can't be recycled. It was tested on Windows 11 on 2026-11-30, with a 4 TB sparse file and nobody able to answer a dialog:
+
+     | Flags | File | Folder |
+     |---|---|---|
+     | With `FOF_WANTNUKEWARNING` (as in the `trash` crate), even with `FOF_NO_UI` | Asks whether to delete it for good | The same |
+     | Without it | **Erased without asking, and reported as a success** | Our refusal before the first item keeps everything |
+
+   - After "Yes" in that dialog, the `trash` crate reports the same success as for a recycled item, so DevLab would say that the item is in the Recycle Bin. **Don't use that crate on Windows.**
+   - `src-tauri/src/trash/` doesn't use the warning flag, so there's no dialog. For **folders**, it refuses every permanent delete (`PreDeleteItem` without `TSF_DELETE_RECYCLE_IF_POSSIBLE`). For **files**, that flag is set even when Windows then erases the file. So a file gets a second name (a hard link) until Windows reports the new item in the Recycle Bin (`PostDeleteItem`). Otherwise, the second name brings the file back. Where hard links don't work, files can't be deleted in DevLab.
+   - This needs `unsafe` code, so `unsafe_code` is `deny` instead of `forbid`. Only `trash/windows.rs` may have an exception.
+   - On macOS, the `trash` crate uses `NsFileManager`, which never deletes for good. Its default (`Finder`) would put the file name into an AppleScript.
+   - CI also tests this with the Recycle Bin turned off. **When testing deletes by hand, look for dialogs:** an answered one looks like a silent delete.
 5. **Webview hardening:** strict CSP (no remote scripts), raw HTML disabled in markdown, external links opened through the OS, remote images blocked.
    - **Links:** the webview isn't granted an opener plugin, which could also open files and programs. `link_open` (Rust) accepts only `http` and `https` links without a login (`https://github.com@evil.example` looks like GitHub but isn't). Rendered links have no `href`, so the app itself can't go to the page.
    - **How links open:** through the `open` crate with its `shellexecute-on-windows` feature, which calls Windows directly. Without this feature, the crate starts PowerShell. Never turn on its `insecure` feature (`cmd /c start`).
@@ -26,6 +38,10 @@ The V2 prototype exposed an HTTP API with open CORS that would open, launch or `
    - It refuses `..`, absolute paths, drives and alternate streams.
    - It refuses links, even if they lead to a place inside the project: what DevLab shows must be what is really there.
    - It refuses **`.git` in every spelling** a file system could accept (`.GIT`, `.git.`, `GIT~1`, invisible characters). It holds credentials, and settings there can run programs. `fs_read_text` refuses it too.
+   - **Changes** (`file_edits.rs`) use the same check. They also never change the project folder itself, or anything that is or contains a scan root.
+     - **Only text and settings files** can be saved (`.md`, `.json`, `.yaml`, `.toml`, `.txt`, `.env`…), not scripts or code. New files are empty.
+     - **Nothing is overwritten by accident.** Saving compares a version (a hash of the content), and creating uses `create_new`. Renaming checks first. If another program takes the name in the same instant, it can still be overwritten, because not every file system can check and rename in one step.
+     - Saving also has a very short gap between checking the version and replacing the file.
    - **Image previews** are the only images shown. Rust checks their content, and they only appear in an `<img>` with a `data:` URL, where scripts in an SVG can't run.
 
 ## Consequences

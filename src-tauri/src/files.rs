@@ -2,6 +2,7 @@
 //! plus a relative path, and go through [`in_project`].
 
 use crate::error::{AppError, AppResult};
+use crate::file_edits::{self, Locked};
 use crate::git;
 use crate::security::paths::{is_git_name, is_within, resolve};
 use base64::Engine;
@@ -48,6 +49,10 @@ pub enum Content {
     Folder,
     Text {
         text: String,
+        /// Changes with the file. Needed to save it.
+        version: String,
+        /// Why it can't be edited, or null.
+        locked: Option<Locked>,
     },
     Image {
         mime: &'static str,
@@ -176,7 +181,7 @@ pub fn open(project: &Path, file: &str) -> AppResult<OpenedFile> {
     let content = if metadata.is_dir() {
         Content::Folder
     } else if metadata.is_file() {
-        read_content(&path, metadata.len()).map_err(|error| failed(&error))?
+        read_content(&path, &metadata).map_err(|error| failed(&error))?
     } else {
         // Reading a pipe could wait forever.
         return Err(AppError::invalid_input("This isn't a regular file."));
@@ -192,7 +197,7 @@ pub fn open(project: &Path, file: &str) -> AppResult<OpenedFile> {
     })
 }
 
-fn read_content(path: &Path, size: u64) -> std::io::Result<Content> {
+fn read_content(path: &Path, metadata: &fs::Metadata) -> std::io::Result<Content> {
     let extension = path
         .extension()
         .map(|extension| extension.to_string_lossy().to_lowercase())
@@ -206,7 +211,7 @@ fn read_content(path: &Path, size: u64) -> std::io::Result<Content> {
     } else {
         MAX_TEXT_BYTES
     };
-    if size > limit {
+    if metadata.len() > limit {
         return Ok(Content::TooLarge);
     }
     let mut bytes = Vec::new();
@@ -230,11 +235,19 @@ fn read_content(path: &Path, size: u64) -> std::io::Result<Content> {
     if bytes.contains(&0) {
         return Ok(Content::Binary);
     }
+    let version = file_edits::version_of(&bytes);
+    let locked = file_edits::locked(path, &bytes, metadata);
     let bytes = bytes
         .strip_prefix(&[0xEF, 0xBB, 0xBF])
         .map(<[u8]>::to_vec)
         .unwrap_or(bytes);
-    Ok(String::from_utf8(bytes).map_or(Content::Binary, |text| Content::Text { text }))
+    Ok(
+        String::from_utf8(bytes).map_or(Content::Binary, |text| Content::Text {
+            text,
+            version,
+            locked,
+        }),
+    )
 }
 
 /// The type of an image by its content. SVG is text, so its name counts as well.

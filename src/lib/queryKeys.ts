@@ -26,9 +26,12 @@ export const queryKeys = {
   readme: (projectPath: string) => ["readme", projectPath] as const,
   files: {
     project: (projectPath: string) => ["files", projectPath] as const,
+    folders: (projectPath: string) => ["files", projectPath, "folder"] as const,
     folder: (projectPath: string, folder: string) =>
       ["files", projectPath, "folder", folder] as const,
     file: (projectPath: string, file: string) => ["files", projectPath, "file", file] as const,
+    contents: (projectPath: string, path: string) =>
+      ["files", projectPath, "contents", path] as const,
   },
   settings: {
     preferences: ["settings", "preferences"] as const,

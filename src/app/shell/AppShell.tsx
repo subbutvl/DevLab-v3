@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { BackgroundRefresh } from "@/features/activity";
+import { UnsavedGuard } from "@/features/files";
 import { CommandPalette } from "@/features/palette";
 import { RescanController } from "@/features/scan-import";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -30,6 +31,7 @@ export function AppShell() {
       <RescanController />
       <BackgroundRefresh />
       <CommandPalette />
+      <UnsavedGuard />
     </div>
   );
 }

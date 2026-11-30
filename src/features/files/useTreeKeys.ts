@@ -11,11 +11,13 @@ export interface TreeKeysInput {
   onToggle: (row: EntryRow) => void;
   /** Enter: opens the file or folder, or tries again after an error. */
   onSelect: (row: TreeRow) => void;
+  onRename: (row: EntryRow) => void;
+  onTrash: (row: EntryRow) => void;
 }
 
 /** The keyboard of the ARIA tree pattern. */
 export function useTreeKeys(input: TreeKeysInput) {
-  const { rows, activeIndex, moveTo, onToggle, onSelect } = input;
+  const { rows, activeIndex, moveTo, onToggle, onSelect, onRename, onTrash } = input;
   const typed = useRef({ text: "", at: -Infinity });
 
   const typeAhead = (key: string): boolean => {
@@ -60,6 +62,8 @@ export function useTreeKeys(input: TreeKeysInput) {
     else if (event.key === "ArrowRight") moveRight(row);
     else if (event.key === "ArrowLeft") moveLeft(row);
     else if (event.key === "Enter") onSelect(row);
+    else if (event.key === "F2" && row.type === "entry") onRename(row);
+    else if (event.key === "Delete" && row.type === "entry") onTrash(row);
     else if (event.key.length !== 1 || !typeAhead(event.key)) return;
     event.preventDefault();
     event.stopPropagation(); // "/" is also the shortcut for the search on the dashboard

@@ -7,7 +7,7 @@ import { useApps, useRemoveCustomApp } from "@/features/launch";
 import { usePreferences } from "@/features/preferences";
 import { AddAppDialog } from "./AddAppDialog";
 import { AppRow } from "./AppRow";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
 const GROUPS = [
   { kind: "editor", title: "Default editor", add: "Add editor…" },

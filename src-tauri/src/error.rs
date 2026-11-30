@@ -14,6 +14,8 @@ pub enum ErrorCode {
     GitFailed,
     LaunchFailed,
     InvalidInput,
+    /// Someone else changed it, or the name is taken.
+    Conflict,
     Io,
 }
 

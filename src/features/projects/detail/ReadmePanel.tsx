@@ -1,7 +1,8 @@
-import { FileText } from "lucide-react";
+import { FileText, Pencil } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
+import { Button } from "@/components/ui/button";
 import type { Project } from "@/core/types";
 import { useReadme } from "../queries";
 import { whyUnavailable } from "../unavailable";
@@ -14,7 +15,7 @@ const Markdown = lazy(async () => {
 
 export interface ReadmePanelProps {
   project: Project;
-  onOpenFile: (path: string) => void;
+  onOpenFile: (path: string, options?: { edit: boolean }) => void;
 }
 
 export function ReadmePanel({ project, onOpenFile }: ReadmePanelProps) {
@@ -57,13 +58,43 @@ export function ReadmePanel({ project, onOpenFile }: ReadmePanelProps) {
           </p>
         ) : null}
         <Suspense fallback={<Loading />}>
-          <Markdown text={readme.data.content} files={{ folder: "", onOpen: onOpenFile }} />
+          <Markdown
+            text={readme.data.content}
+            files={{
+              folder: "",
+              onOpen: (path) => {
+                onOpenFile(path);
+              },
+            }}
+          />
         </Suspense>
       </>
     );
   }
 
-  return <Panel title={readme.data?.name ?? "README"}>{content}</Panel>;
+  const name = available && !readme.isError ? readme.data?.name : undefined;
+  return (
+    <Panel
+      title={name ?? "README"}
+      meta={
+        name ? (
+          <Button
+            variant="outline"
+            size="xs"
+            aria-label={`Edit ${name}`}
+            onClick={() => {
+              onOpenFile(name, { edit: true });
+            }}
+          >
+            <Pencil aria-hidden />
+            Edit
+          </Button>
+        ) : undefined
+      }
+    >
+      {content}
+    </Panel>
+  );
 }
 
 function Loading() {

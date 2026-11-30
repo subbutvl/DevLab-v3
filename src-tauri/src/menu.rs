@@ -12,6 +12,8 @@ pub const MENU_EVENT: &str = "menu://action";
 const SETTINGS_ID: &str = "settings";
 const RESCAN_ID: &str = "rescan";
 const PALETTE_ID: &str = "palette";
+/// Handled in Rust (`unsaved::quit`), so it isn't sent to the webview.
+pub const QUIT_ID: &str = "quit";
 
 /// Maps a menu item id to the action sent to the webview.
 pub fn action_for(id: &str) -> Option<&'static str> {
@@ -33,7 +35,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         Some("CmdOrCtrl+K"),
     )?;
-    let quit = PredefinedMenuItem::quit(app, Some("Quit DevLab"))?;
+    let quit = MenuItem::with_id(app, QUIT_ID, "Quit DevLab", true, Some("CmdOrCtrl+Q"))?;
 
     #[cfg(target_os = "macos")]
     {

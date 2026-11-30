@@ -18,7 +18,7 @@ These apply to every milestone. Each one needs tests that try to break it.
 3. Writes never go through a link. Links are listed but not opened as folders.
 4. **Nothing is overwritten by accident:** creating and renaming fail if the name is taken. Saving fails if the file changed since it was opened; the user then chooses to reload it or to overwrite it.
 5. Saving writes a temporary file next to the original, then replaces it. Line endings and a BOM are kept.
-6. Deleting moves to the OS trash, after a confirmation that lists what goes. If the trash isn't available, it fails; it never deletes permanently.
+6. Deleting moves to the OS trash, after a confirmation that lists what goes. If something can't be recycled, for example because it's too big, it fails; it never deletes permanently, and Windows doesn't ask about that either (ADR-0007 §4).
 7. The project folder itself and scan roots can't be renamed or deleted here.
 
 ### Git
@@ -58,6 +58,16 @@ Details:
 - Ctrl/Cmd+S saves. A dot marks unsaved changes. Going to another file or page, or closing the window, asks first.
 - The README on the Overview tab gets an "Edit" button.
 - `.env` contents are never logged, stored in the database or put in error details.
+
+Details:
+- **Read-only** files show why: their type, a mix of line endings (saving would change them all), or the read-only setting.
+- Markdown opens rendered, with **Rendered**, **Split** and **Source** views. "Edit" on the Overview tab opens the split view. The divider also moves with the arrow keys.
+- **If another program changes or deletes the file** while it has unsaved changes, a banner offers to drop them, or to overwrite or create the file. Both ask first, and saving is off until then. Without unsaved changes, the new content shows after a refresh.
+- **Tab** leaves the editor, so the keyboard doesn't get stuck. Ctrl/Cmd+S also works outside the editor.
+- **F2** renames and **Delete** deletes. New files and folders go into the focused folder, or next to the focused file. A new file opens.
+- Links can't be renamed or deleted. Neither can a file or folder with unsaved changes, until they're saved or discarded.
+- Deleting a folder first shows how many files and folders it contains, and warns if it contains a git repository.
+- On macOS, quitting from the Dock doesn't ask about unsaved changes.
 
 ## 4. Git tab: changes (M11)
 - **Changed files** are grouped as Conflicts, Staged, Changes and New files. Selecting one shows its diff.
