@@ -15,9 +15,20 @@ export const queryKeys = {
     trusted: ["gitRepo", "trusted"] as const,
     repo: (projectPath: string) => ["gitRepo", projectPath] as const,
     refs: (projectPath: string) => ["gitRepo", projectPath, "refs"] as const,
+    historyStart: (projectPath: string, all: boolean) =>
+      ["gitRepo", projectPath, "historyStart", all] as const,
     changes: (projectPath: string) => ["gitRepo", projectPath, "changes"] as const,
     diff: (projectPath: string, key: string, original: string | null) =>
       ["gitRepo", projectPath, "diff", key, original] as const,
+  },
+  /** Commits never change, so a refresh of the repository doesn't read them again. */
+  gitObjects: {
+    log: (projectPath: string, start: readonly string[]) =>
+      ["gitObjects", projectPath, "log", start] as const,
+    commit: (projectPath: string, hash: string) =>
+      ["gitObjects", projectPath, "commit", hash] as const,
+    diff: (projectPath: string, hash: string, path: string | null) =>
+      ["gitObjects", projectPath, "diff", hash, path] as const,
   },
   /** Rust allowlist merged with SQLite metadata. */
   scanRoots: {

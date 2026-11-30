@@ -1,2 +1,2 @@
 // Public surface of the git feature.
-export { GitTab } from "./GitTab";
+export { GitTab, type GitView } from "./GitTab";

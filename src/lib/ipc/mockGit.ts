@@ -25,8 +25,25 @@ const PUSH_FAILS_KEY = "devlab.mock.pushFails";
 const SLOW_KEY = "devlab.mock.gitSlow";
 /** Set in localStorage: "diverged", "name" (another name on the remote), "long" (URL), or "many" (branches). */
 const REMOTE_KEY = "devlab.mock.gitRemote";
+/** Set in localStorage: the number of commits. */
+const HISTORY_KEY = "devlab.mock.history";
+/** Set in localStorage: only the first page of commits can be read. */
+const HISTORY_FAILS_KEY = "devlab.mock.historyFails";
 /** Set in localStorage: "merge" (with a conflict), "identity" (none) or "many" (changes). */
 const STATE_KEY = "devlab.mock.gitState";
+
+const hashOf = (index: number) => index.toString(16).padStart(8, "0").padEnd(40, "0");
+const indexOf = (hash: string) => parseInt(hash.slice(0, 8), 16);
+
+/** Commit 0 is the newest. Every tenth one merges a branch of one commit. */
+function parentsOf(index: number, size: number): string[] {
+  const position = index % 10;
+  const parents = { 0: [1, 3], 2: [2], 3: [2] }[position] ?? [1];
+  return parents
+    .map((step) => index + step)
+    .filter((parent) => parent < size)
+    .map(hashOf);
+}
 
 const LONG_URL = `https://example.com/${"folder/".repeat(30)}web-app.git`;
 
@@ -92,6 +109,7 @@ export function createMockGit() {
   };
 
   const state = () => localStorage.getItem(STATE_KEY);
+  const historySize = () => Number(localStorage.getItem(HISTORY_KEY) ?? 230);
   const visible = (): MockChange[] => {
     if (state() === "merge") return [change("src/fight.ts", { conflict: true }), ...changes];
     if (state() === "many") {
@@ -301,6 +319,71 @@ export function createMockGit() {
       local = [...local, name];
       current = name;
       return null;
+    },
+
+    historyStart(all: boolean) {
+      const label = (index: number, name: string, kind: string) => ({
+        hash: hashOf(index),
+        name,
+        kind,
+      });
+      if (historySize() === 0) return { start: [], labels: [], incomplete: false };
+      const first = all ? 0 : 1;
+      return {
+        start: [hashOf(first)],
+        labels: [
+          label(5, "v1.0", "tag"),
+          label(1, "origin/main", "remote"),
+          label(1, "v1.1", "tag"),
+          label(1, current, "branch"),
+          label(0, "fix/header", "branch"),
+        ],
+        incomplete: false,
+      };
+    },
+
+    log(start: string[], skip: number) {
+      if (skip > 0 && localStorage.getItem(HISTORY_FAILS_KEY) !== null) {
+        fail("TIMEOUT", "Git took too long.");
+      }
+      const size = historySize();
+      const first = indexOf(start[0] ?? "0") + skip;
+      const commits = Array.from(
+        { length: Math.max(Math.min(100, size - first), 0) },
+        (_, offset) => {
+          const index = first + offset;
+          return {
+            hash: hashOf(index),
+            parents: parentsOf(index, size),
+            author: "Mock User",
+            timeMs: Date.now() - index * 7_200_000,
+            subject: `Commit ${String(size - index)}`,
+          };
+        },
+      );
+      return { commits, more: first + commits.length < size };
+    },
+
+    commitInfo(hash: string) {
+      const index = indexOf(hash);
+      const size = historySize();
+      const time = Date.now() - index * 7_200_000;
+      return {
+        hash,
+        parents: parentsOf(index, size),
+        author: "Mock User <mock@example.com>",
+        committer: index % 2 === 0 ? "Mock User <mock@example.com>" : "Other <o@example.com>",
+        authorTimeMs: time,
+        commitTimeMs: time,
+        message: `Commit ${String(size - index)}\n\nWhy it was needed.`,
+        files: [
+          { path: "src/main.ts", original: null, kind: "modified" },
+          { path: "docs/renamed.md", original: "docs/first.md", kind: "renamed" },
+          { path: "src/long.ts", original: null, kind: "added" },
+          { path: "logo.png", original: null, kind: "modified" },
+        ],
+        totalFiles: 4,
+      };
     },
 
     trustedList: () => trusted,

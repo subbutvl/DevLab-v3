@@ -4,6 +4,7 @@
 use super::project_dir;
 use crate::error::{AppError, AppResult};
 use crate::git::changes::{self, Changes, Diff};
+use crate::git::history::{self, CommitInfo, LogPage, Start};
 use crate::git::write::{self, WriteLocks};
 use crate::security::roots::RootsStore;
 use crate::security::trusted::{self, Trusted, TrustedRepos};
@@ -61,6 +62,48 @@ pub async fn git_diff(
 ) -> AppResult<Diff> {
     let dir = repo_dir(&project, &roots)?;
     changes::diff(&dir, &path, original.as_deref(), staged).await
+}
+
+/// Where the history starts now, and the names of branches and tags.
+#[tauri::command]
+pub async fn git_history_start(
+    roots: State<'_, RootsStore>,
+    project: String,
+    all: bool,
+) -> AppResult<Start> {
+    history::start(&repo_dir(&project, &roots)?, all).await
+}
+
+/// One page of commits. `start` comes from `git_history_start`.
+#[tauri::command]
+pub async fn git_log(
+    roots: State<'_, RootsStore>,
+    project: String,
+    start: Vec<String>,
+    skip: usize,
+) -> AppResult<LogPage> {
+    history::log(&repo_dir(&project, &roots)?, &start, skip).await
+}
+
+#[tauri::command]
+pub async fn git_commit_info(
+    roots: State<'_, RootsStore>,
+    project: String,
+    hash: String,
+) -> AppResult<CommitInfo> {
+    history::commit(&repo_dir(&project, &roots)?, &hash).await
+}
+
+#[tauri::command]
+pub async fn git_commit_diff(
+    roots: State<'_, RootsStore>,
+    project: String,
+    hash: String,
+    path: String,
+    original: Option<String>,
+) -> AppResult<Diff> {
+    let dir = repo_dir(&project, &roots)?;
+    history::diff(&dir, &hash, &path, original.as_deref()).await
 }
 
 #[tauri::command]

@@ -8,7 +8,7 @@ export const GROUP_LABELS: Record<ChangeGroup, string> = {
 };
 
 /** A letter like in git, with a name for screen readers and the tooltip. */
-const KINDS: Record<ChangeKind, { letter: string; name: string; className: string }> = {
+export const KINDS: Record<ChangeKind, { letter: string; name: string; className: string }> = {
   added: { letter: "A", name: "added", className: "text-emerald-700 dark:text-emerald-400" },
   modified: { letter: "M", name: "modified", className: "text-amber-800 dark:text-amber-400" },
   deleted: { letter: "D", name: "deleted", className: "text-rose-700 dark:text-rose-400" },

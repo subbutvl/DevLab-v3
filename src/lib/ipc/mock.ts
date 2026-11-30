@@ -205,6 +205,16 @@ export function installMockIpc(): void {
             args["staged"] === true,
           );
         }
+        case "git_history_start":
+          return git.historyStart(args["all"] === true);
+        case "git_log":
+          return git.log(strings(args, "start"), Number(args["skip"]));
+        case "git_commit_info":
+          return git.commitInfo(str(args, "hash"));
+        case "git_commit_diff": {
+          const original = args["original"];
+          return git.diff(str(args, "path"), typeof original === "string" ? original : null, true);
+        }
         case "git_stage":
           return git.stage(str(args, "project"), strings(args, "paths"));
         case "git_unstage":

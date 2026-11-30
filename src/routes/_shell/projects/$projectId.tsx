@@ -5,6 +5,8 @@ import { ProjectDetailPage } from "@/features/projects/ProjectDetailPage";
 const searchSchema = z.object({
   /** No tab means Overview. */
   tab: z.enum(["files", "git"]).optional().catch(undefined),
+  /** In the Git tab. No view means the changes. */
+  view: z.enum(["history"]).optional().catch(undefined),
   /** The open file in the Files tab, relative to the project. */
   file: z.string().optional().catch(undefined),
   /** Opens that file ready for editing. */
@@ -18,6 +20,15 @@ export const Route = createFileRoute("/_shell/projects/$projectId")({
 
 function ProjectDetailRoute() {
   const { projectId } = Route.useParams();
-  const { tab = "overview", file = null, edit = false } = Route.useSearch();
-  return <ProjectDetailPage projectId={projectId} tab={tab} file={file} startEditing={edit} />;
+  const search = Route.useSearch();
+  const { tab = "overview", view = "changes", file = null, edit = false } = search;
+  return (
+    <ProjectDetailPage
+      projectId={projectId}
+      tab={tab}
+      gitView={view}
+      file={file}
+      startEditing={edit}
+    />
+  );
 }

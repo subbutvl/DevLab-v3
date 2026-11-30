@@ -148,6 +148,12 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Diffs are unified, with 18 px rows in mono and two columns of line numbers. Added lines have an emerald background and `+`, deleted lines a rose one and `-`, so color is never the only sign. Long lines scroll sideways.
 - The commit form is below the list, and takes up at most two thirds of the height. It says who commits, or why committing isn't possible. Errors are shown above the message, with the output and hand-off buttons, and can be closed.
 
+### Git history
+- The list takes up half of the width, with 28 px rows: graph, label, subject, author, date, short hash and a copy button. The author is hidden when the list is narrower than 512 px. It's a grid with one row in the tab order.
+- Graph columns are 12 px wide, with 1.5 px lines and 7 px dots. They use the workspace colors, only to tell lines apart. The graph is hidden from screen readers: the details name a commit's parents.
+- Branch, remote branch (cloud) and tag labels are outlined, in mono, with an icon that has an accessible name.
+- The details show the message, then the files, then the diff of one file. Each part scrolls on its own.
+
 ### File tree and code
 - Tree rows are 26 px high, with 12 px per level. Folders have an arrow, links have their own icon, and names are in mono. Ignored files are dimmed and in italics.
 - It follows the ARIA tree pattern: one row is in the tab order, arrow keys move, and typing finds a name.

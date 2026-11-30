@@ -12,6 +12,7 @@
 //! git splits at the first `=`, so a filter named `a=b` would escape its override.
 
 pub mod changes;
+pub mod history;
 pub mod process;
 pub mod refs;
 pub mod sync;

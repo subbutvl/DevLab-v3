@@ -7,12 +7,13 @@ export interface CopyButtonProps {
   /** For example "Copy path". */
   label: string;
   text: string;
+  tabIndex?: number;
 }
 
 const COPIED_MS = 1_500;
 
 /** Copies a text and shows a check mark for a moment. */
-export function CopyButton({ label, text }: CopyButtonProps) {
+export function CopyButton({ label, text, tabIndex }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export function CopyButton({ label, text }: CopyButtonProps) {
     <Button
       variant="ghost"
       size="icon-xs"
+      tabIndex={tabIndex}
       title={copied ? "Copied" : label}
       aria-label={copied ? "Copied" : label}
       onClick={() => {

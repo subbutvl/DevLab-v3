@@ -21,6 +21,8 @@ import { GitError } from "./GitError";
 import { useRefs, useSync } from "./useSync";
 
 export interface SyncBarProps {
+  /** Chooses what is shown below. */
+  views: ReactNode;
   projectPath: string;
   changes: RepoChanges;
   /** A git action is running. */
@@ -35,7 +37,7 @@ type Question =
 
 /** The branch, how it compares with the remote, and fetch, pull and push. */
 export function SyncBar(props: SyncBarProps) {
-  const { projectPath, changes, busy, onRefresh, onChanged, handOff } = props;
+  const { views, projectPath, changes, busy, onRefresh, onChanged, handOff } = props;
   const query = useRefs(projectPath);
   const sync = useSync(projectPath, onChanged);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -81,6 +83,7 @@ export function SyncBar(props: SyncBarProps) {
   return (
     <div className="flex shrink-0 flex-col border-b">
       <div className="flex min-h-11 items-center gap-2 px-3 py-1.5">
+        {views}
         <Button
           variant="outline"
           size="sm"
@@ -121,7 +124,7 @@ export function SyncBar(props: SyncBarProps) {
           variant="ghost"
           size="icon-sm"
           title="Refresh"
-          aria-label="Refresh the changes"
+          aria-label="Refresh"
           onClick={onRefresh}
         >
           <RotateCcw aria-hidden />
