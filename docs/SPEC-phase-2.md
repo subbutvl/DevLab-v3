@@ -75,6 +75,11 @@ Details:
 - **Diff:** read-only and unified, with line numbers, up to 1 MB or 5,000 lines. Larger and binary files say so instead. Images aren't compared.
 - **Commit:** a message (required) and an optional description. It commits only what is staged, and hooks and signing run as usual. If a hook fails, its output is shown and the message is kept.
 - Committing is disabled, with the reason and a hand-off, when nothing is staged, there are conflicts, a merge or rebase is in progress, or no name and email are set up.
+- **The list** holds up to 5,000 changes. If there are more, it says so, and whole groups can't be staged. Repositories inside this one are listed but can't be staged.
+- **Keyboard:** arrow keys, Home and End move, Enter shows the diff, and Space stages or unstages (on a heading, the whole group). The focus then goes to the next file of the group, so Space can be pressed again. If it was the group's last file, the focus follows it. Ctrl/Cmd+Enter commits.
+- **Refresh:** when the tab opens, when the window gets the focus, after every action, and with a button. A commit also updates the project's status.
+- **Trust:** the first action asks (§1.3). If the user cancels, nothing changes and the message is kept.
+- A commit message that isn't committed yet is kept for each project until DevLab closes.
 - If a filter (such as Git LFS) that Phase 1 turns off when reading would change what gets staged, staging uses the trusted repository's own settings, like a terminal does.
 
 ## 5. Remotes and branches (M12)

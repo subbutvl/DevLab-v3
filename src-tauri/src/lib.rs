@@ -16,6 +16,7 @@ mod unsaved;
 
 use launch::custom::CustomApps;
 use security::roots::RootsStore;
+use security::trusted::TrustedRepos;
 use tauri::{Emitter, Manager};
 
 /// Builds and runs the app.
@@ -31,6 +32,8 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));
             app.manage(CustomApps::load(data_dir.join("apps.json")));
+            app.manage(TrustedRepos::load(data_dir.join("trusted-repos.json")));
+            app.manage(git::write::WriteLocks::default());
             app.manage(unsaved::Unsaved::default());
             app.manage(commands::scan::ScanRegistry::default());
             app.manage(commands::git::GitLimiter::default());
@@ -68,6 +71,14 @@ pub fn run() {
             commands::files::files_set_unsaved,
             commands::git::git_version,
             commands::git::git_summary,
+            commands::git_changes::git_changes,
+            commands::git_changes::git_diff,
+            commands::git_changes::git_stage,
+            commands::git_changes::git_unstage,
+            commands::git_changes::git_commit,
+            commands::git_changes::git_trust,
+            commands::git_changes::git_trusted_list,
+            commands::git_changes::git_untrust,
             commands::links::link_open,
             commands::project::project_locate,
             commands::project::project_inspect,

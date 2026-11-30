@@ -34,6 +34,8 @@ export function useProjectActions({ workspaces, onConfirmed }: ProjectActionsOpt
   actions: ProjectActions;
   /** Projects being refreshed. */
   refreshing: ReadonlySet<string>;
+  /** Refreshes a project without saying that it worked. */
+  refreshQuietly: (project: Project) => void;
   /** Render this: it's the dialog that is open, if any. */
   dialogs: ReactNode;
 } {
@@ -70,7 +72,9 @@ export function useProjectActions({ workspaces, onConfirmed }: ProjectActionsOpt
         },
       );
     },
-    refresh: refresh.start,
+    refresh: (project) => {
+      refresh.start(project);
+    },
     setFlag: (projects, flag, value) => {
       setFlag.mutate({ ids: idsOf(projects), flag, value });
     },
@@ -160,5 +164,12 @@ export function useProjectActions({ workspaces, onConfirmed }: ProjectActionsOpt
     }
   };
 
-  return { actions, refreshing: refresh.refreshing, dialogs: renderDialog() };
+  return {
+    actions,
+    refreshing: refresh.refreshing,
+    refreshQuietly: (project) => {
+      refresh.start(project, { quiet: true });
+    },
+    dialogs: renderDialog(),
+  };
 }

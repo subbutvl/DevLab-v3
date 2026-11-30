@@ -4,6 +4,7 @@ use super::blocking;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch::{self, custom::CustomApps};
 use crate::security::roots::RootsStore;
+use crate::security::trusted::TrustedRepos;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
 
@@ -31,10 +32,15 @@ pub async fn data_folder_reveal(app: AppHandle) -> AppResult<()> {
     .await
 }
 
-/// The Rust half of "Reset all data": forgets every scan root and custom program. It only
-/// takes permissions away. The webview clears the database.
+/// The Rust half of "Reset all data": forgets every scan root, custom program and
+/// trusted repository. It only takes permissions away. The webview clears the database.
 #[tauri::command]
-pub fn data_reset(roots: State<'_, RootsStore>, apps: State<'_, CustomApps>) -> AppResult<()> {
+pub fn data_reset(
+    roots: State<'_, RootsStore>,
+    apps: State<'_, CustomApps>,
+    trusted: State<'_, TrustedRepos>,
+) -> AppResult<()> {
+    trusted.clear()?;
     roots.clear()?;
     apps.clear()
 }

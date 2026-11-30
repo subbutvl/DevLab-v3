@@ -3,3 +3,5 @@
 pub mod json_file;
 pub mod paths;
 pub mod roots;
+pub mod text;
+pub mod trusted;

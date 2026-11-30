@@ -4,7 +4,7 @@ import { ProjectDetailPage } from "@/features/projects/ProjectDetailPage";
 
 const searchSchema = z.object({
   /** No tab means Overview. */
-  tab: z.enum(["files"]).optional().catch(undefined),
+  tab: z.enum(["files", "git"]).optional().catch(undefined),
   /** The open file in the Files tab, relative to the project. */
   file: z.string().optional().catch(undefined),
   /** Opens that file ready for editing. */

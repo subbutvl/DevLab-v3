@@ -103,14 +103,14 @@ export function useRefreshProject() {
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(new Set());
 
-  const start = (project: Project) => {
+  const start = (project: Project, { quiet = false } = {}) => {
     if (refreshing.has(project.id)) return;
     setRefreshing((current) => new Set([...current, project.id]));
     refreshProject(project)
       .then(
         (outcome) => {
           if (outcome === "missing") toast.warning(`The folder of ${project.name} is missing`);
-          else toast.success(`Refreshed ${project.name}`);
+          else if (!quiet) toast.success(`Refreshed ${project.name}`);
         },
         (error: unknown) => {
           toastError(`Couldn't refresh ${project.name}`, error);
