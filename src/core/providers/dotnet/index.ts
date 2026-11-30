@@ -65,5 +65,6 @@ export const dotnetProvider: StackProvider = {
   priority: 20,
   markers: ["*.sln", "*.slnx", "*.csproj", "*.fsproj", "global.json"],
   artifactDirs: ["bin", "obj"],
+  iconFor: () => "dotnet",
   detect,
 };

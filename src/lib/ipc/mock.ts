@@ -5,7 +5,8 @@ import { handleMockSql } from "./mockSql";
  * Fake backend for `pnpm dev` (browser only) and Playwright. Mirrors the Rust commands
  * in src-tauri/src/commands/ with an in-memory allowlist and a tiny fake file system.
  * It starts with no scan roots, like a fresh install, so the app opens on onboarding.
- * The first "Add folder" adds /mock/projects, which holds two mock projects.
+ * The first "Add folder" adds /mock/projects, which holds two mock projects. The second
+ * adds /mock/many, which holds 1,000 (SPEC-phase-1.md §12, criterion 8).
  */
 
 interface MockRoot {
@@ -65,7 +66,9 @@ export function installMockIpc(): void {
           const root =
             added === 1
               ? { id: "mock-root", path: "/mock/projects" }
-              : { id: `mock-root-${added}`, path: `/mock/added-${added}` };
+              : added === 2
+                ? { id: "mock-many", path: "/mock/many" }
+                : { id: `mock-root-${added}`, path: `/mock/added-${added}` };
           roots = [...roots, root];
           return root;
         }
@@ -102,7 +105,15 @@ export function installMockIpc(): void {
                       dirMtimeMs: now - 2 * HOUR,
                     },
                   ]
-                : [],
+                : root.id === "mock-many"
+                  ? Array.from({ length: 1_000 }, (_, index) => ({
+                      rootId: root.id,
+                      path: `${root.path}/project-${String(index + 1).padStart(4, "0")}`,
+                      markersFound: [],
+                      hasGit: true,
+                      dirMtimeMs: now - (index + 100) * 24 * HOUR,
+                    }))
+                  : [],
             ),
           };
         }

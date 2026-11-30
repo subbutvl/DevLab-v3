@@ -23,6 +23,8 @@ export interface StackProvider {
   markers: string[];
   /** Build-output folders, relative to each stack root. Skipped while scanning. */
   artifactDirs: string[];
+  /** Icon for a detected stack: the base name of a pair in public/stack-icons/. */
+  iconFor(stack: StackInfo): string;
   /** Details for every stack of this kind in the project, or null if there are none. */
   detect(ctx: DetectContext): Promise<StackInfo[] | null>;
 }

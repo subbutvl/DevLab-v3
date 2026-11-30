@@ -22,6 +22,7 @@ DevLab should look and feel like a **professional developer tool**: dense, calm,
 | `text-caption` | 11 / 14 | 400–500 | Metadata, hints, table headers (uppercase, tracking 0.05em) |
 | `text-micro` | 10 / 12 | 600 | Badges (`NEW`, `MISSING`), counts |
 
+- The type scale is also listed in `src/lib/utils/cn.ts`. Add new sizes there too: otherwise `cn()` takes them for text colors and drops the real color.
 - Fonts: **Geist Variable** (sans), **Geist Mono Variable** (mono), bundled locally (no network fonts).
 - Numbers in tables use `tabular-nums`.
 
@@ -66,7 +67,7 @@ Never use color alone: every colored dot comes with a label or tooltip.
 
 ### Iconography
 - **lucide-react**, 14 px in dense controls, 16 px in buttons and navigation; stroke 1.75–2.
-- **Stack icons:** `tech-stack-icons` (React, Next.js, Angular, Vue, Svelte, Node.js, Electron, .NET, C#, Rust, Tauri), 16 px. A generic folder icon for "Other".
+- **Stack icons:** SVG files in `public/stack-icons/` (a light and a dark version each), 16 px, shown with `<img>` by `StackIcons`. They are copied from `tech-stack-icons` (MIT) because that package is one 9 MB file that can't be tree-shaken. Each stack provider chooses its icon (`iconFor`). A generic folder icon for "Other".
 
 ### Motion
 - 120–150 ms ease-out for hover and press, 200 ms for drawers, dialogs and accordions.

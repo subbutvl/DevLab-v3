@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ScanRoot } from "@/core/types";
 import type { SqlClient } from "./client";
+import { queueWrite } from "./writeQueue";
 
 export const DEFAULT_MAX_DEPTH = 4;
 
@@ -36,8 +37,21 @@ export async function listScanRoots(db: SqlClient): Promise<ScanRootWithCount[]>
 /**
  * Makes SQLite match Rust's allowlist (ADR-0004): adds metadata for new roots and drops
  * metadata for roots that are no longer allowed. Their projects stay, marked "root removed".
+ *
+ * `readAllowed` runs inside the write queue, so each sync uses a newer allowlist than the
+ * one before it. A list read earlier could undo a folder added in the meantime.
  */
-export async function syncScanRoots(
+export function syncScanRoots(
+  db: SqlClient,
+  readAllowed: () => Promise<readonly { id: string; path: string }[]>,
+  now: string,
+): Promise<void> {
+  return queueWrite(async () => {
+    await syncScanRootsNow(db, await readAllowed(), now);
+  });
+}
+
+async function syncScanRootsNow(
   db: SqlClient,
   allowed: readonly { id: string; path: string }[],
   now: string,
@@ -54,7 +68,7 @@ export async function syncScanRoots(
     }
   }
   for (const id of known) {
-    if (!allowedIds.has(id)) await detachScanRoot(db, id, { removeProjects: false });
+    if (!allowedIds.has(id)) await detachScanRootNow(db, id, { removeProjects: false });
   }
 }
 
@@ -71,8 +85,22 @@ export async function markScanned(
 /**
  * Drops a root's metadata. Its projects are either kept (root_id cleared, shown as
  * "root removed") or removed from DevLab. Folders on disk are never touched.
+ *
+ * `revoke` takes the root off Rust's allowlist first. It runs in the same queued step:
+ * otherwise a sync in between would keep the projects whatever `removeProjects` says.
  */
-export async function detachScanRoot(
+export function detachScanRoot(
+  db: SqlClient,
+  id: string,
+  options: { removeProjects: boolean; revoke?: () => Promise<void> },
+): Promise<void> {
+  return queueWrite(async () => {
+    await options.revoke?.();
+    await detachScanRootNow(db, id, options);
+  });
+}
+
+async function detachScanRootNow(
   db: SqlClient,
   id: string,
   options: { removeProjects: boolean },

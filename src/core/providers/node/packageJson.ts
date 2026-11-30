@@ -76,6 +76,21 @@ export function detectFramework(dependencies: Dependency[]): string {
   return FRAMEWORKS.find(([dependency]) => names.has(dependency))?.[1] ?? "Node.js";
 }
 
+const FRAMEWORK_ICONS: Readonly<Record<string, string>> = {
+  Electron: "electron",
+  "Next.js": "nextjs",
+  Nuxt: "nuxt",
+  Angular: "angular",
+  SvelteKit: "svelte",
+  Svelte: "svelte",
+  Vue: "vue",
+  React: "react",
+};
+
+export function frameworkIcon(framework: string | null): string {
+  return FRAMEWORK_ICONS[framework ?? ""] ?? "nodejs";
+}
+
 /** Lockfile → package manager, in priority order. */
 export const LOCKFILES: readonly [file: string, manager: string][] = [
   ["pnpm-lock.yaml", "pnpm"],

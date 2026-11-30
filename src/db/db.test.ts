@@ -90,10 +90,11 @@ describe("scan roots", () => {
   it("follows Rust's allowlist", async () => {
     await syncScanRoots(
       db,
-      [
-        { id: "a", path: "/a" },
-        { id: "b", path: "/b" },
-      ],
+      () =>
+        Promise.resolve([
+          { id: "a", path: "/a" },
+          { id: "b", path: "/b" },
+        ]),
       NOW,
     );
     expect((await listScanRoots(db)).map((root) => [root.id, root.maxDepth])).toEqual([
@@ -102,7 +103,7 @@ describe("scan roots", () => {
     ]);
 
     await markScanned(db, ["a"], NOW);
-    await syncScanRoots(db, [{ id: "a", path: "/a" }], NOW);
+    await syncScanRoots(db, () => Promise.resolve([{ id: "a", path: "/a" }]), NOW);
     const roots = await listScanRoots(db);
     expect(roots).toHaveLength(1);
     expect(roots[0]?.lastScannedAt).toBe(NOW);
@@ -110,7 +111,7 @@ describe("scan roots", () => {
 
   it("keeps or removes a detached root's projects", async () => {
     const workspace = await ensureDefaultWorkspace(db, NOW);
-    await syncScanRoots(db, [{ id: "root-1", path: "/r" }], NOW);
+    await syncScanRoots(db, () => Promise.resolve([{ id: "root-1", path: "/r" }]), NOW);
     await importProjects(db, [{ draft: draft("/r/a"), workspaceId: workspace.id }], NOW);
 
     await detachScanRoot(db, "root-1", { removeProjects: false });
@@ -219,7 +220,7 @@ describe("projects", () => {
 
   it("counts projects per workspace and root", async () => {
     const workspace = await ensureDefaultWorkspace(db, NOW);
-    await syncScanRoots(db, [{ id: "root-1", path: "/r" }], NOW);
+    await syncScanRoots(db, () => Promise.resolve([{ id: "root-1", path: "/r" }]), NOW);
     await importProjects(db, [{ draft: draft("/r/a"), workspaceId: workspace.id }], NOW);
     expect((await listWorkspaces(db))[0]?.projectCount).toBe(1);
     expect((await listScanRoots(db))[0]?.projectCount).toBe(1);

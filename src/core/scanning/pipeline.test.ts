@@ -54,6 +54,7 @@ describe("detectProject", () => {
       priority: 99,
       markers: ["x"],
       artifactDirs: [],
+      iconFor: () => "nodejs",
       detect: () => Promise.reject(new Error("parse failed")),
     };
     const draft = await detectProject(candidate("/p"), memoryIO({}), [broken]);

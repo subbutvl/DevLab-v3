@@ -2,7 +2,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { z } from "zod";
 
 /** Actions sent by the native app menu (src-tauri/src/menu.rs). */
-export const menuActionSchema = z.enum(["settings"]);
+export const menuActionSchema = z.enum(["settings", "rescan"]);
 export type MenuAction = z.infer<typeof menuActionSchema>;
 
 export const MENU_EVENT = "menu://action";

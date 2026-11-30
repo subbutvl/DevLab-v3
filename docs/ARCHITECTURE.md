@@ -68,6 +68,7 @@ DevLab-v3/
 │   ├── core/                   # PURE TypeScript domain logic — no React, no Tauri imports
 │   │   ├── providers/          # stack providers: node/, dotnet/, tauri/ + registry
 │   │   ├── scanning/           # turns scan candidates into projects
+│   │   ├── projects/           # dashboard filters, sorting and saved views
 │   │   ├── activity/           # status buckets
 │   │   ├── kits/               # Phase 3: placeholders, manifest, drift
 │   │   └── types.ts
@@ -153,6 +154,9 @@ How the database is used:
 - `devlab.db` lives in the app config folder (the same folder as `roots.json` on Windows and macOS). Rust preloads it (`plugins.sql.preload` in `tauri.conf.json`); the webview may only `select` and `execute` on it.
 - Repositories take a `SqlClient` (`execute`, `select`, `$1` placeholders). The app uses the Tauri plugin (`src/lib/ipc/sql.ts`); tests and the browser mock use sql.js (`src/lib/ipc/sqljs.ts`). Every row is parsed with zod; JSON columns fall back to empty values when corrupt.
 - Migrations run on first use (`getDb()`). Each one is a single multi-statement `execute` wrapped in `BEGIN…COMMIT`, because separate `execute` calls may run on different pooled connections. For the same reason, multi-step writes (import, rescan) aren't one transaction; they're written to be safe to retry (an import skips paths that already exist).
+- **Write queue** (`src/db/writeQueue.ts`): writes that take several statements (import, rescan, moving or removing projects, deleting a workspace, syncing or removing scan roots) run one after another, so they can't mix. Queued functions must not call each other, because that would deadlock. Anything a queued write depends on must be read **inside** the queue: `syncScanRoots` reads Rust's allowlist there, because an older copy could undo a folder added in the meantime.
+- **Foreign keys** are enforced by the plugin's driver (sqlx), so child rows are deleted first. The sql.js client turns them on too, so tests behave like the app.
+- `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`ui.activeWorkspaceId`, `ui.projectView.<scope>`).
 - `projects.is_new` marks the latest import into a workspace; each import clears it for the other projects in its target workspaces.
 
 ## Stack providers
@@ -169,6 +173,8 @@ interface StackProvider {
   markers: string[];
   /** Folders this stack produces, relative to each stack root; skipped while scanning and shown as artifacts. */
   artifactDirs: string[];
+  /** Icon for a detected stack: a file pair in public/stack-icons/. */
+  iconFor(stack: StackInfo): string;
   /** Given the marker files found in a project, return details for this stack, or null. */
   detect(ctx: DetectContext): Promise<StackInfo[] | null>;
 }
@@ -289,6 +295,7 @@ Harvest uses the stored project list plus `fs_read_text`. Grouping uses the norm
 5. **Webview hardening:** a strict CSP; the markdown renderer has raw HTML disabled; links open in the system browser through `opener`; remote images are blocked by default (a setting can allow them).
 6. **Secrets:** GitHub tokens live only in the OS keychain and are used only from Rust; they never reach the webview.
 7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus `sql:allow-select` / `sql:allow-execute`, window-state and opener. It is **not** granted `sql:allow-load`: `load` joins its argument onto the app folder, so an absolute path would let the webview create a database anywhere. Only the preloaded `devlab.db` is usable. The dialog plugin is used from Rust only (`roots_add`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
+8. **File drops:** `dragDropEnabled` is off in `tauri.conf.json`, because Tauri's own handler blocks HTML5 drag and drop on Windows (needed to reorder workspaces). `src/main.tsx` therefore ignores dropped files, which would otherwise replace the app.
 
 **Known gap:** with `execute` granted, a compromised webview could run SQLite `ATTACH DATABASE '<path>'`, which creates a file at an arbitrary path. The CSP (no remote scripts, no raw HTML) is the mitigation today. If that is not enough, replace the plugin's `execute`/`select` with DevLab Rust commands that open the database with attaching disabled (`SQLITE_LIMIT_ATTACHED = 0`).
 

@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { onMenuAction, type MenuAction } from "@/lib/ipc/menu";
+import { useScanStore } from "@/lib/stores/scan";
 
 /** Routes native app-menu actions (src-tauri/src/menu.rs) to the UI. */
 export function useMenuActions(): void {
@@ -11,6 +12,7 @@ export function useMenuActions(): void {
     let unlisten: (() => void) | undefined;
 
     const handlers: Record<MenuAction, () => void> = {
+      rescan: useScanStore.getState().requestRescan,
       settings: () => {
         void navigate({ to: "/settings/$section", params: { section: "general" } });
       },

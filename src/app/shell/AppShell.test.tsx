@@ -27,7 +27,7 @@ describe("app shell", () => {
     const { router } = await renderApp("/");
 
     expect(router.state.location.pathname).toBe("/projects");
-    expect(screen.getByRole("heading", { level: 1, name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "All projects" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getByRole("link", { name: "Projects" })).toHaveAttribute(
       "aria-current",

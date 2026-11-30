@@ -1,12 +1,10 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ScanRootWithCount } from "@/db/scanRoots";
 import { formatErrorDetails } from "@/lib/ipc/errors";
 import { pluralize } from "@/lib/utils/format";
-import { useImportTargets } from "./queries";
-import { ReviewTable } from "./ReviewTable";
+import { ReviewStep } from "./ReviewStep";
 import { ScanProgressView } from "./ScanProgressView";
 import { useScanImport } from "./useScanImport";
 
@@ -19,10 +17,9 @@ export interface ScanImportFlowProps {
   onCancel: () => void;
 }
 
-/** Scan → review → import. Used by onboarding and Settings → Scan roots. */
+/** Scan → review → import. Used by onboarding, "Add projects" and Settings → Scan roots. */
 export function ScanImportFlow({ roots, onDone, onCancel }: ScanImportFlowProps) {
   const { state, start, cancel, runImport } = useScanImport();
-  const targets = useImportTargets();
   const [initialRoots] = useState(roots);
 
   useEffect(() => {
@@ -92,39 +89,14 @@ export function ScanImportFlow({ roots, onDone, onCancel }: ScanImportFlowProps)
           </div>
         );
       }
-      if (targets.isError) {
-        return (
-          <p role="alert" className="text-small text-destructive">
-            Couldn't load workspaces: {targets.error.message}
-          </p>
-        );
-      }
-      if (!targets.data) {
-        return <p className="text-small text-muted-foreground">Loading workspaces…</p>;
-      }
       return (
-        <div className="flex min-h-0 flex-col gap-2">
-          <p className="text-small text-muted-foreground">
-            Found {pluralize(state.drafts.length, "new project")}. Uncheck any you don't want in
-            DevLab.
-          </p>
-          <ReviewTable
-            drafts={state.drafts}
-            roots={initialRoots}
-            workspaces={targets.data}
-            importing={state.importing}
-            onCancel={onCancel}
-            onImport={(items) => {
-              runImport(items).then(
-                (count) => {
-                  toast.success(`Imported ${pluralize(count, "project")}`);
-                  onDone(count);
-                },
-                () => undefined, // shown by the error state
-              );
-            }}
-          />
-        </div>
+        <ReviewStep
+          review={state}
+          roots={initialRoots}
+          runImport={runImport}
+          onDone={onDone}
+          onCancel={onCancel}
+        />
       );
     }
   }

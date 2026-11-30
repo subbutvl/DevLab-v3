@@ -1,5 +1,8 @@
-// Public surface of the scan-import feature (used by onboarding and settings).
+// Public surface of the scan-import feature.
+export { AddProjectsDialog } from "./AddProjectsDialog";
 export { fetchScanRoots } from "./api";
 export { FolderList } from "./FolderList";
 export { useAddScanRoot, useRemoveScanRoot, useScanRoots } from "./queries";
+export { RescanController } from "./RescanController";
 export { ScanImportFlow } from "./ScanImportFlow";
+export { ScanStatus } from "./ScanStatus";
