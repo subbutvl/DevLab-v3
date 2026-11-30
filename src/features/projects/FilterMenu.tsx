@@ -27,7 +27,7 @@ export function FilterMenu({ label, options, selected, onChange }: FilterMenuPro
     ...options,
     ...selected
       .filter((value) => !options.some((option) => option.value === value))
-      .map((value) => ({ value, label: value, count: 0 })),
+      .map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1), count: 0 })),
   ];
 
   return (

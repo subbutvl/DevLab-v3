@@ -1,9 +1,11 @@
 import { columnVisibilityFeature, createColumnHelper, tableFeatures } from "@tanstack/react-table";
 import { Pin } from "lucide-react";
+import { GitIndicator } from "@/components/common/GitIndicator";
 import { StackIcons } from "@/components/common/StackIcons";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { WorkspaceDot } from "@/components/common/WorkspaceDot";
 import { relativeTo } from "@/core/paths";
-import { primaryFramework, type ProjectColumnId } from "@/core/projects/view";
+import { primaryFramework, type ProjectColumnId, type StatusOf } from "@/core/projects/view";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils/format";
@@ -16,7 +18,9 @@ export const COLUMN_LABELS: Record<ProjectColumnId, string> = {
   name: "Name",
   stacks: "Stacks",
   framework: "Framework",
-  modified: "Modified",
+  git: "Git",
+  activity: "Activity",
+  status: "Status",
   workspace: "Workspace",
   artifacts: "Artifacts",
   path: "Path",
@@ -27,7 +31,9 @@ export const COLUMN_WIDTHS: Record<ProjectColumnId, { min: number; grow: number 
   name: { min: 240, grow: 3 },
   stacks: { min: 96, grow: 0 },
   framework: { min: 120, grow: 1 },
-  modified: { min: 96, grow: 0 },
+  git: { min: 144, grow: 1 },
+  activity: { min: 96, grow: 0 },
+  status: { min: 96, grow: 0 },
   workspace: { min: 120, grow: 1 },
   artifacts: { min: 160, grow: 1 },
   path: { min: 200, grow: 2 },
@@ -39,9 +45,10 @@ export interface ProjectColumnsInput {
   workspaces: ReadonlyMap<string, WorkspaceWithCount>;
   /** Scan root id → path, for relative paths. */
   rootPaths: ReadonlyMap<string, string>;
+  statusOf: StatusOf;
 }
 
-export function createProjectColumns({ workspaces, rootPaths }: ProjectColumnsInput) {
+export function createProjectColumns({ workspaces, rootPaths, statusOf }: ProjectColumnsInput) {
   return helper.columns([
     helper.display({
       id: "name",
@@ -81,15 +88,30 @@ export function createProjectColumns({ workspaces, rootPaths }: ProjectColumnsIn
       cell: ({ row }) => <span className="truncate">{primaryFramework(row.original) ?? "—"}</span>,
     }),
     helper.display({
-      id: "modified",
-      cell: ({ row }) => (
+      id: "git",
+      cell: ({ row }) => <GitIndicator project={row.original} />,
+    }),
+    helper.display({
+      id: "activity",
+      cell: ({ row: { original: project } }) => (
         <span
           className="truncate text-muted-foreground tabular-nums"
-          title={formatDateTime(row.original.dirModifiedAt)}
+          title={
+            project.lastActivityAt === null
+              ? "Not checked yet"
+              : `${formatDateTime(project.lastActivityAt)} (from ${project.activitySource ?? "files"})`
+          }
         >
-          {formatRelativeTime(row.original.dirModifiedAt)}
+          {formatRelativeTime(project.lastActivityAt)}
         </span>
       ),
+    }),
+    helper.display({
+      id: "status",
+      cell: ({ row }) => {
+        const status = statusOf(row.original);
+        return status ? <StatusBadge status={status} /> : "—";
+      },
     }),
     helper.display({
       id: "workspace",

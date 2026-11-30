@@ -1,5 +1,6 @@
 import { ArrowDownUp, Columns3, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { STATUS_LABELS } from "@/components/common/statusLabels";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,10 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { PROJECT_STATUSES } from "@/core/activity/status";
 import {
   OTHER_STACK,
+  type filterOptions,
   PROJECT_SORT_KEYS,
-  type FilterOption,
   type ProjectColumnId,
   type ProjectView,
 } from "@/core/projects/view";
@@ -27,7 +29,8 @@ export interface ProjectsToolbarProps {
   onSearchChange: (search: string) => void;
   view: ProjectView;
   onViewChange: (changes: Partial<ProjectView>) => void;
-  options: { stacks: FilterOption[]; frameworks: FilterOption[] };
+  options: ReturnType<typeof filterOptions>;
+  showDirtyFilter: boolean;
   /** Columns that exist in this scope ("Workspace" only exists in "All projects"). */
   columns: readonly ProjectColumnId[];
   isFiltered: boolean;
@@ -112,6 +115,29 @@ export function ProjectsToolbar(props: ProjectsToolbarProps) {
           onViewChange({ frameworks });
         }}
       />
+      <FilterMenu
+        label="Status"
+        options={options.statuses.map((option) => ({
+          ...option,
+          label: STATUS_LABELS[option.value],
+        }))}
+        selected={view.statuses}
+        onChange={(statuses) => {
+          onViewChange({ statuses: PROJECT_STATUSES.filter((item) => statuses.includes(item)) });
+        }}
+      />
+      {props.showDirtyFilter ? (
+        <Button
+          variant={view.dirtyOnly ? "secondary" : "outline"}
+          aria-pressed={view.dirtyOnly}
+          title="Only projects with uncommitted changes"
+          onClick={() => {
+            onViewChange({ dirtyOnly: !view.dirtyOnly });
+          }}
+        >
+          Uncommitted
+        </Button>
+      ) : null}
       {props.isFiltered ? (
         <Button variant="ghost" onClick={props.onReset}>
           <X aria-hidden />
@@ -132,7 +158,7 @@ export function ProjectsToolbar(props: ProjectsToolbarProps) {
               value={view.sort.key}
               onValueChange={(value) => {
                 const key = PROJECT_SORT_KEYS.find((item) => item === value);
-                if (key) onViewChange({ sort: { key, desc: key === "modified" } });
+                if (key) onViewChange({ sort: { key, desc: key === "activity" } });
               }}
             >
               {sortKeys.map((key) => (
@@ -148,7 +174,7 @@ export function ProjectsToolbar(props: ProjectsToolbarProps) {
                 onViewChange({ sort: { ...view.sort, desc } });
               }}
             >
-              {view.sort.key === "modified" ? "Newest first" : "Descending"}
+              {view.sort.key === "activity" ? "Newest first" : "Descending"}
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>

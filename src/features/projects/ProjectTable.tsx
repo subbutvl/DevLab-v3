@@ -36,19 +36,22 @@ export interface ProjectTableProps extends ProjectColumnsInput {
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
   actions: ProjectActions;
+  /** Projects being refreshed; their rows show a spinner. */
+  refreshing: ReadonlySet<string>;
 }
 
 /** The virtualized project grid (SPEC-phase-1.md §4). */
 export function ProjectTable(props: ProjectTableProps) {
-  const { projects, visibleColumns, workspaces, rootPaths, selected, onSelectedChange } = props;
+  const { projects, visibleColumns, selected, onSelectedChange } = props;
+  const { workspaces, rootPaths, statusOf } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** Set when a key moved the active row: focus it once it is rendered. */
   const focusPending = useRef(false);
 
   const columns = useMemo(
-    () => createProjectColumns({ workspaces, rootPaths }),
-    [workspaces, rootPaths],
+    () => createProjectColumns({ workspaces, rootPaths, statusOf }),
+    [workspaces, rootPaths, statusOf],
   );
   const columnVisibility = useMemo(
     () => Object.fromEntries(PROJECT_COLUMNS.map((id) => [id, visibleColumns.includes(id)])),
@@ -188,6 +191,7 @@ export function ProjectTable(props: ProjectTableProps) {
                 project={project}
                 index={item.index}
                 selected={isSelected}
+                refreshing={props.refreshing.has(project.id)}
                 active={item.index === activeIndex}
                 targets={isSelected ? selectedProjects : [project]}
                 actions={props.actions}

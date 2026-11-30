@@ -1,7 +1,8 @@
+import initSqlJs from "sql.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import type { ProjectDraft } from "@/core/types";
-import { makeStack } from "@/test/factories";
+import { makeDraft as draft, makeGit, makeStack } from "@/test/factories";
+import { createSqlJsClient } from "@/lib/ipc/sqljs";
 import { createTestDb } from "@/test/memoryDb";
 import type { SqlClient } from "./client";
 import {
@@ -11,7 +12,11 @@ import {
   listProjects,
   moveProjects,
   removeProjects,
+  saveActivities,
+  saveRefreshedProject,
 } from "./projects";
+import { MIGRATIONS } from "./migrations";
+import { runMigrations } from "./migrate";
 import { getSetting, setSetting, settingKeys } from "./settings";
 import {
   createWorkspace,
@@ -23,19 +28,6 @@ import {
 } from "./workspaces";
 
 const NOW = "2026-02-01T10:00:00.000Z";
-
-const draft = (name: string): ProjectDraft => ({
-  rootId: "r",
-  path: `/r/${name}`,
-  name,
-  description: "",
-  stacks: [makeStack()],
-  primaryStack: "node",
-  hasGit: false,
-  dirModifiedAt: null,
-  artifacts: [],
-  detectionErrors: [],
-});
 
 let db: SqlClient;
 let work: string;
@@ -150,6 +142,80 @@ describe("moving and removing projects", () => {
   it("enforces foreign keys like the real database", async () => {
     await importInto(work, "a");
     await expect(db.execute("DELETE FROM projects")).rejects.toThrow(/FOREIGN KEY/i);
+  });
+});
+
+describe("activity", () => {
+  const activity = {
+    hasGit: true,
+    git: makeGit({ dirtyCount: 2, lastCommitAt: NOW }),
+    gitError: null,
+    lastActivityAt: NOW,
+    activitySource: "git",
+  } as const;
+
+  it("is stored on import, and a rescan keeps it", async () => {
+    await importProjects(db, [{ draft: draft("a", { activity }), workspaceId: work }], NOW);
+    expect((await listProjects(db))[0]).toMatchObject(activity);
+
+    await applyRescan(db, [draft("a", { hasGit: true })], ["r"], NOW);
+    expect((await listProjects(db))[0]).toMatchObject(activity);
+  });
+
+  it("stores refresh results: read, missing and skipped", async () => {
+    await importInto(work, "read", "gone", "skipped");
+    const ids = await idsByName();
+    const of = (name: string) => ({ id: ids[name] ?? "" });
+    await saveActivities(db, [
+      { kind: "read", project: of("read"), activity },
+      { kind: "missing", project: of("gone") },
+      { kind: "skipped", project: of("skipped"), error: "disk error" },
+    ]);
+
+    const byName = Object.fromEntries((await listProjects(db)).map((p) => [p.name, p]));
+    expect(byName["read"]).toMatchObject({ ...activity, missing: false });
+    expect(byName["gone"]).toMatchObject({ missing: true });
+    expect(byName["skipped"]).toMatchObject({ missing: false, lastActivityAt: null });
+
+    // The folder is back.
+    await saveActivities(db, [{ kind: "read", project: of("gone"), activity }]);
+    expect((await listProjects(db)).find((p) => p.name === "gone")?.missing).toBe(false);
+  });
+
+  it("updates detection and activity together, unless the project was removed", async () => {
+    await importInto(work, "a");
+    const id = (await idsByName())["a"] ?? "";
+    const fresh = draft("a", { description: "New", stacks: [makeStack({ framework: "Vue" })] });
+
+    await saveRefreshedProject(db, id, fresh, activity, NOW);
+    const [project] = await listProjects(db);
+    expect(project).toMatchObject({ ...activity, description: "New", workspaceId: work });
+    expect(project?.stacks[0]?.framework).toBe("Vue");
+
+    await removeProjects(db, [id]);
+    await saveRefreshedProject(db, id, fresh, activity, NOW);
+    expect(await listProjects(db)).toEqual([]);
+  });
+
+  it("ignores damaged git data", async () => {
+    await importProjects(db, [{ draft: draft("a", { activity }), workspaceId: work }], NOW);
+    await db.execute("UPDATE projects SET git = 'x', activity_source = 'y'");
+    expect((await listProjects(db))[0]).toMatchObject({ git: null, activitySource: null });
+  });
+
+  it("keeps existing projects when upgrading from version 1", async () => {
+    const SQL = await initSqlJs();
+    const old = createSqlJsClient(new SQL.Database());
+    await runMigrations(old, MIGRATIONS.slice(0, 1));
+    await old.execute(`
+      INSERT INTO workspaces VALUES ('w', 'Work', 'blue', 0, '${NOW}');
+      INSERT INTO projects (id, path, workspace_id, name, notes, added_at, scanned_at)
+        VALUES ('p', '/r/a', 'w', 'a', 'my notes', '${NOW}', '${NOW}');`);
+
+    expect(await runMigrations(old)).toEqual([2]);
+    expect(await listProjects(old)).toMatchObject([
+      { id: "p", notes: "my notes", git: null, lastActivityAt: null },
+    ]);
   });
 });
 

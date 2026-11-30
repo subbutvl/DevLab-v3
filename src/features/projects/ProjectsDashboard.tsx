@@ -1,8 +1,9 @@
 import { SearchX } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Button } from "@/components/ui/button";
+import { statusFor, type StatusThresholds } from "@/core/activity/status";
 import {
   ALL_PROJECTS,
   filterOptions,
@@ -10,17 +11,19 @@ import {
   PROJECT_COLUMNS,
   sortProjects,
   type ProjectView,
+  type StatusOf,
 } from "@/core/projects/view";
 import type { Project } from "@/core/types";
 import type { ScanRootWithCount } from "@/db/scanRoots";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import { useNow } from "@/lib/hooks/useNow";
 import { pluralize } from "@/lib/utils/format";
 import { toastError } from "@/lib/utils/toast";
 import { MoveProjectsDialog } from "./MoveProjectsDialog";
 import type { ProjectActions } from "./ProjectMenuItems";
 import { ProjectsToolbar } from "./ProjectsToolbar";
 import { ProjectTable } from "./ProjectTable";
-import { useMoveProjects, useRemoveProjects } from "./queries";
+import { useMoveProjects, useRefreshProject, useRemoveProjects } from "./queries";
 import { RemoveProjectsDialog } from "./RemoveProjectsDialog";
 import { SelectionBar } from "./SelectionBar";
 
@@ -33,10 +36,16 @@ export interface ProjectsDashboardProps {
   roots: ScanRootWithCount[];
   view: ProjectView;
   onViewChange: (changes: Partial<ProjectView>) => void;
+  thresholds: StatusThresholds;
+  /** Without git, the Git column and the uncommitted-changes filter are hidden. */
+  gitInstalled: boolean;
 }
 
 export function ProjectsDashboard(props: ProjectsDashboardProps) {
   const { scope, projects, workspaces, roots, view, onViewChange } = props;
+  const { thresholds, gitInstalled } = props;
+  const now = useNow();
+  const refresh = useRefreshProject();
   const move = useMoveProjects();
   const remove = useRemoveProjects();
   const [search, setSearch] = useState("");
@@ -51,35 +60,54 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
 
   const workspacesById = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const rootPaths = useMemo(() => new Map(roots.map((root) => [root.id, root.path])), [roots]);
-  const options = useMemo(() => filterOptions(projects), [projects]);
+  const statusOf = useCallback<StatusOf>(
+    (project) => statusFor(project.lastActivityAt, thresholds, now),
+    [thresholds, now],
+  );
+  const options = useMemo(() => filterOptions(projects, statusOf), [projects, statusOf]);
   const columns = useMemo(
-    () => PROJECT_COLUMNS.filter((id) => id !== "workspace" || scope === ALL_PROJECTS),
-    [scope],
+    () =>
+      PROJECT_COLUMNS.filter((id) => {
+        if (id === "workspace") return scope === ALL_PROJECTS;
+        return id !== "git" || gitInstalled;
+      }),
+    [scope, gitInstalled],
   );
   const visibleColumns = useMemo(
     () => columns.filter((id) => id === "name" || !view.hiddenColumns.includes(id)),
     [columns, view.hiddenColumns],
   );
+  const dirtyOnly = view.dirtyOnly && gitInstalled;
   const shown = useMemo(
     () =>
       sortProjects(
-        filterProjects(projects, {
-          search: deferredSearch,
-          stacks: view.stacks,
-          frameworks: view.frameworks,
-        }),
+        filterProjects(
+          projects,
+          {
+            search: deferredSearch,
+            stacks: view.stacks,
+            frameworks: view.frameworks,
+            statuses: view.statuses,
+            dirtyOnly,
+          },
+          statusOf,
+        ),
         view.sort,
         new Map(workspaces.map((workspace) => [workspace.id, workspace.name])),
+        statusOf,
       ),
-    [projects, deferredSearch, view.stacks, view.frameworks, view.sort, workspaces],
+    [projects, deferredSearch, view, dirtyOnly, workspaces, statusOf],
   );
   // Actions never reach selected projects that the filters currently hide.
   const selectedShown = shown.filter((project) => selected.has(project.id));
 
-  const isFiltered = search !== "" || view.stacks.length > 0 || view.frameworks.length > 0;
+  const isFiltered =
+    search !== "" ||
+    view.stacks.length + view.frameworks.length + view.statuses.length > 0 ||
+    dirtyOnly;
   const resetFilters = () => {
     setSearch("");
-    onViewChange({ stacks: [], frameworks: [] });
+    onViewChange({ stacks: [], frameworks: [], statuses: [], dirtyOnly: false });
   };
 
   const deselect = (ids: readonly string[]) => {
@@ -95,6 +123,7 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
         },
       );
     },
+    refresh: refresh.start,
     move: (targets) => {
       setDialog({ kind: "move", projects: targets });
     },
@@ -137,6 +166,7 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
         onViewChange={onViewChange}
         options={options}
         columns={columns}
+        showDirtyFilter={gitInstalled}
         isFiltered={isFiltered}
         onReset={resetFilters}
       />
@@ -168,10 +198,12 @@ export function ProjectsDashboard(props: ProjectsDashboardProps) {
           projects={shown}
           workspaces={workspacesById}
           rootPaths={rootPaths}
+          statusOf={statusOf}
+          refreshing={refresh.refreshing}
           visibleColumns={visibleColumns}
           sort={view.sort}
           onSortBy={(key) => {
-            const desc = view.sort.key === key ? !view.sort.desc : key === "modified";
+            const desc = view.sort.key === key ? !view.sort.desc : key === "activity";
             onViewChange({ sort: { key, desc } });
           }}
           selected={selected}

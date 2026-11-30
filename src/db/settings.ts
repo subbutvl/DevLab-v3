@@ -6,6 +6,10 @@ const rowsSchema = z.array(z.object({ value: z.string() }));
 /** Keys of the `settings` table. Values are JSON. */
 export const settingKeys = {
   activeWorkspace: "ui.activeWorkspaceId",
+  /** Status thresholds and background refresh. */
+  activity: "activity",
+  /** The "git isn't installed" banner is shown only once. */
+  gitBannerDismissed: "ui.gitBannerDismissed",
   /** Sort, columns and filters of one dashboard scope ("all" or a workspace id). */
   projectView: (scope: string) => `ui.projectView.${scope}`,
 } as const;

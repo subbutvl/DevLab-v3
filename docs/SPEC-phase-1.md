@@ -70,15 +70,16 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 - Column visibility, sort and filters are saved per workspace.
 - Empty states: no projects ("Add folders to get started"), no matches ("Clear filters"), workspace empty ("Move projects here or add projects").
 
-**Built so far (M5):** everything above except the parts that need a later milestone. These are hidden until then:
-- **M6:** the Git, Activity and Status columns and filters, and "Refresh". Until then a **Modified** column (the folder's modified date) takes Activity's place, including the default sort.
+**Built so far (M5 and M6):** everything above except the parts that need a later milestone. These are hidden until then:
 - **M7:** Open in editor, Terminal and Reveal.
 - **M8:** favorites, pinning, tags, and opening the detail page with a click or Enter. A plain click only focuses the row.
 
 Details:
 - Moving projects opens a dialog that lists them and asks for the workspace; the change then shows right away.
 - Bulk actions apply only to selected projects that the current filters show. A row's menu applies to the whole selection if that row is selected, otherwise to that row.
-- The search text isn't saved with the view.
+- The search text isn't saved with the view. Views saved with the old "Modified" column use Activity instead.
+- Sorting by status goes from Active to Stale; projects whose status isn't known yet come last.
+- "Refresh" isn't available once a project's scan root was removed, because DevLab may no longer read the folder.
 - Keyboard: arrows, Page Up/Down, Home and End move between rows; Ctrl/Cmd+A selects all; Escape clears the selection.
 
 ## 5. Project detail (`/projects/$projectId`)
@@ -100,6 +101,9 @@ Details:
 - Only one scan runs at a time. **Rescan** runs in the background with its progress (and a Cancel button) in the sidebar; a dialog opens only when there are new projects to review.
 - **Rescan all:** scans every root, updates known projects (by path), shows new projects in the review dialog (never imported without review), marks missing ones.
 - **Refresh one project:** re-runs detection, git summary and activity for that path only.
+- New projects get their git summary and activity before the review. Known projects are refreshed right after the scan.
+- A refresh also updates "missing": set when the folder is gone, and cleared when it's back.
+- Only one refresh runs at a time. A request during a refresh starts one more when it ends. Progress is shown in the sidebar.
 - **Background refresh:** on app start and when the window regains focus (at most every 5 min), refresh the git summary and activity for **all** projects. Concurrency limit: 8.
 - The scan setting `maxDepth` defaults to 4 (range 1–8). Extra ignore patterns use globs and are added to the built-in skip list.
 - The ignore list includes `node_modules`, `.git`, `bin`, `obj`, `target`, `dist`, `build`, `out`, `.next`, `.nuxt`, `.turbo`, `.vite`, `.cache`, `coverage`, `.idea`, `.vs`, `.vscode`, and all hidden folders.
@@ -142,8 +146,9 @@ Details:
 | `nested-repos` (repo containing another repo deeper than depth 2) | 2 projects |
 
 ## 8. Git summary (read-only)
-- Command: `git status --porcelain=v2 --branch` + `git log -1 --format=%cI%x1f%s` + `git remote get-url origin`.
-- Timeout 5 s per project. Errors → `git: null` plus an error tooltip; the project still shows.
+- Commands: `git status --porcelain=v2 --branch -z`, `git log -1 --format=%ct%x1f%s` (a Unix time, so dates sort correctly across time zones) and `git remote get-url origin`. Two more run first as safety checks; see ARCHITECTURE → Git integration.
+- Remote URLs never contain credentials. Submodules only count as changed when they point to a different commit.
+- Timeout 5 s per project, for all commands together. Errors → `git: null` plus an error tooltip; the project still shows, and keeps the last activity date git gave.
 - If `git` isn't installed: a one-time banner, and the git column is hidden.
 
 ## 9. Launch actions

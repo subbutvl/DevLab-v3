@@ -1,14 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readActivities } from "@/core/activity/read";
 import { detectProjects, scanFilters } from "@/core/scanning/pipeline";
 import type { ProjectDraft } from "@/core/types";
 import { getDb } from "@/db";
 import { applyRescan, type ImportItem } from "@/db/projects";
 import { markScanned, type ScanRootWithCount } from "@/db/scanRoots";
+import { createActivityIO } from "@/lib/ipc/activityIO";
 import { toAppError, type AppError } from "@/lib/ipc/errors";
+import { getGitVersion } from "@/lib/ipc/git";
 import { cancelScan, onScanProgress, scanRoots, type ScanProgress } from "@/lib/ipc/scan";
 import { createScanIO } from "@/lib/ipc/scanIO";
 import { queryKeys } from "@/lib/queryKeys";
+import { useRefreshStore } from "@/lib/stores/refresh";
 import { useScanStore } from "@/lib/stores/scan";
 import { importReviewed } from "./api";
 
@@ -23,13 +27,27 @@ export interface ScanReview {
 export type ScanImportState =
   | { phase: "idle"; cancelled: boolean }
   | { phase: "scanning"; progress: ScanProgress | null }
-  | { phase: "detecting"; done: number; total: number }
+  | { phase: "detecting" | "activity"; done: number; total: number }
   | ScanReview
   | { phase: "error"; error: AppError };
 
 const IDLE: ScanImportState = { phase: "idle", cancelled: false };
 
 const now = () => new Date().toISOString();
+
+/** Adds git and activity to new projects, for the review and the import. */
+async function withActivity(
+  drafts: ProjectDraft[],
+  options: { onProgress: (done: number, total: number) => void; shouldStop: () => boolean },
+): Promise<ProjectDraft[]> {
+  if (drafts.length === 0) return drafts;
+  const gitInstalled = (await getGitVersion()) !== null;
+  const results = await readActivities(drafts, createActivityIO(gitInstalled), options);
+  // A project that couldn't be read is still offered; the next refresh tries again.
+  return results.map((result) =>
+    result.kind === "read" ? { ...result.project, activity: result.activity } : result.project,
+  );
+}
 
 /**
  * Scan → detect → review → import (SPEC-phase-1.md §2 steps 3–5, §6). Known projects are
@@ -99,7 +117,7 @@ export function useScanImport() {
 
         const total = result.candidates.length;
         update({ phase: "detecting", done: 0, total });
-        const drafts = await detectProjects(result.candidates, createScanIO(), {
+        const detected = await detectProjects(result.candidates, createScanIO(), {
           onProgress: (done) => {
             if (!isCurrent()) return;
             update({ phase: "detecting", done, total });
@@ -115,15 +133,30 @@ export function useScanImport() {
 
         const db = await getDb();
         const finishedAt = now();
-        const summary = await applyRescan(db, drafts, rootIds, finishedAt);
+        const summary = await applyRescan(db, detected, rootIds, finishedAt);
         await markScanned(db, rootIds, finishedAt);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
           queryClient.invalidateQueries({ queryKey: queryKeys.scanRoots.list }),
         ]);
+        if (summary.updated > 0) useRefreshStore.getState().requestRefresh();
+
+        const drafts = await withActivity(summary.newDrafts, {
+          onProgress: (done, count) => {
+            if (!isCurrent()) return;
+            update({ phase: "activity", done, total: count });
+            report({
+              scanId: id,
+              phase: "activity",
+              current: Math.min(done + 1, count),
+              total: count,
+            });
+          },
+          shouldStop: () => !isCurrent(),
+        });
         return update({
           phase: "review",
-          drafts: summary.newDrafts,
+          drafts,
           updated: summary.updated,
           missing: summary.missing,
           importing: false,

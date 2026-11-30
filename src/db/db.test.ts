@@ -38,6 +38,7 @@ const draft = (path: string, overrides: Partial<ProjectDraft> = {}): ProjectDraf
   dirModifiedAt: "2026-01-15T00:00:00.000Z",
   artifacts: [{ name: "node_modules", path: "node_modules", stack: "node" }],
   detectionErrors: [],
+  activity: null,
   ...overrides,
 });
 
@@ -50,7 +51,7 @@ describe("migrations", () => {
   it("applies each migration once", async () => {
     const SQL = await initSqlJs();
     const fresh = createSqlJsClient(new SQL.Database());
-    expect(await runMigrations(fresh)).toEqual([1]);
+    expect(await runMigrations(fresh)).toEqual([1, 2]);
     expect(await runMigrations(fresh)).toEqual([]);
   });
 

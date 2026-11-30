@@ -1,4 +1,4 @@
-import type { Project, StackInfo } from "@/core/types";
+import type { GitSummary, Project, ProjectDraft, StackInfo } from "@/core/types";
 
 /** Test data builders. */
 
@@ -20,6 +20,40 @@ export function makeStack(overrides: Partial<StackInfo> = {}): StackInfo {
   };
 }
 
+/** A clean repository on main, without commits. */
+export function makeGit(overrides: Partial<GitSummary> = {}): GitSummary {
+  return {
+    branch: "main",
+    detached: false,
+    lastCommitAt: null,
+    lastCommitMessage: null,
+    dirtyCount: 0,
+    untrackedCount: 0,
+    remoteUrl: "https://example.com/app.git",
+    ahead: 0,
+    behind: 0,
+    ...overrides,
+  };
+}
+
+/** Lives at /r/<name>, in the scan root "r". */
+export function makeDraft(name: string, overrides: Partial<ProjectDraft> = {}): ProjectDraft {
+  return {
+    rootId: "r",
+    path: `/r/${name}`,
+    name,
+    description: "",
+    stacks: [makeStack()],
+    primaryStack: "node",
+    hasGit: false,
+    dirModifiedAt: null,
+    artifacts: [],
+    detectionErrors: [],
+    activity: null,
+    ...overrides,
+  };
+}
+
 /** The name doubles as the id. */
 export function makeProject(name: string, overrides: Partial<Project> = {}): Project {
   return {
@@ -32,6 +66,10 @@ export function makeProject(name: string, overrides: Partial<Project> = {}): Pro
     stacks: [makeStack()],
     primaryStack: "node",
     hasGit: false,
+    git: null,
+    gitError: null,
+    lastActivityAt: null,
+    activitySource: null,
     dirModifiedAt: "2026-01-01T00:00:00.000Z",
     artifacts: [],
     favorite: false,

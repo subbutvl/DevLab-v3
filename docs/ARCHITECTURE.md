@@ -69,7 +69,7 @@ DevLab-v3/
 │   │   ├── providers/          # stack providers: node/, dotnet/, tauri/ + registry
 │   │   ├── scanning/           # turns scan candidates into projects
 │   │   ├── projects/           # dashboard filters, sorting and saved views
-│   │   ├── activity/           # status buckets
+│   │   ├── activity/           # reading git and activity, status buckets
 │   │   ├── kits/               # Phase 3: placeholders, manifest, drift
 │   │   └── types.ts
 │   ├── db/                     # SqlClient, migrations.ts (numbered), migrate.ts, repositories (projects, scanRoots, workspaces)
@@ -156,7 +156,8 @@ How the database is used:
 - Migrations run on first use (`getDb()`). Each one is a single multi-statement `execute` wrapped in `BEGIN…COMMIT`, because separate `execute` calls may run on different pooled connections. For the same reason, multi-step writes (import, rescan) aren't one transaction; they're written to be safe to retry (an import skips paths that already exist).
 - **Write queue** (`src/db/writeQueue.ts`): writes that take several statements (import, rescan, moving or removing projects, deleting a workspace, syncing or removing scan roots) run one after another, so they can't mix. Queued functions must not call each other, because that would deadlock. Anything a queued write depends on must be read **inside** the queue: `syncScanRoots` reads Rust's allowlist there, because an older copy could undo a folder added in the meantime.
 - **Foreign keys** are enforced by the plugin's driver (sqlx), so child rows are deleted first. The sql.js client turns them on too, so tests behave like the app.
-- `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`ui.activeWorkspaceId`, `ui.projectView.<scope>`).
+- Migration 2 adds `git` (JSON), `git_error`, `last_activity_at` and `activity_source` to `projects`.
+- `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`activity`, `ui.activeWorkspaceId`, `ui.gitBannerDismissed`, `ui.projectView.<scope>`).
 - `projects.is_new` marks the latest import into a workspace; each import clears it for the other projects in its target workspaces.
 
 ## Stack providers
@@ -217,6 +218,11 @@ Re-scan updates known projects by path and marks projects whose folder is gone a
 ## Activity and status
 - `lastActivityAt` is the **last commit date** for a git repo with commits. Otherwise it's the **newest file modification time**, from a bounded walk that skips ignored and artifact folders and stops after 5,000 files.
 - Uncommitted changes in a repo: activity is the later of the last commit and the newest changed file.
+- If git fails or isn't installed, a repo keeps the last date git gave. File times would be misleading: in a fresh clone, for example, every file is new. Without an earlier date from git, file times are used.
+- If there are no files either, the folder's own modified date is used.
+- The walk covers the folders closest to the top first. It also stops after 5,000 folders or 5 seconds, and never follows links.
+- The status isn't stored. `core/activity/status.ts` works it out when it's shown, because it depends on the settings and the current time.
+- `archived` isn't built yet: nothing can set it until archiving exists.
 - Status: `active` < 7 days · `recent` < 30 days · `dormant` < 180 days · `stale` ≥ 180 days · `archived` is set only by the user.
 - The thresholds are settings.
 
@@ -235,7 +241,9 @@ Re-scan updates known projects by path and marks projects whose folder is gone a
 | `fs_read_text(path, maxBytes)` | Reads a UTF-8 text file within an allowed root (`maxBytes` ≤ 1 MiB; returns `truncated`) |
 | `fs_stat(paths[])` | Checks whether paths exist and gets size and modified time (≤ 2,000 paths; one path outside the roots fails the whole call) |
 | `activity_newest_mtime(path, skipDirs, limit)` | Bounded walk for file-based activity |
-| `git_summary(path)` | Read-only summary (porcelain v2 + log -1) |
+| `git_version()` | The installed git version, or `null` |
+| `git_summary(path, skipDirs)` | Read-only summary plus the newest uncommitted change, or `null` if the folder isn't a repository. At most 8 run at a time |
+| `project_inspect(path, markers, skipDirs)` | What `scan_roots` reports for a project, for one known folder ("Refresh") |
 | `launch_editor(path, editorId)` / `launch_terminal(path, terminalId)` / `reveal_path(path)` | Hand-off |
 
 Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash`, `git_status`, `git_stage`, `git_unstage`, `git_commit`, `git_pull`, `git_push`, `git_fetch`, `git_branches`, `git_checkout`, `git_branch_create`, `git_log`, `git_show`, `git_diff`.
@@ -245,6 +253,22 @@ Phase 2 adds `fs_list_dir`, `fs_write_text`, `fs_create`, `fs_rename`, `fs_trash
 - It runs with `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, plus a timeout, so it never hangs waiting for a password. Authentication failures come back as `GIT_FAILED` with a hand-off hint.
 - Output is parsed from machine-readable formats (`status --porcelain=v2 --branch`, `log --format=` with separators).
 - If `git` is missing, the app detects that at startup and turns git features off with a banner.
+
+**Running git safely (`src-tauri/src/git.rs`).** DevLab runs git on its own in every project, including ones the user only downloaded, and a repository's config can make even `git status` run programs. **Every git call must go through this module.** It:
+- drops inherited `GIT_*` variables, except the ones that say where the user's git setup is;
+- turns off `core.fsmonitor`, hooks and signature checks;
+- turns off every filter driver (`filter.*`) that isn't in the user's own (global or system) config. Overrides are passed as `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`: `-c key=value` splits at the first `=`, so a filter named `a=b` would get around it;
+- blocks prompts, index locks, fetching missing objects and every transport protocol;
+- doesn't run `git status` inside submodules;
+- doesn't search above the project folder (`GIT_CEILING_DIRECTORIES`), and refuses a repository whose working folder is somewhere else (`core.worktree`);
+- removes credentials from remote URLs and error messages before they leave Rust;
+- limits the time and the output of each call.
+
+The tests run real attacks and check that plain git falls for them. Phase 2 commands that write (`commit`, `push`…) need the user's hooks and network access, so they must only run when the user asks, with their own rules.
+
+Known limits:
+- If filters are set up in a repository's own config (`git lfs install --local`), some unchanged files can show as changed.
+- Git still reads the repository's config and the files it refers to (`include.path`, `core.excludesFile`, a `.git` file that points elsewhere), and these can be outside the scan roots or on a network share. Any git tool does the same.
 
 ## AI context library (Phase 3, [ADR-0005](decisions/0005-ai-library-git-repo.md))
 

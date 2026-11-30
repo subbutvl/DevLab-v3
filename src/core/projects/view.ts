@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROJECT_STATUSES, type ProjectStatus } from "../activity/status";
 import type { Project } from "../types";
 
 /** Filtering, sorting and saved view preferences of the dashboard (SPEC-phase-1.md §4). */
@@ -7,14 +8,23 @@ export const PROJECT_COLUMNS = [
   "name",
   "stacks",
   "framework",
-  "modified",
+  "git",
+  "activity",
+  "status",
   "workspace",
   "artifacts",
   "path",
 ] as const;
 export type ProjectColumnId = (typeof PROJECT_COLUMNS)[number];
 
-export const PROJECT_SORT_KEYS = ["name", "framework", "modified", "workspace", "path"] as const;
+export const PROJECT_SORT_KEYS = [
+  "name",
+  "framework",
+  "activity",
+  "status",
+  "workspace",
+  "path",
+] as const;
 export type ProjectSortKey = (typeof PROJECT_SORT_KEYS)[number];
 
 export interface ProjectSort {
@@ -28,30 +38,49 @@ export const ALL_PROJECTS = "all";
 /** Filter value for projects without any known stack. */
 export const OTHER_STACK = "other";
 
+/** Views saved before M6 call the activity column "modified". */
+const renamed = (value: unknown) => (value === "modified" ? "activity" : value);
+
 /** Saved per workspace. Unknown or damaged fields fall back to their defaults. */
 export const projectViewSchema = z.object({
   sort: z
-    .object({ key: z.enum(PROJECT_SORT_KEYS), desc: z.boolean() })
-    .catch({ key: "modified", desc: true }),
-  hiddenColumns: z.array(z.enum(PROJECT_COLUMNS)).catch(["artifacts", "path"]),
+    .object({ key: z.preprocess(renamed, z.enum(PROJECT_SORT_KEYS)), desc: z.boolean() })
+    .catch({ key: "activity", desc: true }),
+  hiddenColumns: z
+    .array(z.preprocess(renamed, z.enum(PROJECT_COLUMNS)))
+    .catch(["artifacts", "path"]),
   /** Stack ids or OTHER_STACK; empty = any. */
   stacks: z.array(z.string()).catch([]),
   frameworks: z.array(z.string()).catch([]),
+  statuses: z.array(z.enum(PROJECT_STATUSES)).catch([]),
+  /** Only projects with uncommitted changes. */
+  dirtyOnly: z.boolean().catch(false),
 });
 
 export type ProjectView = z.output<typeof projectViewSchema>;
 
 export const DEFAULT_PROJECT_VIEW: ProjectView = {
-  sort: { key: "modified", desc: true },
+  sort: { key: "activity", desc: true },
   hiddenColumns: ["artifacts", "path"],
   stacks: [],
   frameworks: [],
+  statuses: [],
+  dirtyOnly: false,
 };
 
 export interface ProjectFilter {
   search: string;
   stacks: readonly string[];
   frameworks: readonly string[];
+  statuses: readonly ProjectStatus[];
+  dirtyOnly: boolean;
+}
+
+/** Depends on the settings and the time, so it's passed in. Null = not known yet. */
+export type StatusOf = (project: Project) => ProjectStatus | null;
+
+export function hasUncommittedChanges({ git }: Project): boolean {
+  return git !== null && git.dirtyCount + git.untrackedCount > 0;
 }
 
 export function projectsInScope(projects: readonly Project[], scope: string): Project[] {
@@ -80,8 +109,17 @@ function matchesSearch(project: Project, words: readonly string[]): boolean {
   return words.every((word) => text.includes(word));
 }
 
-export function filterProjects(projects: readonly Project[], filter: ProjectFilter): Project[] {
+export function filterProjects(
+  projects: readonly Project[],
+  filter: ProjectFilter,
+  statusOf: StatusOf,
+): Project[] {
   const words = filter.search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesStatus = (project: Project): boolean => {
+    if (filter.statuses.length === 0) return true;
+    const status = statusOf(project);
+    return status !== null && filter.statuses.includes(status);
+  };
   return projects.filter(
     (project) =>
       (filter.stacks.length === 0 ||
@@ -90,6 +128,8 @@ export function filterProjects(projects: readonly Project[], filter: ProjectFilt
         project.stacks.some(
           (stack) => stack.framework !== null && filter.frameworks.includes(stack.framework),
         )) &&
+      matchesStatus(project) &&
+      (!filter.dirtyOnly || hasUncommittedChanges(project)) &&
       matchesSearch(project, words),
   );
 }
@@ -101,6 +141,7 @@ export function sortProjects(
   projects: readonly Project[],
   sort: ProjectSort,
   workspaceNames: ReadonlyMap<string, string>,
+  statusOf: StatusOf,
 ): Project[] {
   const valueOf = (project: Project): string | null => {
     switch (sort.key) {
@@ -108,8 +149,12 @@ export function sortProjects(
         return project.name;
       case "framework":
         return primaryFramework(project);
-      case "modified":
-        return project.dirModifiedAt;
+      case "activity":
+        return project.lastActivityAt;
+      case "status": {
+        const status = statusOf(project);
+        return status === null ? null : String(PROJECT_STATUSES.indexOf(status));
+      }
       case "workspace":
         return workspaceNames.get(project.workspaceId) ?? null;
       case "path":
@@ -117,7 +162,7 @@ export function sortProjects(
     }
   };
   const compareValues = (a: string, b: string): number => {
-    if (sort.key !== "modified") return collator.compare(a, b);
+    if (sort.key !== "activity") return collator.compare(a, b);
     return a < b ? -1 : a > b ? 1 : 0; // UTC ISO 8601 strings sort as text
   };
 
@@ -149,10 +194,16 @@ function countValues(values: readonly string[]): FilterOption[] {
 }
 
 /** Filter choices, each with the number of projects that have it. */
-export function filterOptions(projects: readonly Project[]): {
+export function filterOptions(
+  projects: readonly Project[],
+  statusOf: StatusOf,
+): {
   stacks: FilterOption[];
   frameworks: FilterOption[];
+  /** From most to least active; statuses without projects are left out. */
+  statuses: { value: ProjectStatus; count: number }[];
 } {
+  const statuses = projects.map(statusOf);
   return {
     stacks: countValues(projects.flatMap((project) => [...new Set(stackKeys(project))])),
     frameworks: countValues(
@@ -160,5 +211,9 @@ export function filterOptions(projects: readonly Project[]): {
         ...new Set(project.stacks.flatMap((stack) => stack.framework ?? [])),
       ]),
     ),
+    statuses: PROJECT_STATUSES.map((value) => ({
+      value,
+      count: statuses.filter((status) => status === value).length,
+    })).filter((option) => option.count > 0),
   };
 }

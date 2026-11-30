@@ -1,4 +1,5 @@
 import { Outlet } from "@tanstack/react-router";
+import { BackgroundRefresh } from "@/features/activity";
 import { RescanController } from "@/features/scan-import";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { useLayoutStore } from "@/lib/stores/layout";
@@ -26,6 +27,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <RescanController />
+      <BackgroundRefresh />
     </div>
   );
 }

@@ -5,9 +5,10 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/app/queryClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DEFAULT_ACTIVITY_SETTINGS } from "@/core/activity/status";
 import { ALL_PROJECTS, DEFAULT_PROJECT_VIEW, type ProjectView } from "@/core/projects/view";
 import type { WorkspaceWithCount } from "@/db/workspaces";
-import { makeProject, makeStack } from "@/test/factories";
+import { makeGit, makeProject, makeStack } from "@/test/factories";
 import { ProjectsDashboard } from "./ProjectsDashboard";
 
 const workspace = (id: string, name: string): WorkspaceWithCount => ({
@@ -20,15 +21,19 @@ const workspace = (id: string, name: string): WorkspaceWithCount => ({
 });
 
 const projects = [
-  makeProject("alpha", { dirModifiedAt: "2026-03-03T00:00:00.000Z" }),
+  makeProject("alpha", { lastActivityAt: "2026-03-03T00:00:00.000Z" }),
   makeProject("beta", {
-    dirModifiedAt: "2026-02-02T00:00:00.000Z",
+    lastActivityAt: "2026-02-02T00:00:00.000Z",
     stacks: [makeStack({ stack: "dotnet", framework: "ASP.NET Core" })],
   }),
-  makeProject("gamma", { dirModifiedAt: "2026-01-01T00:00:00.000Z" }),
+  makeProject("gamma", {
+    rootId: null,
+    git: makeGit({ untrackedCount: 1 }),
+    lastActivityAt: "2026-01-01T00:00:00.000Z",
+  }),
 ];
 
-function Harness({ scope }: { scope: string }) {
+function Harness({ scope, gitInstalled }: { scope: string; gitInstalled: boolean }) {
   const [view, setView] = useState<ProjectView>(DEFAULT_PROJECT_VIEW);
   return (
     <ProjectsDashboard
@@ -37,6 +42,8 @@ function Harness({ scope }: { scope: string }) {
       workspaces={[workspace("w1", "Work"), workspace("w2", "Home")]}
       roots={[]}
       view={view}
+      thresholds={DEFAULT_ACTIVITY_SETTINGS.thresholds}
+      gitInstalled={gitInstalled}
       onViewChange={(changes) => {
         setView((current) => ({ ...current, ...changes }));
       }}
@@ -44,11 +51,11 @@ function Harness({ scope }: { scope: string }) {
   );
 }
 
-function setup(scope = ALL_PROJECTS) {
+function setup(scope = ALL_PROJECTS, gitInstalled = true) {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <TooltipProvider>
-        <Harness scope={scope} />
+        <Harness scope={scope} gitInstalled={gitInstalled} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -77,9 +84,9 @@ describe("ProjectsDashboard", () => {
     const user = setup();
     expect(rowNames()).toEqual(["alpha", "beta", "gamma"]);
 
-    await user.click(screen.getByRole("button", { name: "Modified" }));
+    await user.click(screen.getByRole("button", { name: "Activity" }));
     expect(rowNames()).toEqual(["gamma", "beta", "alpha"]);
-    expect(screen.getByRole("columnheader", { name: "Modified" })).toHaveAttribute(
+    expect(screen.getByRole("columnheader", { name: "Activity" })).toHaveAttribute(
       "aria-sort",
       "ascending",
     );
@@ -88,6 +95,27 @@ describe("ProjectsDashboard", () => {
   it("shows the workspace column only in All projects", () => {
     setup("w1");
     expect(screen.queryByRole("columnheader", { name: "Workspace" })).not.toBeInTheDocument();
+  });
+
+  it("filters by uncommitted changes, unless git is missing", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Uncommitted" }));
+    expect(rowNames()).toEqual(["gamma"]);
+  });
+
+  it("hides the git column and filter without git", () => {
+    setup(ALL_PROJECTS, false);
+    expect(screen.queryByRole("columnheader", { name: "Git" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Uncommitted" })).not.toBeInTheDocument();
+  });
+
+  it("can't refresh a project whose scan root was removed", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Actions for gamma" }));
+    expect(screen.getByRole("menuitem", { name: "Refresh (scan root removed)" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("filters by stack, then resets", async () => {

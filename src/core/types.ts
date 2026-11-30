@@ -55,9 +55,37 @@ export interface DetectionError {
   message: string;
 }
 
+/** Read-only git summary (SPEC-phase-1.md §8). */
+export interface GitSummary {
+  /** Null when HEAD is detached. */
+  branch: string | null;
+  detached: boolean;
+  /** Null when there are no commits yet. */
+  lastCommitAt: string | null;
+  lastCommitMessage: string | null;
+  /** Tracked files with changes, including conflicts. */
+  dirtyCount: number;
+  untrackedCount: number;
+  /** The "origin" URL; Rust has removed any credentials. */
+  remoteUrl: string | null;
+  ahead: number;
+  behind: number;
+}
+
+/** Git and activity of a project when it was last read. */
+export interface ProjectActivity {
+  hasGit: boolean;
+  /** Null if it isn't a repository, hasn't been read yet, or couldn't be read. */
+  git: GitSummary | null;
+  /** Why git couldn't be read. */
+  gitError: string | null;
+  lastActivityAt: string | null;
+  activitySource: "git" | "files" | null;
+}
+
 /**
- * A project as detected by a scan, before it is imported. The database adds id,
- * workspace, git summary, activity and user fields (M4, M6).
+ * A project as detected by a scan, before it is imported. The database adds the id,
+ * workspace and user fields.
  */
 export interface ProjectDraft {
   rootId: string;
@@ -75,6 +103,8 @@ export interface ProjectDraft {
   artifacts: ArtifactDir[];
   /** Providers that failed on this project; the project is still listed. */
   detectionErrors: DetectionError[];
+  /** Only read for new projects; known ones are refreshed after the scan. */
+  activity: ProjectActivity | null;
 }
 
 export interface Workspace {
@@ -96,10 +126,11 @@ export interface ScanRoot {
 }
 
 /**
- * An imported project. Git summary, activity and status are added in M6; tags in M8.
+ * An imported project. Its status is worked out from `lastActivityAt` when shown
+ * (core/activity/status.ts). Tags are added in M8.
  * (docs/ARCHITECTURE.md → Core concepts and data model)
  */
-export interface Project {
+export interface Project extends ProjectActivity {
   id: string;
   path: string;
   name: string;
@@ -109,7 +140,6 @@ export interface Project {
   description: string;
   stacks: StackInfo[];
   primaryStack: StackId | null;
-  hasGit: boolean;
   dirModifiedAt: string | null;
   artifacts: ArtifactDir[];
   favorite: boolean;

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/common/PageHeader";
 import { AboutSection } from "./AboutSection";
+import { ActivitySection } from "./ActivitySection";
 import { GeneralSection } from "./GeneralSection";
 import { ScanRootsSection } from "./ScanRootsSection";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "./sections";
@@ -12,6 +13,7 @@ export interface SettingsPageProps {
 const CONTENT: Record<SettingsSectionId, () => React.JSX.Element> = {
   general: GeneralSection,
   roots: ScanRootsSection,
+  activity: ActivitySection,
   about: AboutSection,
 };
 

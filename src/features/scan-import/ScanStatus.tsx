@@ -2,6 +2,7 @@ import { CircleCheck, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cancelScan } from "@/lib/ipc/scan";
+import { useRefreshStore } from "@/lib/stores/refresh";
 import { useScanStore, type ScanActivity } from "@/lib/stores/scan";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/utils/toast";
@@ -10,17 +11,26 @@ export interface ScanStatusProps {
   collapsed: boolean;
 }
 
-function describe(activity: ScanActivity | null): string {
-  if (!activity) return "Scan idle";
-  const position = `${String(activity.current)} of ${String(activity.total)}`;
-  return activity.phase === "scanning" ? `Scanning ${position}` : `Reading ${position}`;
+const VERBS = { scanning: "Scanning", detecting: "Reading", activity: "Checking" } as const;
+
+function describe(
+  activity: ScanActivity | null,
+  refresh: { done: number; total: number } | null,
+): string {
+  if (activity) {
+    return `${VERBS[activity.phase]} ${String(activity.current)} of ${String(activity.total)}`;
+  }
+  if (refresh) return `Refreshing ${String(refresh.done)} of ${String(refresh.total)}`;
+  return "Scan idle";
 }
 
 /** Scan status at the bottom of the sidebar (SPEC-phase-1.md §1). */
 export function ScanStatus({ collapsed }: ScanStatusProps) {
   const activity = useScanStore((state) => state.activity);
-  const label = describe(activity);
-  const Icon = activity ? Loader2 : CircleCheck;
+  const refresh = useRefreshStore((state) => state.progress);
+  const label = describe(activity, refresh);
+  const isBusy = activity !== null || refresh !== null;
+  const Icon = isBusy ? Loader2 : CircleCheck;
 
   return (
     <div
@@ -32,7 +42,7 @@ export function ScanStatus({ collapsed }: ScanStatusProps) {
       <Tooltip>
         <TooltipTrigger asChild>
           <span role="status" className="flex min-w-0 flex-1 items-center justify-center gap-2">
-            <Icon className={cn("size-3.5 shrink-0", activity && "animate-spin")} aria-hidden />
+            <Icon className={cn("size-3.5 shrink-0", isBusy && "animate-spin")} aria-hidden />
             <span className={collapsed ? "sr-only" : "flex-1 truncate tabular-nums"}>{label}</span>
           </span>
         </TooltipTrigger>
