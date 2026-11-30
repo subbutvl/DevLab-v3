@@ -87,15 +87,14 @@ pub async fn read(repo: &Path) -> AppResult<Changes> {
         ];
         // Without this, git makes up an identity from the computer's name.
         let only_config = [("user.useConfigOnly".to_string(), "true".to_string())];
-        let (status, git_dir, identity) = tokio::try_join!(
+        let (status, operation, identity) = tokio::try_join!(
             run_in(repo, &status_args, &filters),
-            run_in(repo, &["rev-parse", "--absolute-git-dir"], &[]),
+            operation(repo),
             run_in(repo, &["var", "GIT_AUTHOR_IDENT"], &only_config),
         )?;
 
         let mut found = parse(&status.ok()?);
-        let git_dir = String::from_utf8_lossy(&git_dir.ok()?).trim().to_string();
-        found.operation = operation_in(Path::new(&git_dir));
+        found.operation = operation;
         found.identity = identity
             .ok()
             .ok()
@@ -103,6 +102,13 @@ pub async fn read(repo: &Path) -> AppResult<Changes> {
         Ok(found)
     })
     .await
+}
+
+/// What is in progress in `repo`, or None.
+pub async fn operation(repo: &Path) -> AppResult<Option<Operation>> {
+    let output = run_in(repo, &["rev-parse", "--absolute-git-dir"], &[]).await?;
+    let git_dir = String::from_utf8_lossy(&output.ok()?).trim().to_string();
+    Ok(operation_in(Path::new(&git_dir)))
 }
 
 /// `Name <email> 1700000000 +0000`

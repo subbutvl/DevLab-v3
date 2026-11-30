@@ -3,17 +3,17 @@
 //! a write that skips the trust check doesn't compile.
 
 use super::changes::{self, Changes};
-use super::{
-    base_command, clean_lines, failed, run_in, run_limited, set_repo, with_timeout, Output,
-};
+use super::process::{self, Stop};
+use super::{base_command, clean_lines, failed, run_in, set_repo, with_timeout, Output};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::files::check_relative;
 use crate::security::trusted::Trusted;
-use std::collections::HashSet;
-use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::process::Command;
+use tokio::sync::Notify;
 
 const INDEX_TIMEOUT: Duration = Duration::from_secs(120);
 /// Hooks can run a whole test suite.
@@ -30,27 +30,48 @@ const WRITE_CONFIG: &[(&str, &str)] = &[
     ("user.useConfigOnly", "true"),
 ];
 
-/// One write at a time in each repository.
+/// One write at a time in each repository, and how to cancel it.
 #[derive(Debug, Default)]
-pub struct WriteLocks(Mutex<HashSet<PathBuf>>);
+pub struct WriteLocks(Mutex<HashMap<PathBuf, Arc<Notify>>>);
 
 #[derive(Debug)]
 pub struct WriteLock<'a> {
     locks: &'a WriteLocks,
     repo: PathBuf,
+    cancel: Arc<Notify>,
+}
+
+impl WriteLock<'_> {
+    /// Only network commands use this. The others can't be cancelled.
+    pub fn cancelled(&self) -> &Notify {
+        &self.cancel
+    }
 }
 
 impl WriteLocks {
     pub fn lock(&self, repo: &Trusted) -> AppResult<WriteLock<'_>> {
         let repo = repo.path().to_path_buf();
         let mut busy = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if !busy.insert(repo.clone()) {
+        if busy.contains_key(&repo) {
             return Err(AppError::new(
                 ErrorCode::Conflict,
                 "DevLab is already changing this repository. Wait for it to finish.",
             ));
         }
-        Ok(WriteLock { locks: self, repo })
+        let cancel = Arc::new(Notify::new());
+        busy.insert(repo.clone(), Arc::clone(&cancel));
+        Ok(WriteLock {
+            locks: self,
+            repo,
+            cancel,
+        })
+    }
+
+    /// Returns false if nothing runs in this repository.
+    pub fn cancel(&self, repo: &Path) -> bool {
+        let busy = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // Keeps the request if the command is only just starting.
+        busy.get(repo).map(|cancel| cancel.notify_one()).is_some()
     }
 }
 
@@ -62,7 +83,7 @@ impl Drop for WriteLock<'_> {
 }
 
 /// Not the read command: hooks get the normal language, locks and protocols.
-fn write_command(repo: &Trusted, args: &[&str]) -> Command {
+pub(super) fn write_command(repo: &Trusted, args: &[&str]) -> Command {
     let mut command = base_command(&[], WRITE_CONFIG.iter().copied());
     set_repo(&mut command, repo.path(), args);
     // Nothing may wait for an editor that nobody can see.
@@ -80,7 +101,15 @@ async fn write(
     message: &str,
 ) -> AppResult<()> {
     let command = write_command(repo, args);
-    let output: Output = with_timeout(limit, run_limited(command, Some(input), MAX_OUTPUT))
+    let mut ignore = |_| {};
+    let run = process::run(
+        command,
+        Stop::Everything,
+        Some(input),
+        MAX_OUTPUT,
+        &mut ignore,
+    );
+    let output: Output = with_timeout(limit, run)
         .await
         .map_err(|error| match error.code {
             ErrorCode::Timeout => AppError::new(

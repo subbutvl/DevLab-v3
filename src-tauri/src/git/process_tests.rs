@@ -42,7 +42,7 @@ fn command_with(program: &Path, repo: &Path, args: &[&str]) -> Command {
 }
 
 fn run_plain(command: Command, input: Option<&[u8]>, max: u64) -> AppResult<Output> {
-    block_on(run(command, input, max, &mut |_| {}))
+    block_on(run(command, Stop::Everything, input, max, &mut |_| {}))
 }
 
 fn wait_for(file: &Path) {
@@ -78,14 +78,15 @@ fn a_stopped_push_never_reaches_the_remote() {
         let command = command_with(&program, &repo.path, &args);
         block_on(async {
             let mut ignore = |_| {};
-            let push = run(command, None, 1024, &mut ignore);
+            let push = run(command, Stop::Everything, None, 1024, &mut ignore);
             let hook_started = async {
-                let started = started.clone();
-                tauri::async_runtime::spawn_blocking(move || wait_for(&started)).await
+                while !started.exists() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
             };
             tokio::select! {
                 result = push => panic!("{program:?} finished: {:?}", result.map(|o| o.stderr)),
-                result = hook_started => result.unwrap(),
+                () = hook_started => {}
             }
         });
         std::thread::sleep(Duration::from_secs(5));
@@ -109,7 +110,7 @@ fn a_timeout_stops_git() {
         let mut ignore = |_| {};
         let result = block_on(with_timeout(
             Duration::from_millis(800),
-            run(command, None, 1024, &mut ignore),
+            run(command, Stop::Everything, None, 1024, &mut ignore),
         ));
         assert_eq!(result.err().unwrap().code, ErrorCode::Timeout);
         assert!(start.elapsed() < Duration::from_millis(2_500));

@@ -1,8 +1,10 @@
-//! Starts git, reads its output, and stops it with **everything it started**.
+//! Starts git, reads its output, and can stop it with **everything it started**.
 //!
 //! Stopping only `git` isn't enough. On Windows, `cmd\git.exe` is a wrapper that starts the
 //! real git: without the wrapper, the real one goes on, and a "cancelled" push still
-//! reaches the remote. So git runs in its own job (Windows) or process group (macOS).
+//! reaches the remote. So writes and network commands run in their own job (Windows) or
+//! process group (macOS). Reads don't: on Windows, a job doubled the time of each call
+//! (from 48 to 95 ms), and what is left of a read can't change anything.
 
 use super::{failed, Output};
 use crate::error::AppResult;
@@ -22,6 +24,15 @@ const OUTPUT_GRACE: Duration = Duration::from_secs(2);
 /// A longer line isn't progress.
 const MAX_LINE: usize = 300;
 
+/// What to stop when git has to stop early.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stop {
+    /// For writes and network commands.
+    Everything,
+    /// Faster, for reads. On Windows, the real git may go on.
+    OnlyGit,
+}
+
 /// One line of git's progress, such as "Receiving objects" with 45 percent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Progress {
@@ -29,7 +40,7 @@ pub struct Progress {
     pub percent: u8,
 }
 
-/// Stops git and everything it started when dropped early, as a timeout does. After git
+/// Stops git, and with [`Stop::Everything`] what it started, when dropped early, as a timeout does. After git
 /// has finished, nothing is stopped: a hook or signing may have started `gpg-agent`.
 struct Running {
     child: Box<dyn ChildWrapper>,
@@ -61,18 +72,23 @@ impl Drop for Running {
     }
 }
 
-/// Puts the command in its own job or process group.
-fn grouped(command: Command) -> CommandWrap {
+/// Puts the command in its own job or process group, if needed.
+fn wrapped(command: Command, stop: Stop) -> CommandWrap {
     let mut command = CommandWrap::from(command);
     #[cfg(windows)]
     {
         use process_wrap::tokio::{CreationFlags, JobObject};
         // CREATE_NO_WINDOW: otherwise a console window flashes up for every call in release
         // builds. It has to be set here, because `JobObject` replaces the command's flags.
-        command.wrap(CreationFlags(0x0800_0000)).wrap(JobObject);
+        command.wrap(CreationFlags(0x0800_0000));
+        if stop == Stop::Everything {
+            command.wrap(JobObject);
+        }
     }
     #[cfg(unix)]
-    command.wrap(process_wrap::tokio::ProcessGroup::leader());
+    if stop == Stop::Everything {
+        command.wrap(process_wrap::tokio::ProcessGroup::leader());
+    }
     command
 }
 
@@ -81,11 +97,12 @@ fn grouped(command: Command) -> CommandWrap {
 /// future stops git.
 pub(super) async fn run(
     command: Command,
+    stop: Stop,
     input: Option<&[u8]>,
     max_stdout: u64,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> AppResult<Output> {
-    let mut command = grouped(command);
+    let mut command = wrapped(command, stop);
     if input.is_some() {
         command.command_mut().stdin(std::process::Stdio::piped());
     }

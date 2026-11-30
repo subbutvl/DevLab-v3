@@ -1,5 +1,5 @@
-//! Runs the system `git` (ADR-0003). Everything here only reads; `write` is the one
-//! exception, with its own rules (ADR-0008).
+//! Runs the system `git` (ADR-0003). Everything here only reads, except
+//! `write` and `sync`, which have their own rules (ADR-0008).
 //!
 //! DevLab runs git on its own in every project, including ones the user only downloaded.
 //! A repository's config can make even read-only git commands run programs, so every call:
@@ -13,9 +13,12 @@
 
 pub mod changes;
 pub mod process;
+pub mod refs;
+pub mod sync;
 pub mod write;
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use process::Stop;
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::Stdio;
@@ -155,7 +158,7 @@ fn base_command<'a>(args: &[&str], config: impl Iterator<Item = (&'a str, &'a st
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // `process` also stops what git started.
+        // `process` can also stop what git started.
         .kill_on_drop(true);
     command
 }
@@ -172,9 +175,9 @@ async fn run_with_input(command: Command, input: Option<&[u8]>) -> AppResult<Out
     Ok(output)
 }
 
-/// Keeps up to `max_stdout` bytes and says if there was more.
+/// For reads. Keeps up to `max_stdout` bytes and says if there was more.
 async fn run_limited(command: Command, input: Option<&[u8]>, max_stdout: u64) -> AppResult<Output> {
-    process::run(command, input, max_stdout, &mut |_| {}).await
+    process::run(command, Stop::OnlyGit, input, max_stdout, &mut |_| {}).await
 }
 
 /// Runs git in `repo`, which must be canonical and allowed.
