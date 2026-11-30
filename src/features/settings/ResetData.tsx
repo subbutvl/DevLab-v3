@@ -16,7 +16,7 @@ import { resetRustData } from "@/lib/ipc/data";
 import { useRefreshStore } from "@/lib/stores/refresh";
 import { useScanStore } from "@/lib/stores/scan";
 import { toastError } from "@/lib/utils/toast";
-import { SettingRow } from "./SettingRow";
+import { SettingRow } from "@/components/common/SettingRow";
 
 const CONFIRM_WORD = "reset";
 
@@ -84,7 +84,7 @@ export function ResetData() {
                       <li>all scan roots</li>
                       <li>custom programs</li>
                       <li>which repositories you trust</li>
-                      <li>all settings</li>
+                      <li>all settings, including the global shortcut and the tray icon</li>
                     </ul>
                     <span>Your project folders and files on disk are not touched.</span>
                   </>

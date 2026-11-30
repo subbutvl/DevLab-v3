@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { BackgroundRefresh } from "@/features/activity";
+import { TrayProjects } from "@/features/desktop";
 import { UnsavedGuard } from "@/features/files";
 import { CommandPalette } from "@/features/palette";
 import { RescanController } from "@/features/scan-import";
@@ -32,6 +33,7 @@ export function AppShell() {
       <BackgroundRefresh />
       <CommandPalette />
       <UnsavedGuard />
+      <TrayProjects />
     </div>
   );
 }

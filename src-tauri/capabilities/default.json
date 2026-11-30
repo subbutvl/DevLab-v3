@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main window. Never add the fs or shell plugins here (ADR-0007). sql: only select/execute on the preloaded devlab.db; no load (it accepts any path).",
+  "description": "Permissions for the main window. Never add the fs or shell plugins here (ADR-0007). sql: only select/execute on the preloaded devlab.db; no load (it accepts any path). Not core:default, because it includes core:tray: the tray, the global shortcut and file watching are used from Rust only.",
   "windows": ["main"],
-  "permissions": ["core:default", "sql:allow-select", "sql:allow-execute"]
+  "permissions": [
+    "core:app:default",
+    "core:event:default",
+    "core:image:default",
+    "core:menu:default",
+    "core:path:default",
+    "core:resources:default",
+    "core:webview:default",
+    "core:window:default",
+    "sql:allow-select",
+    "sql:allow-execute"
+  ]
 }

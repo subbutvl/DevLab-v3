@@ -116,7 +116,12 @@ impl SkipDirs {
     }
 
     pub fn skips(&self, name: &str) -> bool {
-        name.starts_with('.') || self.0.iter().any(|pattern| glob_match(pattern, name))
+        name.starts_with('.') || self.lists(name)
+    }
+
+    /// Unlike [`Self::skips`], not every hidden name.
+    pub fn lists(&self, name: &str) -> bool {
+        self.0.iter().any(|pattern| glob_match(pattern, name))
     }
 }
 

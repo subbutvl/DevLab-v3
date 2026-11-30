@@ -15,7 +15,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+# The global shortcut (src/desktop.rs). Used from Rust only, like the tray and the watcher.
+tauri-plugin-global-shortcut = "2"
+# Notices changes in the open project (src/watch.rs).
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -34,6 +38,8 @@ base64 = "0.22"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
 windows-core = "0.62"
+# Starting DevLab again shows the running window, which can be hidden. macOS does this itself.
+tauri-plugin-single-instance = "2"
 
 # Not on Windows: there, it lets the user delete for good, and doesn't say so (src/trash/mod.rs).
 [target.'cfg(target_os = "macos")'.dependencies]

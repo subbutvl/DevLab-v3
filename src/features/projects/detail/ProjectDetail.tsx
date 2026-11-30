@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId } from "react";
 import { statusFor, type StatusThresholds } from "@/core/activity/status";
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import { useWatchProject } from "@/features/desktop";
 import { FilesTab } from "@/features/files";
 import { GitTab, type GitView } from "@/features/git";
 import { useMarkOpened } from "@/features/launch";
@@ -76,6 +77,11 @@ export function ProjectDetail(props: ProjectDetailProps) {
     },
   });
 
+  const unavailable = whyUnavailable(project);
+  useWatchProject(unavailable === null ? project.path : null, () => {
+    refreshQuietly(project);
+  });
+
   return (
     <>
       <DetailHeader
@@ -100,7 +106,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
         >
           <FilesTab
             project={project}
-            unavailable={whyUnavailable(project)}
+            unavailable={unavailable}
             file={file}
             startEditing={startEditing}
             onOpenFile={openFile}
@@ -114,7 +120,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
         <div id={panelId} role="tabpanel" aria-label="Git" className="flex min-h-0 flex-1 flex-col">
           <GitTab
             project={project}
-            unavailable={whyUnavailable(project)}
+            unavailable={unavailable}
             view={gitView}
             onViewChange={(view) => {
               void navigate({

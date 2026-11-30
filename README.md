@@ -4,7 +4,7 @@ A desktop control center for your local development projects. It finds every pro
 
 DevLab is **not** a replacement for your file explorer, IDE or git host. It handles the common light actions itself and hands anything heavy to the real tool.
 
-> Status: **All Phase 1 milestones (M1 to M8) are built.** Some acceptance checks still have to be done by hand ([docs/SPEC-phase-1.md](docs/SPEC-phase-1.md) §12). **Phase 2 is in progress;** see [docs/SPEC-phase-2.md](docs/SPEC-phase-2.md) §10 for the milestones.
+> Status: **All milestones of Phase 1 (M1 to M8) and Phase 2 (M9 to M14) are built.** Some acceptance checks still have to be done by hand ([Phase 1](docs/SPEC-phase-1.md) §12, [Phase 2](docs/SPEC-phase-2.md) §9).
 
 ## Platforms
 - Windows 10/11

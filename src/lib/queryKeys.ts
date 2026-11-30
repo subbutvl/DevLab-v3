@@ -5,6 +5,8 @@ export const queryKeys = {
   apps: {
     list: ["apps", "list"] as const,
   },
+  /** The global shortcut and the tray. */
+  desktop: ["desktop"] as const,
   data: {
     folder: ["data", "folder"] as const,
   },

@@ -1,4 +1,6 @@
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
 import { handleMockSql } from "./mockSql";
@@ -150,6 +152,13 @@ export function installMockIpc(): void {
   let customApps: ReturnType<typeof mockApp>[] = [];
   const files = createMockFiles(MOCK_FILES);
   const git = createMockGit();
+  const desktop = createMockDesktop();
+  // Tests send the events that Rust would send, such as from the tray.
+  window.addEventListener("devlab-mock-event", (event) => {
+    if (!(event instanceof CustomEvent)) return;
+    const detail: unknown = event.detail;
+    if (Array.isArray(detail)) void emit(String(detail[0]), detail[1]);
+  });
 
   mockIPC(
     (cmd, payload) => {
@@ -221,6 +230,20 @@ export function installMockIpc(): void {
           return git.unstage(str(args, "project"), strings(args, "paths"));
         case "git_commit":
           return git.commit(str(args, "project"), str(args, "subject"));
+        case "desktop_state":
+          return desktop.state();
+        case "desktop_set_shortcut": {
+          const shortcut = args["shortcut"];
+          return desktop.setShortcut(typeof shortcut === "string" ? shortcut : null);
+        }
+        case "desktop_set_tray":
+          return desktop.setTray(args["tray"] === true, args["keepRunning"] === true);
+        case "desktop_set_projects":
+          return desktop.setProjects(args["projects"]);
+        case "watch_start":
+          return desktop.watch(str(args, "project"));
+        case "watch_stop":
+          return desktop.unwatch(str(args, "project"));
         case "git_refs":
           return git.refs();
         case "git_fetch":
@@ -324,6 +347,7 @@ export function installMockIpc(): void {
           roots = [];
           customApps = [];
           git.reset();
+          desktop.reset();
           return null;
 
         case "scan_cancel":
