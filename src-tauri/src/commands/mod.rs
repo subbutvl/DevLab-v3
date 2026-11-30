@@ -5,6 +5,7 @@ pub mod data;
 pub mod fs;
 pub mod git;
 pub mod launch;
+pub mod links;
 pub mod project;
 pub mod roots;
 pub mod scan;

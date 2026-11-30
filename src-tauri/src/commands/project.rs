@@ -1,11 +1,35 @@
-//! Commands that read one project: `project_inspect` and `activity_newest_mtime`.
+//! Commands for one project: `project_locate`, `project_inspect` and
+//! `activity_newest_mtime`.
 
 use super::{blocking, project_dir};
 use crate::activity;
 use crate::error::{AppError, AppResult};
 use crate::scanner::{self, Inspection, Matcher, ScanOptions, SkipDirs};
-use crate::security::roots::RootsStore;
-use tauri::State;
+use crate::security::roots::{Location, RootsStore};
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+/// "Locate…" for a project whose folder moved. Opens the native folder picker and returns
+/// the chosen folder, which must be inside a scan root. Returns `None` if the user cancels.
+/// Async, so the picker doesn't block the main thread.
+#[tauri::command]
+pub async fn project_locate(
+    app: AppHandle,
+    roots: State<'_, RootsStore>,
+) -> AppResult<Option<Location>> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose the project's folder")
+        .blocking_pick_folder();
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let folder = picked.into_path().map_err(|e| {
+        AppError::invalid_input("Couldn't use that folder.").with_detail(e.to_string())
+    })?;
+    roots.locate(&folder).map(Some)
+}
 
 /// What `scan_roots` reports for a project, for one known folder ("Refresh").
 #[tauri::command]

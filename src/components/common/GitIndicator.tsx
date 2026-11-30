@@ -18,7 +18,7 @@ export function GitIndicator({ project }: GitIndicatorProps) {
           <span
             role="img"
             aria-label={`Git error: ${gitError}`}
-            className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
+            className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"
           >
             <TriangleAlert className="size-3.5" aria-hidden />
             Error
@@ -65,7 +65,7 @@ export function GitIndicator({ project }: GitIndicatorProps) {
           {git.ahead > 0 ? <span className="tabular-nums">↑{git.ahead}</span> : null}
           {git.behind > 0 ? <span className="tabular-nums">↓{git.behind}</span> : null}
           {git.remoteUrl === null ? (
-            <CloudOff className="size-3.5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden />
+            <CloudOff className="size-3.5 shrink-0 text-rose-700 dark:text-rose-400" aria-hidden />
           ) : null}
         </span>
       </TooltipTrigger>

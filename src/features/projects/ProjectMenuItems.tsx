@@ -1,5 +1,6 @@
 import type { MenuParts } from "@/components/common/menuParts";
 import type { Project } from "@/core/types";
+import type { ProjectFlag } from "@/db/projects";
 import { pluralize } from "@/lib/utils/format";
 import { REVEAL_LABEL } from "@/lib/utils/platform";
 import { whyUnavailable } from "./unavailable";
@@ -15,15 +16,18 @@ export interface ProjectActions {
   reveal: (project: Project) => void;
   copyPath: (project: Project) => void;
   refresh: (project: Project) => void;
+  setFlag: (projects: Project[], flag: ProjectFlag, value: boolean) => void;
   /** Each opens a dialog that lists what will change. */
-  move: (projects: Project[]) => void;
+  addTag: (projects: Project[]) => void;
+  /** `targetId` preselects a workspace. */
+  move: (projects: Project[], targetId?: string) => void;
   remove: (projects: Project[]) => void;
 }
 
 export interface ProjectMenuItemsProps {
   parts: MenuParts;
   project: Project;
-  /** What Move and Remove apply to: the whole selection if this row is part of it. */
+  /** What Pin, Add tag, Move and Remove apply to: the whole selection if this row is part of it. */
   targets: Project[];
   actions: ProjectActions;
 }
@@ -39,6 +43,7 @@ export function ProjectMenuItems({ parts, project, targets, actions }: ProjectMe
     { label: REVEAL_LABEL, run: actions.reveal },
   ];
   const what = targets.length > 1 ? ` ${pluralize(targets.length, "project")}` : "";
+  const pin = !targets.every((target) => target.pinned);
   return (
     <>
       {open.map(({ label, run }) => (
@@ -67,6 +72,21 @@ export function ProjectMenuItems({ parts, project, targets, actions }: ProjectMe
         }}
       >
         {project.rootId === null ? "Refresh (scan root removed)" : "Refresh"}
+      </Item>
+      <Item
+        onSelect={() => {
+          actions.setFlag(targets, "pinned", pin);
+        }}
+      >
+        {pin ? "Pin" : "Unpin"}
+        {what}
+      </Item>
+      <Item
+        onSelect={() => {
+          actions.addTag(targets);
+        }}
+      >
+        Add tag{what ? ` to${what}` : ""}…
       </Item>
       <Item
         onSelect={() => {

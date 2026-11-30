@@ -14,6 +14,19 @@ export function inspectProject(path: string, filters: { markers: string[]; skipD
   return call("project_inspect", inspectionSchema, { path, ...filters });
 }
 
+const locationSchema = z.object({ rootId: z.string(), path: z.string() });
+
+/** A folder inside a scan root. */
+export type ProjectLocation = z.infer<typeof locationSchema>;
+
+/**
+ * Opens the native folder picker (in Rust). Resolves to null if the user cancels, and
+ * fails with NOT_ALLOWED if the folder isn't inside a scan root.
+ */
+export function locateProject(): Promise<ProjectLocation | null> {
+  return call("project_locate", locationSchema.nullable());
+}
+
 /** Newest time among up to `limit` (at most 5,000) files, or null if there are none. */
 export async function getNewestFileTime(
   path: string,

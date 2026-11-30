@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ActivityResult } from "@/core/activity/read";
+import { sortTags } from "@/core/tags";
 import type {
   ArtifactDir,
   GitSummary,
@@ -60,6 +61,7 @@ const projectRowSchema = z.object({
   pinned: z.number(),
   notes: z.string(),
   editor_id: z.string().nullable(),
+  last_opened_at: z.string().nullable(),
   missing: z.number(),
   is_new: z.number(),
   added_at: z.string(),
@@ -99,6 +101,8 @@ function toStack(row: z.infer<typeof stackRowSchema>): StackInfo {
   };
 }
 
+const tagRowSchema = z.object({ project_id: z.string(), tag: z.string() });
+
 export async function listProjects(db: SqlClient): Promise<Project[]> {
   const projects = z
     .array(projectRowSchema)
@@ -107,6 +111,16 @@ export async function listProjects(db: SqlClient): Promise<Project[]> {
     .array(stackRowSchema)
     .parse(await db.select("SELECT * FROM project_stacks ORDER BY project_id, position"));
 
+  const tags = z
+    .array(tagRowSchema)
+    .parse(await db.select("SELECT project_id, tag FROM project_tags"));
+
+  const tagsByProject = new Map<string, string[]>();
+  for (const row of tags) {
+    const list = tagsByProject.get(row.project_id) ?? [];
+    list.push(row.tag);
+    tagsByProject.set(row.project_id, list);
+  }
   const byProject = new Map<string, StackInfo[]>();
   for (const row of stacks) {
     const list = byProject.get(row.project_id) ?? [];
@@ -133,6 +147,8 @@ export async function listProjects(db: SqlClient): Promise<Project[]> {
     favorite: row.favorite === 1,
     pinned: row.pinned === 1,
     notes: row.notes,
+    tags: sortTags(tagsByProject.get(row.id) ?? []),
+    lastOpenedAt: row.last_opened_at,
     editorId: row.editor_id,
     missing: row.missing === 1,
     isNew: row.is_new === 1,
@@ -196,12 +212,22 @@ async function writeDetection(
   await writeStacks(db, id, draft.stacks);
 }
 
+/** What a result was read from. It's saved only if the project is still at this path. */
+interface ReadFrom {
+  id: string;
+  path: string;
+}
+
 /** One statement, so it's always applied completely. Also clears "missing". */
-async function writeActivity(db: SqlClient, id: string, activity: ProjectActivity): Promise<void> {
+async function writeActivity(
+  db: SqlClient,
+  { id, path }: ReadFrom,
+  activity: ProjectActivity,
+): Promise<void> {
   await db.execute(
     `UPDATE projects SET has_git = $1, git = $2, git_error = $3, last_activity_at = $4,
        activity_source = $5, missing = 0
-     WHERE id = $6`,
+     WHERE id = $6 AND path = $7`,
     [
       activity.hasGit ? 1 : 0,
       activity.git ? JSON.stringify(activity.git) : null,
@@ -209,6 +235,7 @@ async function writeActivity(db: SqlClient, id: string, activity: ProjectActivit
       activity.lastActivityAt,
       activity.activitySource,
       id,
+      path,
     ],
   );
 }
@@ -216,11 +243,11 @@ async function writeActivity(db: SqlClient, id: string, activity: ProjectActivit
 /** Stores the results of a refresh. Skipped projects keep what they had. */
 export async function saveActivities(
   db: SqlClient,
-  results: readonly ActivityResult<{ id: string }>[],
+  results: readonly ActivityResult<ReadFrom>[],
 ): Promise<void> {
   for (const result of results) {
-    if (result.kind === "read") await writeActivity(db, result.project.id, result.activity);
-    else if (result.kind === "missing") await markMissing(db, result.project.id);
+    if (result.kind === "read") await writeActivity(db, result.project, result.activity);
+    else if (result.kind === "missing") await markMissing(db, result.project);
   }
 }
 
@@ -233,11 +260,27 @@ export async function setProjectEditor(
   await db.execute("UPDATE projects SET editor_id = $1 WHERE id = $2", [editorId, id]);
 }
 
-export async function markMissing(db: SqlClient, id: string): Promise<void> {
-  await db.execute("UPDATE projects SET missing = 1 WHERE id = $1", [id]);
+export async function setProjectNotes(db: SqlClient, id: string, notes: string): Promise<void> {
+  const { rowsAffected } = await db.execute("UPDATE projects SET notes = $1 WHERE id = $2", [
+    notes,
+    id,
+  ]);
+  if (rowsAffected === 0) throw new Error("This project was removed from DevLab.");
 }
 
-/** Stores a refreshed project: detection and activity. Does nothing if it was removed. */
+/** Remembered to rank recently opened projects higher in the command palette. */
+export async function markProjectOpened(db: SqlClient, id: string, now: string): Promise<void> {
+  await db.execute("UPDATE projects SET last_opened_at = $1 WHERE id = $2", [now, id]);
+}
+
+export async function markMissing(db: SqlClient, { id, path }: ReadFrom): Promise<void> {
+  await db.execute("UPDATE projects SET missing = 1 WHERE id = $1 AND path = $2", [id, path]);
+}
+
+/**
+ * Stores a refreshed project: detection and activity. Does nothing if it was removed or
+ * moved to another folder in the meantime.
+ */
 export function saveRefreshedProject(
   db: SqlClient,
   id: string,
@@ -246,10 +289,42 @@ export function saveRefreshedProject(
   now: string,
 ): Promise<void> {
   return queueWrite(async () => {
-    const found = await db.select("SELECT id FROM projects WHERE id = $1", [id]);
+    const found = await db.select("SELECT id FROM projects WHERE id = $1 AND path = $2", [
+      id,
+      draft.path,
+    ]);
     if (found.length === 0) return; // writing its stacks would break a foreign key
     await writeDetection(db, id, draft, now);
-    await writeActivity(db, id, activity);
+    await writeActivity(db, { id, path: draft.path }, activity);
+  });
+}
+
+/**
+ * "Locate…": points a project at its new folder and stores what was found there. Its id,
+ * workspace, notes, tags and other user fields stay.
+ */
+export function relocateProject(
+  db: SqlClient,
+  id: string,
+  draft: ProjectDraft,
+  activity: ProjectActivity,
+  now: string,
+): Promise<void> {
+  return queueWrite(async () => {
+    const [other] = z
+      .array(z.object({ name: z.string() }))
+      .parse(
+        await db.select("SELECT name FROM projects WHERE path = $1 AND id <> $2", [draft.path, id]),
+      );
+    if (other) throw new Error(`That folder is already in DevLab, as "${other.name}".`);
+    // First and in one statement: if a later step fails, "Refresh" can still finish the job.
+    const { rowsAffected } = await db.execute(
+      "UPDATE projects SET path = $1, root_id = $2, missing = 0 WHERE id = $3",
+      [draft.path, draft.rootId, id],
+    );
+    if (rowsAffected === 0) throw new Error("This project was removed from DevLab.");
+    await writeDetection(db, id, draft, now);
+    await writeActivity(db, { id, path: draft.path }, activity);
   });
 }
 
@@ -309,7 +384,7 @@ async function importProjectsNow(
     );
     if (rowsAffected === 0) continue;
     await writeStacks(db, id, draft.stacks);
-    if (draft.activity) await writeActivity(db, id, draft.activity);
+    if (draft.activity) await writeActivity(db, { id, path: draft.path }, draft.activity);
     imported += 1;
   }
   return imported;
@@ -375,7 +450,7 @@ async function applyRescanNow(
   let missing = 0;
   for (const [index, row] of notFound.entries()) {
     if (stillThere[index] === false) {
-      await markMissing(db, row.id);
+      await markMissing(db, row);
       missing += 1;
     }
   }
@@ -427,6 +502,46 @@ async function moveProjectsNow(
     throw new Error("The projects or the workspace no longer exist.");
   }
   return moved;
+}
+
+const FLAG_SQL = {
+  favorite: "UPDATE projects SET favorite = $1 WHERE id IN",
+  pinned: "UPDATE projects SET pinned = $1 WHERE id IN",
+} as const;
+
+export type ProjectFlag = keyof typeof FLAG_SQL;
+
+export function setProjectFlag(
+  db: SqlClient,
+  ids: readonly string[],
+  flag: ProjectFlag,
+  value: boolean,
+): Promise<void> {
+  return queueWrite(async () => {
+    for (const chunk of chunks(ids)) {
+      await db.execute(`${FLAG_SQL[flag]} (${placeholders(chunk.length, 2)})`, [
+        value ? 1 : 0,
+        ...chunk,
+      ]);
+    }
+  });
+}
+
+/** Adds a tag (already cleaned up by core/tags.ts). Projects that have it don't change. */
+export function addProjectTag(db: SqlClient, ids: readonly string[], tag: string): Promise<void> {
+  return queueWrite(async () => {
+    for (const chunk of chunks(ids)) {
+      await db.execute(
+        `INSERT OR IGNORE INTO project_tags (project_id, tag)
+         SELECT id, $1 FROM projects WHERE id IN (${placeholders(chunk.length, 2)})`,
+        [tag, ...chunk],
+      );
+    }
+  });
+}
+
+export async function removeProjectTag(db: SqlClient, id: string, tag: string): Promise<void> {
+  await db.execute("DELETE FROM project_tags WHERE project_id = $1 AND tag = $2", [id, tag]);
 }
 
 /** Removes projects from DevLab's list only. Folders on disk are never touched. */

@@ -1,32 +1,30 @@
 import { useTable } from "@tanstack/react-table";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   PROJECT_COLUMNS,
-  PROJECT_SORT_KEYS,
   type ProjectColumnId,
   type ProjectSort,
   type ProjectSortKey,
 } from "@/core/projects/view";
 import type { Project } from "@/core/types";
 import {
-  COLUMN_LABELS,
   COLUMN_WIDTHS,
   createProjectColumns,
   projectTableFeatures,
   type ProjectColumnsInput,
 } from "./projectColumns";
+import { HeaderCell } from "./HeaderCell";
 import type { ProjectActions } from "./ProjectMenuItems";
 import { ProjectTableRow } from "./ProjectTableRow";
+import { useRowHandlers } from "./useRowHandlers";
 
 const ROW_HEIGHT = 36;
 const HEADER_HEIGHT = 32;
 const CHECKBOX_WIDTH = 40;
 /** Three buttons and the ⋯ menu. */
 const ACTIONS_WIDTH = 112;
-const PAGE_ROWS = 10;
 
 export interface ProjectTableProps extends ProjectColumnsInput {
   /** Filtered and sorted. Never empty. */
@@ -37,6 +35,10 @@ export interface ProjectTableProps extends ProjectColumnsInput {
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: ReadonlySet<string>) => void;
   actions: ProjectActions;
+  /** Opens a project's details. */
+  onOpen: (project: Project) => void;
+  /** Scrolled to and focused at first, when coming back from its details. */
+  returnToId: string | null;
   /** Projects being refreshed; their rows show a spinner. */
   refreshing: ReadonlySet<string>;
 }
@@ -46,9 +48,10 @@ export function ProjectTable(props: ProjectTableProps) {
   const { projects, visibleColumns, selected, onSelectedChange } = props;
   const { workspaces, rootPaths, statusOf, formatDate } = props;
   const scroller = useRef<HTMLDivElement>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState(props.returnToId);
   /** Set when a key moved the active row: focus it once it is rendered. */
-  const focusPending = useRef(false);
+  const focusPending = useRef(props.returnToId !== null);
+  const scrollPending = useRef(props.returnToId !== null);
 
   const columns = useMemo(
     () => createProjectColumns({ workspaces, rootPaths, statusOf, formatDate }),
@@ -93,48 +96,45 @@ export function ProjectTable(props: ProjectTableProps) {
     rangeExtractor,
   });
 
+  // Runs after every render: at first, the virtualizer hasn't rendered any rows.
   useLayoutEffect(() => {
     if (!focusPending.current) return;
+    const row = scroller.current?.querySelector<HTMLElement>(
+      `[data-index="${String(activeIndex)}"]`,
+    );
+    if (!row) return;
     focusPending.current = false;
-    scroller.current
-      ?.querySelector<HTMLElement>(`[data-index="${String(activeIndex)}"]`)
-      ?.focus({ preventScroll: true });
-  }, [activeIndex]);
+    if (scrollPending.current) {
+      scrollPending.current = false;
+      virtualizer.scrollToIndex(activeIndex, { align: "center" });
+    }
+    row.focus({ preventScroll: true });
+  });
 
-  const moveTo = (index: number) => {
-    const next = Math.min(Math.max(index, 0), projects.length - 1);
-    const project = projects[next];
-    if (!project || next === activeIndex) return;
-    focusPending.current = true;
-    setActiveId(project.id);
-    virtualizer.scrollToIndex(next);
-  };
+  const moveTo = useCallback(
+    (index: number) => {
+      const next = Math.min(Math.max(index, 0), projects.length - 1);
+      const project = projects[next];
+      if (!project || next === activeIndex) return;
+      focusPending.current = true;
+      setActiveId(project.id);
+      virtualizer.scrollToIndex(next);
+    },
+    [projects, activeIndex, virtualizer],
+  );
+  const handlers = useRowHandlers({
+    projects,
+    selected,
+    onSelectedChange,
+    onActivate: setActiveId,
+    onOpen: props.onOpen,
+    moveTo,
+  });
 
-  const toggle = (id: string) => {
-    const next = new Set(selected);
-    if (!next.delete(id)) next.add(id);
-    onSelectedChange(next);
-  };
-
-  const onRowKeyDown = (event: KeyboardEvent<HTMLDivElement>, project: Project, index: number) => {
-    if (event.target !== event.currentTarget) return; // a control inside the row, or its menu
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-      onSelectedChange(new Set(projects.map((item) => item.id)));
-    } else if (event.ctrlKey || event.metaKey || event.altKey) {
-      return;
-    } else if (event.key === "ArrowDown") moveTo(index + 1);
-    else if (event.key === "ArrowUp") moveTo(index - 1);
-    else if (event.key === "PageDown") moveTo(index + PAGE_ROWS);
-    else if (event.key === "PageUp") moveTo(index - PAGE_ROWS);
-    else if (event.key === "Home") moveTo(0);
-    else if (event.key === "End") moveTo(projects.length - 1);
-    else if (event.key === " ") toggle(project.id);
-    else if (event.key === "Escape" && selected.size > 0) onSelectedChange(new Set());
-    else return;
-    event.preventDefault();
-  };
-
-  const selectedProjects = projects.filter((project) => selected.has(project.id));
+  const selectedProjects = useMemo(
+    () => projects.filter((project) => selected.has(project.id)),
+    [projects, selected],
+  );
   const allSelected = selectedProjects.length === projects.length;
   const shown = PROJECT_COLUMNS.filter((id) => visibleColumns.includes(id));
   const gridTemplateColumns = [
@@ -190,82 +190,25 @@ export function ProjectTable(props: ProjectTableProps) {
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index];
             if (!row) return null;
-            const project = row.original;
-            const isSelected = selected.has(project.id);
+            const isSelected = selected.has(row.id);
             return (
               <ProjectTableRow
                 key={row.id}
-                project={project}
+                row={row}
+                columns={columns}
                 index={item.index}
-                selected={isSelected}
-                refreshing={props.refreshing.has(project.id)}
+                top={item.start - HEADER_HEIGHT}
+                gridTemplateColumns={gridTemplateColumns}
+                selection={isSelected ? selectedProjects : null}
+                refreshing={props.refreshing.has(row.id)}
                 active={item.index === activeIndex}
-                targets={isSelected ? selectedProjects : [project]}
                 actions={props.actions}
-                style={{
-                  gridTemplateColumns,
-                  transform: `translateY(${String(item.start - HEADER_HEIGHT)}px)`,
-                }}
-                onActivate={() => {
-                  setActiveId(project.id);
-                }}
-                onToggle={() => {
-                  toggle(project.id);
-                }}
-                onKeyDown={(event) => {
-                  onRowKeyDown(event, project, item.index);
-                }}
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <div
-                    key={cell.id}
-                    role="gridcell"
-                    className="flex min-w-0 items-center px-2 text-small"
-                  >
-                    <table.FlexRender cell={cell} />
-                  </div>
-                ))}
-              </ProjectTableRow>
+                handlers={handlers}
+              />
             );
           })}
         </div>
       </div>
-    </div>
-  );
-}
-
-interface HeaderCellProps {
-  id: ProjectColumnId;
-  sort: ProjectSort;
-  onSortBy: (key: ProjectSortKey) => void;
-}
-
-function HeaderCell({ id, sort, onSortBy }: HeaderCellProps) {
-  const sortKey = PROJECT_SORT_KEYS.find((key) => key === id);
-  if (!sortKey) {
-    return (
-      <div role="columnheader" className="px-2">
-        {COLUMN_LABELS[id]}
-      </div>
-    );
-  }
-  const isSorted = sort.key === sortKey;
-  const Arrow = sort.desc ? ArrowDown : ArrowUp;
-  return (
-    <div
-      role="columnheader"
-      aria-sort={isSorted ? (sort.desc ? "descending" : "ascending") : "none"}
-    >
-      <button
-        type="button"
-        className="flex h-6 items-center gap-1 rounded px-2 tracking-[inherit] uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => {
-          onSortBy(sortKey);
-        }}
-      >
-        {COLUMN_LABELS[id]}
-        {isSorted ? <Arrow className="size-3" aria-hidden /> : null}
-      </button>
     </div>
   );
 }

@@ -11,8 +11,8 @@ export function FlagBadge({ label, tone }: FlagBadgeProps) {
       className={cn(
         "shrink-0 rounded px-1 py-px text-micro uppercase",
         tone === "info"
-          ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
-          : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+          ? "bg-sky-500/15 text-sky-700 dark:text-sky-400"
+          : "bg-amber-500/15 text-amber-800 dark:text-amber-400",
       )}
     >
       {label}

@@ -3,6 +3,9 @@
  * of the first 4 KB, inline markdown stripped, cut at a word boundary near 200 characters.
  */
 
+/** In the order they are tried. */
+export const README_NAMES = ["README.md", "readme.md", "Readme.md"];
+
 export const README_READ_BYTES = 4096;
 const MAX_LENGTH = 200;
 

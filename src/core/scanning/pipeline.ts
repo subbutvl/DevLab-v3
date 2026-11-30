@@ -3,7 +3,7 @@ import { PROVIDERS } from "../providers/registry";
 import type { DetectContext, StackProvider } from "../providers/types";
 import type { ArtifactDir, DetectionError, ProjectDraft, ScanCandidate, StackInfo } from "../types";
 import { mapLimit } from "../utils/mapLimit";
-import { README_READ_BYTES, summarizeMarkdown } from "./readme";
+import { README_NAMES, README_READ_BYTES, summarizeMarkdown } from "./readme";
 
 /** I/O the pipeline needs, injected by the caller (src/lib/ipc in the app, fakes in tests). */
 export interface ScanIO {
@@ -15,8 +15,6 @@ export interface ScanIO {
 
 /** Manifests are small; this keeps one huge file from stalling a scan. */
 export const MANIFEST_READ_BYTES = 256 * 1024;
-
-const README_NAMES = ["README.md", "readme.md", "Readme.md"];
 
 /** Markers and skip folders to send to `scan_roots`, from every provider. */
 export function scanFilters(

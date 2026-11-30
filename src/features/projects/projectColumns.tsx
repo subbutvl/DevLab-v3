@@ -3,6 +3,7 @@ import { Pin } from "lucide-react";
 import { GitIndicator } from "@/components/common/GitIndicator";
 import { StackIcons } from "@/components/common/StackIcons";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { TagChip } from "@/components/common/TagChip";
 import { WorkspaceDot } from "@/components/common/WorkspaceDot";
 import { relativeTo } from "@/core/paths";
 import { primaryFramework, type ProjectColumnId, type StatusOf } from "@/core/projects/view";
@@ -15,6 +16,7 @@ import { FlagBadge } from "./FlagBadge";
 export const projectTableFeatures = tableFeatures({ columnVisibilityFeature });
 
 export const COLUMN_LABELS: Record<ProjectColumnId, string> = {
+  favorite: "Favorite",
   name: "Name",
   stacks: "Stacks",
   framework: "Framework",
@@ -23,11 +25,13 @@ export const COLUMN_LABELS: Record<ProjectColumnId, string> = {
   status: "Status",
   workspace: "Workspace",
   artifacts: "Artifacts",
+  tags: "Tags",
   path: "Path",
 };
 
 /** Minimum width in px, and the share of the leftover width. */
 export const COLUMN_WIDTHS: Record<ProjectColumnId, { min: number; grow: number }> = {
+  favorite: { min: 32, grow: 0 },
   name: { min: 200, grow: 3 },
   stacks: { min: 96, grow: 0 },
   framework: { min: 120, grow: 1 },
@@ -36,8 +40,12 @@ export const COLUMN_WIDTHS: Record<ProjectColumnId, { min: number; grow: number 
   status: { min: 96, grow: 0 },
   workspace: { min: 110, grow: 1 },
   artifacts: { min: 160, grow: 1 },
+  tags: { min: 160, grow: 1 },
   path: { min: 200, grow: 2 },
 };
+
+/** Tags shown before the rest collapse into "+n". */
+const MAX_TAGS = 2;
 
 const helper = createColumnHelper<typeof projectTableFeatures, Project>();
 
@@ -57,6 +65,8 @@ export function createProjectColumns({
   formatDate,
 }: ProjectColumnsInput) {
   return helper.columns([
+    // Drawn by the table: the button has to know if its row is in the tab order.
+    helper.display({ id: "favorite", cell: () => null }),
     helper.display({
       id: "name",
       cell: ({ row: { original: project } }) => {
@@ -147,6 +157,24 @@ export function createProjectColumns({
           </span>
         );
       },
+    }),
+    helper.display({
+      id: "tags",
+      cell: ({ row: { original: project } }) =>
+        project.tags.length === 0 ? (
+          "—"
+        ) : (
+          <span className="flex min-w-0 items-center gap-1" title={project.tags.join(", ")}>
+            {project.tags.slice(0, MAX_TAGS).map((tag) => (
+              <TagChip key={tag} tag={tag} />
+            ))}
+            {project.tags.length > MAX_TAGS ? (
+              <span className="text-caption text-muted-foreground">
+                +{project.tags.length - MAX_TAGS}
+              </span>
+            ) : null}
+          </span>
+        ),
     }),
     helper.display({
       id: "path",

@@ -15,7 +15,14 @@ import {
 } from "./view";
 
 const names = (projects: Project[]) => projects.map((p) => p.name);
-const none = { search: "", stacks: [], frameworks: [], statuses: [], dirtyOnly: false };
+const none = {
+  search: "",
+  stacks: [],
+  frameworks: [],
+  statuses: [],
+  dirtyOnly: false,
+  favoritesOnly: false,
+};
 /** The notes stand in for the status. */
 const statusOf: StatusOf = ({ notes }) => PROJECT_STATUSES.find((s) => s === notes) ?? null;
 const workspaces = new Map([
@@ -33,7 +40,11 @@ describe("projectsInScope", () => {
 
 describe("filterProjects", () => {
   const list = [
-    project("shop", { stacks: [stack({ manifestName: "@acme/store" })], notes: "Client demo" }),
+    project("shop", {
+      stacks: [stack({ manifestName: "@acme/store" })],
+      notes: "Client demo",
+      tags: ["urgent"],
+    }),
     project("api", { stacks: [stack({ stack: "dotnet", framework: "ASP.NET Core" })] }),
     project("desk", { stacks: [stack({ stack: "tauri", framework: "Tauri" }), stack()] }),
     project("docs", { stacks: [], primaryStack: null }),
@@ -44,9 +55,10 @@ describe("filterProjects", () => {
     ["@acme", ["shop"]],
     ["code/api", ["api"]],
     ["demo", ["shop"]],
+    ["URGENT", ["shop"]],
     ["  code   desk ", ["desk"]],
     ["nothing", []],
-  ])("searches name, manifest, path and notes: %j", (search, expected) => {
+  ])("searches name, manifest, path, tags and notes: %j", (search, expected) => {
     expect(names(filterProjects(list, { ...none, search }, statusOf))).toEqual(expected);
   });
 
@@ -84,6 +96,11 @@ describe("filterProjects", () => {
       "changed",
       "new-files",
     ]);
+  });
+
+  it("finds favorites", () => {
+    const list = [project("a", { favorite: true }), project("b")];
+    expect(names(filterProjects(list, { ...none, favoritesOnly: true }, statusOf))).toEqual(["a"]);
   });
 
   it("combines different filters", () => {
@@ -178,7 +195,7 @@ describe("filterOptions", () => {
 });
 
 describe("projectViewSchema", () => {
-  it("keeps views saved before the activity column was renamed", () => {
+  it("keeps old views: renames a column and hides the new Tags column", () => {
     const saved = {
       sort: { key: "modified", desc: false },
       hiddenColumns: ["modified", "stacks"],
@@ -187,12 +204,18 @@ describe("projectViewSchema", () => {
     };
     expect(projectViewSchema.parse(saved)).toEqual({
       sort: { key: "activity", desc: false },
-      hiddenColumns: ["activity", "stacks"],
+      hiddenColumns: ["activity", "stacks", "tags"],
       stacks: ["node"],
       frameworks: [],
       statuses: [],
       dirtyOnly: false,
+      favoritesOnly: false,
     });
+  });
+
+  it("keeps the Tags column once it's shown", () => {
+    const view = { ...DEFAULT_PROJECT_VIEW, hiddenColumns: [] };
+    expect(projectViewSchema.parse(view)).toEqual(view);
   });
 
   it("falls back field by field", () => {

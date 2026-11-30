@@ -7,15 +7,21 @@ import { createSqlJsClient } from "@/lib/ipc/sqljs";
 import { createTestDb } from "@/test/memoryDb";
 import type { SqlClient } from "./client";
 import {
+  addProjectTag,
   applyRescan,
   importProjects,
   listProjectNames,
   listProjects,
+  markProjectOpened,
   moveProjects,
+  relocateProject,
   removeProjects,
+  removeProjectTag,
   saveActivities,
   saveRefreshedProject,
   setProjectEditor,
+  setProjectFlag,
+  setProjectNotes,
 } from "./projects";
 import { MIGRATIONS } from "./migrations";
 import { runMigrations } from "./migrate";
@@ -171,7 +177,7 @@ describe("activity", () => {
   it("stores refresh results: read, missing and skipped", async () => {
     await importInto(work, "read", "gone", "skipped");
     const ids = await idsByName();
-    const of = (name: string) => ({ id: ids[name] ?? "" });
+    const of = (name: string) => ({ id: ids[name] ?? "", path: `/r/${name}` });
     await saveActivities(db, [
       { kind: "read", project: of("read"), activity },
       { kind: "missing", project: of("gone") },
@@ -209,19 +215,141 @@ describe("activity", () => {
     expect((await listProjects(db))[0]).toMatchObject({ git: null, activitySource: null });
   });
 
-  it("keeps existing projects when upgrading from version 1", async () => {
+  it.each([1, 2, 3])("keeps existing projects when upgrading from version %i", async (version) => {
     const SQL = await initSqlJs();
     const old = createSqlJsClient(new SQL.Database());
-    await runMigrations(old, MIGRATIONS.slice(0, 1));
+    await runMigrations(old, MIGRATIONS.slice(0, version));
     await old.execute(`
       INSERT INTO workspaces VALUES ('w', 'Work', 'blue', 0, '${NOW}');
       INSERT INTO projects (id, path, workspace_id, name, notes, added_at, scanned_at)
         VALUES ('p', '/r/a', 'w', 'a', 'my notes', '${NOW}', '${NOW}');`);
 
-    expect(await runMigrations(old)).toEqual([2, 3]);
+    expect(await runMigrations(old)).toEqual([2, 3, 4].slice(version - 1));
     expect(await listProjects(old)).toMatchObject([
-      { id: "p", notes: "my notes", git: null, lastActivityAt: null, editorId: null },
+      {
+        id: "p",
+        notes: "my notes",
+        git: null,
+        lastActivityAt: null,
+        editorId: null,
+        lastOpenedAt: null,
+      },
     ]);
+  });
+});
+
+describe("favorites, pins, tags, notes and last opened", () => {
+  it("changes favorites and pins of several projects, and only those", async () => {
+    await importInto(work, "a", "b", "c");
+    const { a = "", b = "" } = await idsByName();
+    await setProjectFlag(db, [a, b], "favorite", true);
+    await setProjectFlag(db, [b], "pinned", true);
+    await setProjectFlag(db, [a], "favorite", false);
+    const flags = (await listProjects(db)).map((p) => [p.name, p.favorite, p.pinned]);
+    expect(flags).toEqual([
+      ["a", false, false],
+      ["b", true, true],
+      ["c", false, false],
+    ]);
+  });
+
+  it("handles more projects than one statement can", async () => {
+    const names = Array.from({ length: 501 }, (_, index) => `p${String(index)}`);
+    await importInto(work, ...names);
+    const ids = Object.values(await idsByName());
+    await setProjectFlag(db, ids, "pinned", true);
+    await addProjectTag(db, ids, "all");
+    const projects = await listProjects(db);
+    expect(projects.filter((p) => p.pinned && p.tags[0] === "all")).toHaveLength(501);
+  });
+
+  it("adds a tag once, whatever its case, and skips removed projects", async () => {
+    await importInto(work, "a", "b");
+    const { a = "", b = "" } = await idsByName();
+    await addProjectTag(db, [a], "Work");
+    await addProjectTag(db, [a, b, "gone"], "work");
+    await addProjectTag(db, [a], "api");
+    const tags = async () => (await listProjects(db)).map((p) => p.tags);
+    expect(await tags()).toEqual([["api", "Work"], ["work"]]);
+
+    await removeProjectTag(db, a, "WORK");
+    expect(await tags()).toEqual([["api"], ["work"]]);
+    expect(await removeProjects(db, [a])).toBe(1);
+  });
+
+  it("saves notes, and says so if the project was removed", async () => {
+    await importInto(work, "a");
+    const { a = "" } = await idsByName();
+    await setProjectNotes(db, a, 'It\'s "quoted"; $1\n');
+    expect((await listProjects(db))[0]?.notes).toBe('It\'s "quoted"; $1\n');
+    await expect(setProjectNotes(db, "gone", "x")).rejects.toThrow(/removed/);
+  });
+
+  it("keeps them all after a rescan", async () => {
+    await importInto(work, "a");
+    const { a = "" } = await idsByName();
+    await setProjectFlag(db, [a], "favorite", true);
+    await setProjectFlag(db, [a], "pinned", true);
+    await addProjectTag(db, [a], "x");
+    await setProjectNotes(db, a, "n");
+    await markProjectOpened(db, a, NOW);
+    await applyRescan(db, [draft("a")], ["r"], NOW, allGone);
+    expect(await listProjects(db)).toMatchObject([
+      { favorite: true, pinned: true, tags: ["x"], notes: "n", lastOpenedAt: NOW },
+    ]);
+  });
+});
+
+describe("relocateProject", () => {
+  const activity = {
+    hasGit: true,
+    git: makeGit(),
+    gitError: null,
+    lastActivityAt: NOW,
+    activitySource: "git",
+  } as const;
+
+  it("moves a missing project and keeps its id and what the user added", async () => {
+    await importInto(work, "a");
+    const { a = "" } = await idsByName();
+    await saveActivities(db, [{ kind: "missing", project: { id: a, path: "/r/a" } }]);
+    await setProjectNotes(db, a, "n");
+    await addProjectTag(db, [a], "x");
+
+    const found = draft("renamed", { rootId: "r2", stacks: [makeStack({ framework: "Vue" })] });
+    await relocateProject(db, a, found, activity, NOW);
+    const projects = await listProjects(db);
+    expect(projects).toMatchObject([
+      { id: a, path: "/r/renamed", name: "renamed", rootId: "r2", missing: false, notes: "n" },
+    ]);
+    expect(projects[0]).toMatchObject({ ...activity, tags: ["x"], workspaceId: work });
+    expect(projects[0]?.stacks.map((stack) => stack.framework)).toEqual(["Vue"]);
+  });
+
+  it("refuses another project's folder and a removed project, and changes nothing", async () => {
+    await importInto(work, "a", "b");
+    const { a = "" } = await idsByName();
+    const before = await listProjects(db);
+    await expect(relocateProject(db, a, draft("b"), activity, NOW)).rejects.toThrow(
+      'That folder is already in DevLab, as "b".',
+    );
+    await expect(relocateProject(db, "gone", draft("c"), activity, NOW)).rejects.toThrow(/removed/);
+    expect(await listProjects(db)).toEqual(before);
+  });
+
+  it("ignores results that were read from the old folder", async () => {
+    await importInto(work, "a");
+    const { a = "" } = await idsByName();
+    await relocateProject(db, a, draft("new"), activity, NOW);
+    const before = await listProjects(db);
+
+    const old = { id: a, path: "/r/a" };
+    await saveActivities(db, [
+      { kind: "missing", project: old },
+      { kind: "read", project: old, activity: { ...activity, lastActivityAt: null } },
+    ]);
+    await saveRefreshedProject(db, a, draft("a"), activity, NOW);
+    expect(await listProjects(db)).toEqual(before);
   });
 });
 

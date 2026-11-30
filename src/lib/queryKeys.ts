@@ -23,6 +23,7 @@ export const queryKeys = {
     list: ["projects", "list"] as const,
     namesIn: (workspaceId: string) => ["projects", "names", workspaceId] as const,
   },
+  readme: (projectPath: string) => ["readme", projectPath] as const,
   settings: {
     preferences: ["settings", "preferences"] as const,
     activity: ["settings", "activity"] as const,

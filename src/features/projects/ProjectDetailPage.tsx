@@ -1,15 +1,59 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, FolderX } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
+import { useActivitySettings } from "@/features/activity";
+import { useWorkspaces } from "@/features/workspaces";
+import { ProjectDetail } from "./detail/ProjectDetail";
+import { useProjects } from "./queries";
 
 export interface ProjectDetailPageProps {
   projectId: string;
 }
 
-/** Project lookup arrives with the database (M4); until then every id is unknown. */
+/** Loads one project from the list, so it shows the same data as the dashboard. */
 export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
+  const projects = useProjects();
+  const workspaces = useWorkspaces();
+  const { settings } = useActivitySettings();
+  const failed = [projects, workspaces].find((query) => query.isError);
+
+  if (failed?.error) {
+    return (
+      <>
+        <PageHeader title="Project" />
+        <ErrorPanel
+          title="Couldn't load the project"
+          error={failed.error}
+          onRetry={() => void failed.refetch()}
+        />
+      </>
+    );
+  }
+  if (!projects.data || !workspaces.data) {
+    return (
+      <>
+        <PageHeader title="Project" />
+        <div role="status" aria-label="Loading the project" className="p-4">
+          <div className="h-40 w-80 animate-pulse rounded-lg bg-muted" />
+        </div>
+      </>
+    );
+  }
+
+  const project = projects.data.find((item) => item.id === projectId);
+  if (project) {
+    return (
+      <ProjectDetail
+        key={project.id}
+        project={project}
+        workspaces={workspaces.data}
+        thresholds={settings.thresholds}
+      />
+    );
+  }
   return (
     <>
       <PageHeader title="Project" />
@@ -17,7 +61,7 @@ export function ProjectDetailPage({ projectId }: ProjectDetailPageProps) {
         <EmptyState
           icon={FolderX}
           title="Project not found"
-          hint={`No project with id ${projectId} is registered in DevLab.`}
+          hint="It may have been removed from DevLab."
           action={
             <Button variant="outline" asChild>
               <Link to="/projects">

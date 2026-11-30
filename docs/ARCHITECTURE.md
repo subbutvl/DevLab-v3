@@ -42,10 +42,10 @@
 | UI state | Zustand (small stores: palette, selection, layout) |
 | Tables | TanStack Table + TanStack Virtual |
 | Forms | react-hook-form + zod |
-| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML disabled); CodeMirror 6 for editing |
+| Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for editing |
 | Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index); `sql.js` (dev only) runs the same SQL in unit tests and the browser mock |
-| Tauri plugins | dialog, sql, opener, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
-| Rust crates | `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Tauri plugins | dialog, sql, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
+| Rust crates | `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `trash`, `keyring` (Phase 5), `reqwest` (Phase 5) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
 | Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
@@ -60,6 +60,7 @@ DevLab-v3/
 │   ├── features/               # one folder per feature: UI + hooks + queries
 │   │   ├── projects/
 │   │   ├── workspaces/
+│   │   ├── palette/            # command palette
 │   │   ├── onboarding/
 │   │   ├── settings/
 │   │   ├── files/              # Phase 2
@@ -117,6 +118,7 @@ interface Project {
   status: "active" | "recent" | "dormant" | "stale" | "archived";
   artifacts: ArtifactDir[];   // build folders found (name, relative path)
   favorite: boolean; pinned: boolean; notes: string; tags: string[];
+  lastOpenedAt: string | null; // editor, terminal or details page; ranks the palette
   missing: boolean;           // folder gone from disk
   isNew: boolean;             // part of the most recent import
   addedAt: string; scannedAt: string;
@@ -156,7 +158,10 @@ How the database is used:
 - Migrations run on first use (`getDb()`). Each one is a single multi-statement `execute` wrapped in `BEGIN…COMMIT`, because separate `execute` calls may run on different pooled connections. For the same reason, multi-step writes (import, rescan) aren't one transaction; they're written to be safe to retry (an import skips paths that already exist).
 - **Write queue** (`src/db/writeQueue.ts`): writes that take several statements (import, rescan, moving or removing projects, deleting a workspace, syncing or removing scan roots) run one after another, so they can't mix. Queued functions must not call each other, because that would deadlock. Anything a queued write depends on must be read **inside** the queue: `syncScanRoots` reads Rust's allowlist there, because an older copy could undo a folder added in the meantime.
 - **Foreign keys** are enforced by the plugin's driver (sqlx), so child rows are deleted first. The sql.js client turns them on too, so tests behave like the app.
-- Migration 2 adds `git` (JSON), `git_error`, `last_activity_at` and `activity_source` to `projects`. Migration 3 adds `editor_id`.
+- Migration 2 adds `git` (JSON), `git_error`, `last_activity_at` and `activity_source` to `projects`. Migration 3 adds `editor_id`. Migration 4 adds `last_opened_at`.
+- Tags that differ only in case are the same tag (`COLLATE NOCASE`, which covers only ASCII letters; `core/tags.ts` covers the others).
+- Git and activity results are saved only if the project is still at the path they were read from. Otherwise, a refresh that started before "Locate…" could mark the project as missing again.
+- **Edits to projects** (`features/projects/edits.ts`) show right away and are saved one at a time. The list is read again only after the last one, because earlier it would undo edits that aren't saved yet.
 - "Reset all data" must empty every table except `schema_migrations`. A test fails if a new table is left out.
 - `settings` holds JSON values; its keys are listed in `src/db/settings.ts` (`preferences`, `activity`, `ui.activeWorkspaceId`, `ui.gitBannerDismissed`, `ui.projectView.<scope>`).
 - `projects.is_new` marks the latest import into a workspace; each import clears it for the other projects in its target workspaces.
@@ -244,6 +249,8 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 | `activity_newest_mtime(path, skipDirs, limit)` | Bounded walk for file-based activity |
 | `git_version()` | The installed git version, or `null` |
 | `git_summary(path, skipDirs)` | Read-only summary plus the newest uncommitted change, or `null` if the folder isn't a repository. At most 8 run at a time |
+| `project_locate()` | "Locate…": opens the native folder picker and returns `{ rootId, path }`, or `null` if cancelled. The folder must be inside an allowed root |
+| `link_open(url)` | Opens an `http` or `https` link in the system browser |
 | `project_inspect(path, markers, skipDirs)` | What `scan_roots` reports for a project, for one known folder ("Refresh") |
 | `launch_editor(path, editorId)` / `launch_terminal(path, terminalId)` / `reveal_path(path)` | Hand-off |
 | `apps_list()` | Known and custom editors and terminals, and whether each is installed |
@@ -321,9 +328,9 @@ Harvest uses the stored project list plus `fs_read_text`. Grouping uses the norm
 2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root (the library folder counts as one). Otherwise `NOT_ALLOWED`.
 3. **No general shell access.** Only specific commands with fixed programs: `git`, configured editor and terminal launchers, and (Phase 4) the scaffolding CLIs. Arguments are passed as arrays and never interpolated into a shell string.
 4. **No permanent deletes.** Deletes go to the OS trash (`trash` crate). Bulk operations require a preview and confirmation.
-5. **Webview hardening:** a strict CSP; the markdown renderer has raw HTML disabled; links open in the system browser through `opener`; remote images are blocked by default (a setting can allow them).
+5. **Webview hardening:** a strict CSP; the markdown renderer drops raw HTML and never loads images; web links open in the system browser through `link_open` (ADR-0007 §5).
 6. **Secrets:** GitHub tokens live only in the OS keychain and are used only from Rust; they never reach the webview.
-7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus `sql:allow-select` / `sql:allow-execute`, window-state and opener. It is **not** granted `sql:allow-load`: `load` joins its argument onto the app folder, so an absolute path would let the webview create a database anywhere. Only the preloaded `devlab.db` is usable. The dialog plugin is used from Rust only (`roots_add`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
+7. **Tauri capabilities:** the frontend gets only DevLab's own commands plus `sql:allow-select` / `sql:allow-execute`. It is **not** granted `sql:allow-load`: `load` joins its argument onto the app folder, so an absolute path would let the webview create a database anywhere. Only the preloaded `devlab.db` is usable. The dialog plugin is used from Rust only (`roots_add`, `project_locate` and `apps_add_custom`), so the webview cannot open pickers itself. The `fs` and `shell` plugins are **not** granted to the webview.
 8. **File drops:** `dragDropEnabled` is off in `tauri.conf.json`, because Tauri's own handler blocks HTML5 drag and drop on Windows (needed to reorder workspaces). `src/main.tsx` therefore ignores dropped files, which would otherwise replace the app.
 
 **Known gap:** with `execute` granted, a compromised webview could run SQLite `ATTACH DATABASE '<path>'`, which creates a file at an arbitrary path. The CSP (no remote scripts, no raw HTML) is the mitigation today. If that is not enough, replace the plugin's `execute`/`select` with DevLab Rust commands that open the database with attaching disabled (`SQLITE_LIMIT_ATTACHED = 0`).

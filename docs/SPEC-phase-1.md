@@ -70,10 +70,10 @@ Onboarding can be reopened from Settings → Scan roots ("Scan and import…"). 
 - Column visibility, sort and filters are saved per workspace.
 - Empty states: no projects ("Add folders to get started"), no matches ("Clear filters"), workspace empty ("Move projects here or add projects").
 
-**Built so far (M5 to M7):** everything above except the parts that need a later milestone. These are hidden until then:
-- **M8:** favorites, pinning, tags, and opening the detail page with a click or Enter. A plain click only focuses the row.
-
 Details:
+- Going back from a project's details restores the search and focuses the project's row.
+- Tags have at most 30 characters. Those that differ only in case are the same tag, and the spelling already in use wins. A row's menu can add tags and pin too.
+- In views saved before tags existed, the Tags column starts hidden.
 - Moving projects opens a dialog that lists them and asks for the workspace; the change then shows right away.
 - Bulk actions apply only to selected projects that the current filters show. A row's menu applies to the whole selection if that row is selected, otherwise to that row.
 - The row actions stay in view when the table scrolls sideways. They are disabled, with the reason, if the project's folder is missing or its scan root was removed.
@@ -95,6 +95,13 @@ Details:
   - **Right:**
     - README preview (rendered, read-only in Phase 1; "Edit" arrives in Phase 2). If there's no README: "No README" plus a hint.
     - Below it, collapsible panels: Scripts (name → command), Dependencies (grouped by stack, runtime/dev, with versions; filter box).
+- Choosing another workspace asks for confirmation first, like "Move to…".
+- Notes are also saved when the field or the page is left. If saving fails, the text stays with a "Retry" button. If the page is already closed, the error message can copy it.
+- The remote links to its web page. SSH remotes are converted, unless the host is an alias from the SSH config (it has no dot).
+- **README:** `README.md` in the project folder, up to 256 KB. Raw HTML is dropped. Web links open in the browser, and links to headings scroll there. Links to files don't work until Phase 2. Images on the web are shown as links, and other images as text (ADR-0007 §5).
+- Scripts can be copied but not run.
+- **Locate…** shows the old and new folder and asks for confirmation. A folder that belongs to another project is refused. The name, stacks, git and activity are read again. The scan root must still exist, or be added again first.
+- If the project's **scan root was removed**, a banner links to the scan root settings.
 - If the project is **missing**: a warning banner with **Locate…** (pick the new folder; it must be inside an allowed root; keeps the id and metadata) and **Remove from DevLab**.
 
 ## 6. Scanning and refresh
@@ -177,7 +184,11 @@ Removing a scan root asks: keep its projects (marked "root removed"), or remove 
 ## 11. Command palette (Ctrl/Cmd+K)
 - Fuzzy search over projects (name, package name, tags) and commands (Rescan, Settings, New workspace, Switch workspace, Toggle theme).
 - On a project: Enter = open in editor · Ctrl/Cmd+Enter = open details · Alt+Enter = open terminal.
-- Recently opened projects rank higher (remembered `lastOpenedAt`).
+- Recently opened projects rank higher (remembered `lastOpenedAt`). This counts opening the project in an editor, a terminal or its details page. The effect fades over time and doesn't put a project above a clearly better match.
+- Before anything is typed, it suggests 8 projects (recently opened first, then pinned, favorites and the most active) and all commands. A search shows at most 50 results.
+- Every word must match. Letters that only appear in order count too, unless they are far apart.
+- If a project can't be opened (its folder is missing or its scan root was removed), Enter shows its details.
+- It doesn't open over a dialog or menu. A click does the same as Enter.
 
 ## 12. Acceptance criteria
 1. On a clean Windows 11 machine and a clean macOS 14 machine, installing and running the app shows onboarding, and adding a root scans and imports successfully.

@@ -1,0 +1,143 @@
+/* Rendered markdown (docs/DESIGN-SYSTEM.md → Markdown rendering). */
+
+/* GitHub's syntax colors, light and dark. */
+:root {
+  --code-comment: #57606a;
+  --code-keyword: #cf222e;
+  --code-title: #8250df;
+  --code-constant: #0550ae;
+  --code-string: #0a3069;
+  --code-variable: #953800;
+  --code-tag: #116329;
+  --code-deletion: #82071e;
+}
+
+.dark {
+  --code-comment: #8b949e;
+  --code-keyword: #ff7b72;
+  --code-title: #d2a8ff;
+  --code-constant: #79c0ff;
+  --code-string: #a5d6ff;
+  --code-variable: #ffa657;
+  --code-tag: #7ee787;
+  --code-deletion: #ffa198;
+}
+
+@layer components {
+  .markdown-link {
+    @apply cursor-pointer rounded-sm underline underline-offset-2 outline-none hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring;
+  }
+
+  .markdown {
+    @apply text-body leading-5 break-words;
+  }
+  .markdown > :first-child {
+    @apply mt-0;
+  }
+  .markdown :is(p, ul, ol, pre, blockquote, table, hr) {
+    @apply my-2.5;
+  }
+  .markdown :is(h1, h2, h3, h4, h5, h6) {
+    @apply mt-5 mb-2 scroll-mt-2 font-semibold;
+  }
+  .markdown h1 {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .markdown h2 {
+    @apply border-b pb-1;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .markdown :is(h3, h4, h5, h6) {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .markdown ul {
+    @apply list-disc pl-5;
+  }
+  .markdown ol {
+    @apply list-decimal pl-5;
+  }
+  .markdown :is(ul, ol) :is(ul, ol) {
+    @apply my-1;
+  }
+  .markdown .contains-task-list {
+    @apply list-none pl-1;
+  }
+  .markdown blockquote {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+  .markdown code {
+    @apply rounded bg-muted px-1 py-px font-mono text-small;
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-md border bg-muted/40 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown table {
+    @apply my-0 text-small;
+  }
+  .markdown :is(th, td) {
+    @apply border px-2 py-1 text-left;
+  }
+  .markdown th {
+    @apply bg-muted/40 font-medium;
+  }
+
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-formula {
+    color: var(--code-comment);
+  }
+  .hljs-keyword,
+  .hljs-type,
+  .hljs-doctag,
+  .hljs-template-tag,
+  .hljs-template-variable,
+  .hljs-variable.language_ {
+    color: var(--code-keyword);
+  }
+  .hljs-title {
+    color: var(--code-title);
+  }
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-literal,
+  .hljs-meta,
+  .hljs-number,
+  .hljs-operator,
+  .hljs-section,
+  .hljs-selector-attr,
+  .hljs-selector-class,
+  .hljs-selector-id,
+  .hljs-variable {
+    color: var(--code-constant);
+  }
+  .hljs-regexp,
+  .hljs-string {
+    color: var(--code-string);
+  }
+  .hljs-built_in,
+  .hljs-bullet,
+  .hljs-symbol {
+    color: var(--code-variable);
+  }
+  .hljs-addition,
+  .hljs-name,
+  .hljs-selector-pseudo,
+  .hljs-selector-tag {
+    color: var(--code-tag);
+  }
+  .hljs-deletion {
+    color: var(--code-deletion);
+  }
+  .hljs-emphasis {
+    font-style: italic;
+  }
+  .hljs-strong {
+    font-weight: 600;
+  }
+}

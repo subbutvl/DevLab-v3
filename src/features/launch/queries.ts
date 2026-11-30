@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { resolveApp } from "@/core/apps";
 import type { Project } from "@/core/types";
+import { getDb } from "@/db";
+import { markProjectOpened } from "@/db/projects";
 import { usePreferences } from "@/features/preferences";
 import {
   addCustomApp,
@@ -43,6 +45,29 @@ export function useRemoveCustomApp() {
   });
 }
 
+/** Remembers when a project was opened: the command palette ranks recent ones higher. */
+export function useMarkOpened(): (id: string) => void {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (id) => {
+      const now = new Date().toISOString();
+      getDb()
+        .then((db) => markProjectOpened(db, id, now))
+        .then(() => {
+          queryClient.setQueryData<Project[]>(queryKeys.projects.list, (projects) =>
+            projects?.map((project) =>
+              project.id === id ? { ...project, lastOpenedAt: now } : project,
+            ),
+          );
+        })
+        .catch((error: unknown) => {
+          toastError("Couldn't remember that the project was opened", error);
+        });
+    },
+    [queryClient],
+  );
+}
+
 /** A double click shouldn't open two windows. */
 const REPEAT_MS = 1_000;
 
@@ -51,6 +76,7 @@ export function useLauncher() {
   const navigate = useNavigate();
   const apps = useApps();
   const { preferences } = usePreferences();
+  const markOpened = useMarkOpened();
   const lastStart = useRef(new Map<string, number>());
 
   const editorFor = (project: Project) =>
@@ -89,13 +115,17 @@ export function useLauncher() {
       const label = apps.data?.find((item) => item.id === editorId)?.label ?? app?.label;
       const title = `Couldn't open ${project.name} in ${label ?? "an editor"}`;
       run(`editor:${project.id}:${editorId ?? ""}`, title, async () =>
-        launchEditor(project.path, editorId ?? required(app, "editor").id),
+        launchEditor(project.path, editorId ?? required(app, "editor").id).then(() => {
+          markOpened(project.id);
+        }),
       );
     },
     openTerminal: (project: Project) => {
       const title = `Couldn't open ${project.name} in ${terminal?.label ?? "a terminal"}`;
       run(`terminal:${project.id}`, title, async () =>
-        launchTerminal(project.path, required(terminal, "terminal").id),
+        launchTerminal(project.path, required(terminal, "terminal").id).then(() => {
+          markOpened(project.id);
+        }),
       );
     },
     reveal: (project: Project) => {

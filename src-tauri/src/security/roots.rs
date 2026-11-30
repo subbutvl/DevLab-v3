@@ -16,6 +16,16 @@ pub struct Root {
     pub path: PathBuf,
 }
 
+/// A folder inside a root.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Location {
+    /// The innermost root that contains the folder.
+    pub root_id: String,
+    /// Canonical absolute path.
+    pub path: PathBuf,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct RootsFile {
     version: u32,
@@ -56,6 +66,29 @@ impl RootsStore {
             .find(|root| root.id == id)
             .cloned()
             .ok_or_else(|| AppError::not_found("No scan root with this id.").with_detail(id))
+    }
+
+    /// Finds the root that contains a folder. Links are followed first, so one that leads
+    /// out of the roots is refused.
+    pub fn locate(&self, folder: &Path) -> AppResult<Location> {
+        let path = paths::resolve(folder)?;
+        let root_id = self
+            .lock()?
+            .iter()
+            .filter(|root| paths::is_within(&path, &root.path))
+            .max_by_key(|root| root.path.components().count())
+            .map(|root| root.id.clone())
+            .ok_or_else(|| {
+                AppError::not_allowed(
+                    "Choose a folder inside one of your scan roots. You can add one in Settings.",
+                )
+                .with_detail(path.display().to_string())
+            })?;
+        if !path.is_dir() {
+            return Err(AppError::invalid_input("Choose a folder, not a file.")
+                .with_detail(path.display().to_string()));
+        }
+        Ok(Location { root_id, path })
     }
 
     /// Adds a folder chosen in the native picker. Adding the same folder twice returns the
@@ -185,6 +218,58 @@ mod tests {
         store.clear().unwrap();
         assert!(store.allowed_paths().unwrap().is_empty());
         assert!(RootsStore::load(file).list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn locates_a_folder_in_its_innermost_root() {
+        let (_dir, folder, file) = setup();
+        let inner = folder.join("clients");
+        let project = inner.join("app");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(folder.join("other")).unwrap();
+        let store = RootsStore::load(file);
+        let outer_root = store.add(&folder).unwrap();
+        let inner_root = store.add(&inner).unwrap();
+
+        let found = store.locate(&project.join("..").join("app")).unwrap();
+        assert_eq!((found.root_id, found.path), (inner_root.id, project));
+        let found = store.locate(&folder.join("other")).unwrap();
+        assert_eq!(found.root_id, outer_root.id);
+    }
+
+    #[test]
+    fn locates_only_existing_folders_inside_a_root() {
+        let (_dir, folder, file) = setup();
+        fs::write(folder.join("a.txt"), "x").unwrap();
+        let outside = folder.parent().unwrap().join("projects-other");
+        fs::create_dir_all(&outside).unwrap();
+        let link = folder.join("link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+        let store = RootsStore::load(file);
+        store.add(&folder).unwrap();
+
+        for (path, code) in [
+            (outside, ErrorCode::NotAllowed),
+            (
+                folder.join("..").join("projects-other"),
+                ErrorCode::NotAllowed,
+            ),
+            (link, ErrorCode::NotAllowed),
+            (folder.join("a.txt"), ErrorCode::InvalidInput),
+            (folder.join("gone"), ErrorCode::InvalidInput),
+        ] {
+            assert_eq!(store.locate(&path).unwrap_err().code, code, "{path:?}");
+        }
     }
 
     #[test]

@@ -1,8 +1,7 @@
 //! The native app menu (SPEC-phase-1.md §1).
 //!
 //! Custom items emit a [`MENU_EVENT`] with an action name; the webview handles it in
-//! `src/app/shell/useMenuActions.ts`. Command palette (M8) is added together with
-//! the feature it opens.
+//! `src/app/shell/useMenuActions.ts`.
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
@@ -12,12 +11,14 @@ pub const MENU_EVENT: &str = "menu://action";
 
 const SETTINGS_ID: &str = "settings";
 const RESCAN_ID: &str = "rescan";
+const PALETTE_ID: &str = "palette";
 
 /// Maps a menu item id to the action sent to the webview.
 pub fn action_for(id: &str) -> Option<&'static str> {
     match id {
         SETTINGS_ID => Some("settings"),
         RESCAN_ID => Some("rescan"),
+        PALETTE_ID => Some("palette"),
         _ => None,
     }
 }
@@ -25,6 +26,13 @@ pub fn action_for(id: &str) -> Option<&'static str> {
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
     let rescan = MenuItem::with_id(app, RESCAN_ID, "Rescan all", true, Some("CmdOrCtrl+R"))?;
+    let palette = MenuItem::with_id(
+        app,
+        PALETTE_ID,
+        "Command palette…",
+        true,
+        Some("CmdOrCtrl+K"),
+    )?;
     let quit = PredefinedMenuItem::quit(app, Some("Quit DevLab"))?;
 
     #[cfg(target_os = "macos")]
@@ -62,7 +70,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 &PredefinedMenuItem::select_all(app, None)?,
             ],
         )?;
-        let projects_menu = Submenu::with_items(app, "Projects", true, &[&rescan])?;
+        let projects_menu = Submenu::with_items(app, "Projects", true, &[&palette, &rescan])?;
         let window_menu = Submenu::with_items(
             app,
             "Window",
@@ -84,6 +92,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             "File",
             true,
             &[
+                &palette,
                 &rescan,
                 &settings,
                 &PredefinedMenuItem::separator(app)?,
@@ -102,6 +111,7 @@ mod tests {
     fn items_map_to_their_actions() {
         assert_eq!(action_for(SETTINGS_ID), Some("settings"));
         assert_eq!(action_for(RESCAN_ID), Some("rescan"));
+        assert_eq!(action_for(PALETTE_ID), Some("palette"));
     }
 
     #[test]

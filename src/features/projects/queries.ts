@@ -4,20 +4,17 @@ import { toast } from "sonner";
 import { ProjectUnavailableError, readActivity } from "@/core/activity/read";
 import { projectViewSchema, DEFAULT_PROJECT_VIEW, type ProjectView } from "@/core/projects/view";
 import { detectProject, scanFilters } from "@/core/scanning/pipeline";
+import { README_NAMES } from "@/core/scanning/readme";
+import { joinPath } from "@/core/paths";
 import type { Project } from "@/core/types";
 import { getDb } from "@/db";
-import {
-  listProjects,
-  markMissing,
-  moveProjects,
-  removeProjects,
-  saveRefreshedProject,
-  setProjectEditor,
-} from "@/db/projects";
+import { listProjects, markMissing, relocateProject, saveRefreshedProject } from "@/db/projects";
 import { getSetting, loadPreferences, setSetting, settingKeys } from "@/db/settings";
 import { createActivityIO, withFolderErrors } from "@/lib/ipc/activityIO";
 import { getGitVersion } from "@/lib/ipc/git";
-import { inspectProject } from "@/lib/ipc/project";
+import { readTextFile } from "@/lib/ipc/fs";
+import { AppError } from "@/lib/ipc/errors";
+import { inspectProject, type ProjectLocation } from "@/lib/ipc/project";
 import { createScanIO } from "@/lib/ipc/scanIO";
 import { queryKeys } from "@/lib/queryKeys";
 import { toastError } from "@/lib/utils/toast";
@@ -69,80 +66,32 @@ export function useProjectView(scope: string) {
   };
 }
 
-/** Changes the cached list right away, rolls back on failure, then refreshes counts. */
-function useOptimisticProjects<TInput>(options: {
-  save: (input: TInput) => Promise<unknown>;
-  apply: (projects: Project[], input: TInput) => Project[];
-  errorTitle: string;
-}) {
-  const queryClient = useQueryClient();
-  const queryKey = queryKeys.projects.list;
-  return useMutation({
-    mutationFn: options.save,
-    onMutate: async (input: TInput) => {
-      await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<Project[]>(queryKey);
-      if (previous) queryClient.setQueryData(queryKey, options.apply(previous, input));
-      return { previous };
-    },
-    onError: (error, _input, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
-      toastError(options.errorTitle, error);
-    },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.list }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.scanRoots.list }),
-      ]),
-  });
-}
-
-export function useMoveProjects() {
-  return useOptimisticProjects<{ ids: string[]; workspaceId: string }>({
-    save: async ({ ids, workspaceId }) => moveProjects(await getDb(), ids, workspaceId),
-    apply: (projects, { ids, workspaceId }) => {
-      const moved = new Set(ids);
-      return projects.map((project) =>
-        moved.has(project.id) ? { ...project, workspaceId } : project,
-      );
-    },
-    errorTitle: "Couldn't move the projects",
-  });
-}
-
-export function useRemoveProjects() {
-  return useOptimisticProjects<{ ids: string[] }>({
-    save: async ({ ids }) => removeProjects(await getDb(), ids),
-    apply: (projects, { ids }) => {
-      const removed = new Set(ids);
-      return projects.filter((project) => !removed.has(project.id));
-    },
-    errorTitle: "Couldn't remove the projects",
-  });
+/** Runs detection, git and activity for the folder at `location`. */
+async function readProject(project: Project, location: ProjectLocation) {
+  const { ignorePatterns } = await loadPreferences(await getDb());
+  const filters = scanFilters(undefined, ignorePatterns);
+  const facts = await withFolderErrors(inspectProject(location.path, filters));
+  const draft = await detectProject({ ...location, ...facts }, createScanIO());
+  const gitInstalled = (await getGitVersion()) !== null;
+  const activity = await readActivity(
+    { ...project, ...location, ...facts },
+    createActivityIO(gitInstalled, filters.skipDirs),
+  );
+  return { draft, activity };
 }
 
 /** Re-runs detection, git and activity for one project (SPEC-phase-1.md §6). */
 async function refreshProject(project: Project): Promise<"refreshed" | "missing"> {
-  if (project.rootId === null) throw new Error("Its scan root was removed.");
+  const { rootId, path } = project;
+  if (rootId === null) throw new Error("Its scan root was removed.");
   const db = await getDb();
   try {
-    const filters = scanFilters(undefined, (await loadPreferences(db)).ignorePatterns);
-    const facts = await withFolderErrors(inspectProject(project.path, filters));
-    const draft = await detectProject(
-      { rootId: project.rootId, path: project.path, ...facts },
-      createScanIO(),
-    );
-    const gitInstalled = (await getGitVersion()) !== null;
-    const activity = await readActivity(
-      { ...project, ...facts },
-      createActivityIO(gitInstalled, filters.skipDirs),
-    );
+    const { draft, activity } = await readProject(project, { rootId, path });
     await saveRefreshedProject(db, project.id, draft, activity, new Date().toISOString());
     return "refreshed";
   } catch (error) {
     if (error instanceof ProjectUnavailableError && error.reason === "missing") {
-      await markMissing(db, project.id);
+      await markMissing(db, project);
       return "missing";
     }
     throw error;
@@ -167,7 +116,12 @@ export function useRefreshProject() {
           toastError(`Couldn't refresh ${project.name}`, error);
         },
       )
-      .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.projects.list }))
+      .then(() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.projects.list }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.readme(project.path) }),
+        ]),
+      )
       .finally(() => {
         setRefreshing((current) => new Set([...current].filter((id) => id !== project.id)));
       })
@@ -179,12 +133,42 @@ export function useRefreshProject() {
   return { refreshing, start };
 }
 
-/** Remembers the editor chosen with "Open with…". */
-export function useSetProjectEditor() {
-  return useOptimisticProjects<{ id: string; editorId: string | null }>({
-    save: async ({ id, editorId }) => setProjectEditor(await getDb(), id, editorId),
-    apply: (projects, { id, editorId }) =>
-      projects.map((project) => (project.id === id ? { ...project, editorId } : project)),
-    errorTitle: "Couldn't remember the editor",
+/** "Locate…": moves a project to the folder the user chose, keeping its id and metadata. */
+export function useRelocateProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { project: Project; location: ProjectLocation }) => {
+      const { project, location } = input;
+      const { draft, activity } = await readProject(project, location);
+      const now = new Date().toISOString();
+      await relocateProject(await getDb(), project.id, draft, activity, now);
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.scanRoots.list }),
+      ]),
+  });
+}
+
+/** Enough for any real README, and still quick to show. */
+const README_MAX_BYTES = 256 * 1024;
+
+/** The project's README, or null if it has none. */
+export function useReadme(path: string, { enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.readme(path),
+    enabled,
+    queryFn: async () => {
+      for (const name of README_NAMES) {
+        try {
+          const file = await readTextFile(joinPath(path, name), README_MAX_BYTES);
+          return { name, content: file.content, truncated: file.truncated };
+        } catch (error) {
+          if (!(error instanceof AppError && error.code === "NOT_FOUND")) throw error;
+        }
+      }
+      return null;
+    },
   });
 }

@@ -18,7 +18,7 @@ use tauri::{Emitter, Manager};
 pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        // Used from Rust only (roots_add); the webview is not granted dialog permissions.
+        // Used from Rust only (folder and file pickers); the webview is not granted dialog permissions.
         .plugin(tauri_plugin_dialog::init())
         // devlab.db is preloaded (tauri.conf.json → plugins.sql.preload); the webview may
         // select/execute on it but not load other databases.
@@ -49,6 +49,8 @@ pub fn run() {
             commands::fs::fs_stat,
             commands::git::git_version,
             commands::git::git_summary,
+            commands::links::link_open,
+            commands::project::project_locate,
             commands::project::project_inspect,
             commands::project::activity_newest_mtime,
             commands::launch::apps_list,
