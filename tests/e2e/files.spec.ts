@@ -74,7 +74,7 @@ test("previews images and markdown, and follows links between files", async ({ p
   await expect(item(page, "guide.md")).toHaveAttribute("aria-selected", "true");
 
   const guide = preview(page, "docs/guide.md");
-  await expect(guide.getByRole("heading", { name: "Guide" })).toBeVisible();
+  await expect(guide.getByRole("heading", { name: "Guide", exact: true })).toBeVisible();
   await expect(guide.getByText("outside")).toBeVisible();
   await expect(guide.getByRole("button", { name: "outside" })).toHaveCount(0);
   await guide.getByRole("radio", { name: "Source" }).click();
