@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { formatErrorDetails } from "@/lib/ipc/errors";
 
-interface ToastAction {
+export interface ToastAction {
   label: string;
   onClick: () => void;
 }

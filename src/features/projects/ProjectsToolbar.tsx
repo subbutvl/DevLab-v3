@@ -138,6 +138,16 @@ export function ProjectsToolbar(props: ProjectsToolbarProps) {
           Uncommitted
         </Button>
       ) : null}
+      <Button
+        variant={view.favoritesOnly ? "secondary" : "outline"}
+        aria-pressed={view.favoritesOnly}
+        title="Only favorites"
+        onClick={() => {
+          onViewChange({ favoritesOnly: !view.favoritesOnly });
+        }}
+      >
+        Favorites
+      </Button>
       {props.isFiltered ? (
         <Button variant="ghost" onClick={props.onReset}>
           <X aria-hidden />

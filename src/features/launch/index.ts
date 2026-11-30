@@ -1,3 +1,9 @@
 // Public surface of the launch feature.
 export { OpenWithDialog } from "./OpenWithDialog";
-export { useAddCustomApp, useApps, useLauncher, useRemoveCustomApp } from "./queries";
+export {
+  useAddCustomApp,
+  useApps,
+  useLauncher,
+  useMarkOpened,
+  useRemoveCustomApp,
+} from "./queries";

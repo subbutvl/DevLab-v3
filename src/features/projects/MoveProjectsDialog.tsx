@@ -17,6 +17,8 @@ import { pluralize } from "@/lib/utils/format";
 export interface MoveProjectsDialogProps {
   projects: Project[];
   workspaces: WorkspaceWithCount[];
+  /** Preselected, if it's a possible target. */
+  initialTargetId?: string | undefined;
   onConfirm: (workspace: WorkspaceWithCount) => void;
   onClose: () => void;
 }
@@ -28,7 +30,8 @@ export function MoveProjectsDialog(props: MoveProjectsDialogProps) {
   const targets = workspaces.filter((workspace) =>
     projects.some((project) => project.workspaceId !== workspace.id),
   );
-  const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
+  const initial = targets.find((workspace) => workspace.id === props.initialTargetId);
+  const [targetId, setTargetId] = useState((initial ?? targets[0])?.id ?? "");
   const target = targets.find((workspace) => workspace.id === targetId);
   const count = pluralize(projects.length, "project");
 

@@ -74,7 +74,7 @@ export function ScanImportFlow({ roots, onDone, onCancel }: ScanImportFlowProps)
         return (
           <div className="flex flex-col items-start gap-3">
             <div className="flex items-center gap-2">
-              <CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              <CircleCheck className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden />
               <h2 className="text-title">No new projects found</h2>
             </div>
             {notes.length > 0 ? (

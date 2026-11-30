@@ -127,7 +127,7 @@ export interface ScanRoot {
 
 /**
  * An imported project. Its status is worked out from `lastActivityAt` when shown
- * (core/activity/status.ts). Tags are added in M8.
+ * (core/activity/status.ts).
  * (docs/ARCHITECTURE.md → Core concepts and data model)
  */
 export interface Project extends ProjectActivity {
@@ -145,6 +145,9 @@ export interface Project extends ProjectActivity {
   favorite: boolean;
   pinned: boolean;
   notes: string;
+  tags: string[];
+  /** Last opened in an editor, a terminal or its details page. */
+  lastOpenedAt: string | null;
   /** Chosen with "Open with…"; null = the default editor. */
   editorId: string | null;
   /** The folder is gone from disk; never removed automatically. */

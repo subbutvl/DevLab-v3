@@ -99,4 +99,11 @@ ALTER TABLE projects ADD COLUMN activity_source TEXT;  -- 'git', 'files' or null
 ALTER TABLE projects ADD COLUMN editor_id TEXT;  -- null = the default editor
 `,
   },
+  {
+    version: 4,
+    name: "project-last-opened",
+    sql: `
+ALTER TABLE projects ADD COLUMN last_opened_at TEXT;
+`,
+  },
 ];

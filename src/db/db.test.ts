@@ -54,7 +54,7 @@ describe("migrations", () => {
   it("applies each migration once", async () => {
     const SQL = await initSqlJs();
     const fresh = createSqlJsClient(new SQL.Database());
-    expect(await runMigrations(fresh)).toEqual([1, 2, 3]);
+    expect(await runMigrations(fresh)).toEqual([1, 2, 3, 4]);
     expect(await runMigrations(fresh)).toEqual([]);
   });
 

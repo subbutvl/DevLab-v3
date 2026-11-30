@@ -37,14 +37,14 @@ Neutral OKLCH palette (shadcn "neutral"). Defined as CSS variables on `:root` (l
 | `--primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` |
 | `--primary-foreground` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` |
 | `--muted` / `--secondary` / `--accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` |
-| `--muted-foreground` | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` |
+| `--muted-foreground` | `oklch(0.53 0 0)` | `oklch(0.708 0 0)` |
 | `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 10%)` |
 | `--input` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 15%)` |
 | `--ring` | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` |
-| `--destructive` | `oklch(0.577 0.245 27.3)` | `oklch(0.704 0.191 22.2)` |
+| `--destructive` | `oklch(0.52 0.22 27.3)` | `oklch(0.704 0.191 22.2)` |
 | `--sidebar` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` |
 
-**Semantic colors** (Tailwind palette; text uses -600 in light, -400 in dark; dots use -500):
+**Semantic colors** (Tailwind palette; text uses -700 in light, because -600 is below AA on tinted badges, and -400 in dark; amber badges need -800; dots use -500):
 
 | Meaning | Color | Used for |
 |---|---|---|
@@ -111,6 +111,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Rows: 36 px, `text-body`; hover `bg-muted/60`; selected `bg-muted`; focus ring 1 px.
 - Row actions are always visible (not only on hover) for discoverability, as ghost icon buttons. They are pinned to the right edge, with a solid background, so they stay in view when the table scrolls sideways.
 - Clicking an inner action never triggers the row click.
+- Rows are memoized, because their menus and tooltips are slow to render. Everything passed to a row has to stay the same while the table scrolls.
 
 ### Badges and indicators
 - **StatusBadge:** dot + label (`Active`, `Recent`, `Dormant`, `Stale`; `Archived` comes with archiving).
@@ -133,8 +134,8 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 
 ### Markdown rendering
 - Compact prose: h1 16 px, h2 14 px, h3 13 px; body 13 px; code 12 px mono; tables 12 px.
-- Code blocks use highlight.js themes (GitHub light/dark, matching the app theme).
-- Raw HTML disabled; links open in the system browser; remote images are blocked by default with a "Load images" button.
+- Code blocks use GitHub's light and dark colors, matching the app theme (`src/markdown.css`).
+- Raw HTML is dropped, and links open in the system browser. Images are never loaded: those on the web become links, and others show as text. There's no "Load images" button until that can be done safely (ADR-0007 §5).
 
 ### Editor (Phase 2)
 - CodeMirror 6 with the app's mono font at 12–13 px, line numbers, and a theme taken from the tokens.

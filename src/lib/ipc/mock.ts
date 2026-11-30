@@ -15,8 +15,40 @@ interface MockRoot {
 }
 
 const MOCK_FILES: Record<string, string> = {
-  "/mock/projects/web-app/package.json": JSON.stringify({ name: "web-app" }),
-  "/mock/projects/web-app/README.md": "# Web app\n\nA mock project for the browser build.",
+  "/mock/projects/web-app/package.json": JSON.stringify({
+    name: "@mock/storefront",
+    version: "1.4.0",
+    scripts: { dev: "vite", build: "tsc -b && vite build" },
+    dependencies: { react: "^19.0.0", zod: "^4.0.0" },
+    devDependencies: { typescript: "^6.0.0" },
+  }),
+  "/mock/projects/web-app/README.md": `# Web app
+
+A mock project for the browser build.
+
+[![Build](https://example.com/badge.svg)](https://example.com/build)
+![Screenshot](https://example.com/screenshot.png)
+
+See [the website](https://example.com/docs), [usage](#usage) or [the guide](docs/guide.md).
+Never open [this](javascript:alert(1)).
+
+<script>window.pwned = true</script>
+<img src="x" onerror="window.pwned = true">
+
+| Command | What it does |
+| ------- | ------------ |
+| \`dev\` | Starts the app |
+
+- [x] Built
+- [ ] Shipped
+
+## Usage
+
+\`\`\`ts
+// Adds two numbers
+export const add = (a: number, b: number): number => a + b; // "text"
+\`\`\`
+`,
   "/mock/projects/api/Api.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web" />',
 };
 
@@ -52,6 +84,13 @@ function mockGitSummary(path: string) {
   const number = /^\/mock\/many\/project-(\d+)$/.exec(path)?.[1];
   if (number === undefined) return null;
   return { ...base, lastCommitMs: Date.now() - (Number(number) + 10) * 24 * HOUR };
+}
+
+/** Set this in localStorage to the path of a project whose folder should be gone. */
+const MISSING_KEY = "devlab.mock.missing";
+
+function rejectIfMissing(path: string): void {
+  if (localStorage.getItem(MISSING_KEY) === path) rejectWith("NOT_FOUND", "The folder is gone.");
 }
 
 /** Set this in localStorage to make every launch fail. */
@@ -155,6 +194,7 @@ export function installMockIpc(): void {
         case "project_inspect": {
           const path = str(args, "path");
           if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
+          rejectIfMissing(path);
           const marker = {
             "/mock/projects/web-app": "package.json",
             "/mock/projects/api": "Api.csproj",
@@ -166,6 +206,13 @@ export function installMockIpc(): void {
             dirMtimeMs: Date.now() - 40 * 24 * HOUR,
           };
         }
+
+        case "project_locate":
+          // Stands in for the native folder picker.
+          return { rootId: "mock-root", path: "/mock/projects/moved" };
+
+        case "link_open":
+          return recordLaunch(`link ${str(args, "url")}`);
 
         case "apps_list":
           return [...MOCK_APPS, ...customApps];

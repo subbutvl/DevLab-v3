@@ -14,7 +14,7 @@ export function GitMissingBanner() {
       role="status"
       className="flex items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-small"
     >
-      <TriangleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+      <TriangleAlert className="size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
       <p className="flex-1">
         Git isn't installed, so DevLab can't show branches, changes or commit dates. Install git,
         then check again.

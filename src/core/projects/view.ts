@@ -5,6 +5,7 @@ import type { Project } from "../types";
 /** Filtering, sorting and saved view preferences of the dashboard (SPEC-phase-1.md §4). */
 
 export const PROJECT_COLUMNS = [
+  "favorite",
   "name",
   "stacks",
   "framework",
@@ -13,6 +14,7 @@ export const PROJECT_COLUMNS = [
   "status",
   "workspace",
   "artifacts",
+  "tags",
   "path",
 ] as const;
 export type ProjectColumnId = (typeof PROJECT_COLUMNS)[number];
@@ -41,31 +43,43 @@ export const OTHER_STACK = "other";
 /** Views saved before M6 call the activity column "modified". */
 const renamed = (value: unknown) => (value === "modified" ? "activity" : value);
 
-/** Saved per workspace. Unknown or damaged fields fall back to their defaults. */
-export const projectViewSchema = z.object({
+/** Views saved before M8 don't know the Tags column. It starts hidden. */
+function hideTagsColumn(saved: unknown): unknown {
+  if (typeof saved !== "object" || saved === null || "favoritesOnly" in saved) return saved;
+  if (!("hiddenColumns" in saved) || !Array.isArray(saved.hiddenColumns)) return saved;
+  const hidden: unknown[] = saved.hiddenColumns;
+  return { ...saved, hiddenColumns: [...hidden, "tags"] };
+}
+
+const viewFieldsSchema = z.object({
   sort: z
     .object({ key: z.preprocess(renamed, z.enum(PROJECT_SORT_KEYS)), desc: z.boolean() })
     .catch({ key: "activity", desc: true }),
   hiddenColumns: z
     .array(z.preprocess(renamed, z.enum(PROJECT_COLUMNS)))
-    .catch(["artifacts", "path"]),
+    .catch(["artifacts", "tags", "path"]),
   /** Stack ids or OTHER_STACK; empty = any. */
   stacks: z.array(z.string()).catch([]),
   frameworks: z.array(z.string()).catch([]),
   statuses: z.array(z.enum(PROJECT_STATUSES)).catch([]),
   /** Only projects with uncommitted changes. */
   dirtyOnly: z.boolean().catch(false),
+  favoritesOnly: z.boolean().catch(false),
 });
+
+/** Saved per workspace. Unknown or damaged fields fall back to their defaults. */
+export const projectViewSchema = z.preprocess(hideTagsColumn, viewFieldsSchema);
 
 export type ProjectView = z.output<typeof projectViewSchema>;
 
 export const DEFAULT_PROJECT_VIEW: ProjectView = {
   sort: { key: "activity", desc: true },
-  hiddenColumns: ["artifacts", "path"],
+  hiddenColumns: ["artifacts", "tags", "path"],
   stacks: [],
   frameworks: [],
   statuses: [],
   dirtyOnly: false,
+  favoritesOnly: false,
 };
 
 export interface ProjectFilter {
@@ -74,6 +88,7 @@ export interface ProjectFilter {
   frameworks: readonly string[];
   statuses: readonly ProjectStatus[];
   dirtyOnly: boolean;
+  favoritesOnly: boolean;
 }
 
 /** Depends on the settings and the time, so it's passed in. Null = not known yet. */
@@ -95,13 +110,14 @@ function stackKeys(project: Project): string[] {
   return project.stacks.length === 0 ? [OTHER_STACK] : project.stacks.map((stack) => stack.stack);
 }
 
-/** Every search word must appear in the name, a manifest name, the path or the notes. */
+/** Every search word must appear in the name, a manifest name, the path, a tag or the notes. */
 function matchesSearch(project: Project, words: readonly string[]): boolean {
   if (words.length === 0) return true;
   const text = [
     project.name,
     ...project.stacks.map((stack) => stack.manifestName ?? ""),
     project.path,
+    ...project.tags,
     project.notes,
   ]
     .join("\n")
@@ -130,6 +146,7 @@ export function filterProjects(
         )) &&
       matchesStatus(project) &&
       (!filter.dirtyOnly || hasUncommittedChanges(project)) &&
+      (!filter.favoritesOnly || project.favorite) &&
       matchesSearch(project, words),
   );
 }

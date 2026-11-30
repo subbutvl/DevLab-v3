@@ -8,8 +8,16 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { DEFAULT_ACTIVITY_SETTINGS } from "@/core/activity/status";
 import { ALL_PROJECTS, DEFAULT_PROJECT_VIEW, type ProjectView } from "@/core/projects/view";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import type * as Router from "@tanstack/react-router";
+import { useDashboardStore } from "@/lib/stores/dashboard";
 import { makeGit, makeProject, makeStack } from "@/test/factories";
 import { ProjectsDashboard } from "./ProjectsDashboard";
+
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof Router>()),
+  useNavigate: () => navigate,
+}));
 
 const workspace = (id: string, name: string): WorkspaceWithCount => ({
   id,
@@ -73,6 +81,8 @@ const row = (name: string) => screen.getByRole("row", { name: new RegExp(name) }
 
 describe("ProjectsDashboard", () => {
   beforeEach(() => {
+    navigate.mockReset();
+    useDashboardStore.getState().setReturnTo(null);
     // jsdom has no layout; the virtualizer needs a height to show any rows.
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -173,15 +183,43 @@ describe("ProjectsDashboard", () => {
     expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
   });
 
-  it("selects with Ctrl+click but not with a plain click", async () => {
+  it("opens the details with a click or Enter, but not from a button in the row", async () => {
     const user = setup();
-    await user.click(screen.getByText("alpha"));
-    expect(row("alpha")).toHaveAttribute("aria-selected", "false");
+    const details = (projectId: string) => [{ to: "/projects/$projectId", params: { projectId } }];
+    await user.click(screen.getByRole("button", { name: "Actions for beta" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("checkbox", { name: "Select beta" }));
+    expect(navigate).not.toHaveBeenCalled();
 
+    await user.click(screen.getByText("beta"));
+    row("gamma").focus();
+    await user.keyboard("{Enter}");
+    expect(navigate.mock.calls).toEqual([details("beta"), details("gamma")]);
+  });
+
+  it("restores the search and focus when coming back from the details, once", () => {
+    const place = { scope: ALL_PROJECTS, search: "a", projectId: "beta" };
+    useDashboardStore.getState().setReturnTo(place);
+    setup();
+    expect(screen.getByRole("searchbox")).toHaveValue("a");
+    expect(row("beta")).toHaveFocus();
+    expect(useDashboardStore.getState().returnTo).toBeNull();
+  });
+
+  it("doesn't restore the place in another workspace", () => {
+    useDashboardStore.getState().setReturnTo({ scope: "w2", search: "a", projectId: "beta" });
+    setup();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(document.body).toHaveFocus();
+  });
+
+  it("selects with Ctrl+click, without opening the details", async () => {
+    const user = setup();
     await user.keyboard("{Control>}");
     await user.click(screen.getByText("alpha"));
     await user.keyboard("{/Control}");
     expect(row("alpha")).toHaveAttribute("aria-selected", "true");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("never acts on selected projects that a filter hides", async () => {
