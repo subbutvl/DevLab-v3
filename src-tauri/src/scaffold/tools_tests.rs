@@ -387,7 +387,9 @@ fn a_started_npm_tool_really_has_none_of_them() {
         (PathBuf::from("/usr/bin/env"), vec![])
     };
     let args: Vec<_> = args.into_iter().map(str::to_string).collect();
-    let output = block_on(npm_tool_command(&program, &args, &dir, &home).output()).unwrap();
+    let mut command = npm_tool_command(&program, &args, &dir, &home);
+    // Inside: on macOS, it can only start while the runtime is running.
+    let output = block_on(async { command.output().await }).unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
     let home = format!("HOME={}", home.display());
     assert!(text.lines().any(|line| line.trim_end() == home), "{text}");

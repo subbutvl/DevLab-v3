@@ -134,9 +134,9 @@ test("a long confirmation fits in the smallest window", async ({ page }) => {
   await next(page).click();
   // It's smaller while it opens, so that could hide the problem.
   await expect(question(page)).toBeVisible();
-  await page.evaluate(
-    "Promise.all(document.getAnimations().map((animation) => animation.finished)).then(() => null)",
-  );
+  // Not `finished`: that fails if the browser cancels an animation, as WebKit can.
+  const running = "document.getAnimations().filter((a) => a.playState === 'running').length";
+  await expect.poll(() => page.evaluate(running)).toBe(0);
   const box = await question(page).boundingBox();
   expect(box?.y).toBeGreaterThanOrEqual(0);
   expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(600);
