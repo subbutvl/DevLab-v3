@@ -53,7 +53,7 @@ export function WorkspaceList({ collapsed }: WorkspaceListProps) {
     <button
       type="button"
       aria-current={allSelected ? "true" : undefined}
-      aria-label={`All projects, ${String(total)} projects`}
+      aria-label={`All projects ${String(total)} projects`}
       onClick={() => {
         select(ALL_PROJECTS);
       }}

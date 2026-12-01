@@ -66,7 +66,7 @@ export function WorkspaceItem(props: WorkspaceItemProps) {
     <button
       type="button"
       aria-current={active ? "true" : undefined}
-      aria-label={`${workspace.name}, ${String(workspace.projectCount)} projects`}
+      aria-label={`${workspace.name} ${String(workspace.projectCount)} projects`}
       onClick={props.onSelect}
       className={cn(
         sidebarItemClass,

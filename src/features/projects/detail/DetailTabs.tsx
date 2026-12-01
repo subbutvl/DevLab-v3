@@ -1,9 +1,8 @@
 import type { KeyboardEvent } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UnsavedDot } from "@/components/common/UnsavedDot";
 import { cn } from "@/lib/utils";
 
-export type DetailTab = "overview" | "files" | "git";
+export type DetailTab = "overview" | "files" | "git" | "context";
 
 const tabClass =
   "flex h-8 items-center gap-1.5 border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -12,9 +11,8 @@ const TABS: readonly { id: DetailTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "files", label: "Files" },
   { id: "git", label: "Git" },
+  { id: "context", label: "AI Context" },
 ];
-
-const LATER = [{ label: "AI Context", phase: "Phase 3" }];
 
 export interface DetailTabsProps {
   active: DetailTab;
@@ -35,7 +33,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
   event.preventDefault();
 }
 
-/** Tabs of later phases can get focus too, so their tooltip can be read. */
+/** The tabs of a project's page. */
 export function DetailTabs({ active, unsaved, onChange, panelId }: DetailTabsProps) {
   return (
     <div role="tablist" aria-label="Project" className="flex border-b px-2" onKeyDown={moveFocus}>
@@ -59,26 +57,6 @@ export function DetailTabs({ active, unsaved, onChange, panelId }: DetailTabsPro
           {label}
           {id === "files" && unsaved ? <UnsavedDot /> : null}
         </button>
-      ))}
-      {LATER.map(({ label, phase }) => (
-        <Tooltip key={label}>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={false}
-              aria-disabled
-              aria-label={`${label} (${phase})`}
-              className={cn(
-                tabClass,
-                "cursor-default border-transparent text-muted-foreground opacity-60",
-              )}
-            >
-              {label}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>{phase}</TooltipContent>
-        </Tooltip>
       ))}
     </div>
   );
