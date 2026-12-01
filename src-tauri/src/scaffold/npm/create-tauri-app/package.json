@@ -1,0 +1,8 @@
+{
+  "name": "devlab-tool",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "create-tauri-app": "4.7.5"
+  }
+}

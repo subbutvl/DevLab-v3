@@ -295,7 +295,7 @@ fn finds_the_npm_of_this_node_without_running_it() {
     // Without this file, npm would need a script.
     assert_eq!(find_npm(&program, &[]), None);
 
-    fs::write(npm.join("bin/npx-cli.js"), "").unwrap();
+    fs::write(npm.join("bin/npm-cli.js"), "").unwrap();
     let real = dunce::canonicalize(&npm).unwrap();
     let found = Some((real.clone(), Some("11.5.0".to_string())));
     assert_eq!(find_npm(&program, &[]), found);
@@ -316,11 +316,82 @@ fn never_uses_an_npm_that_leads_into_a_scan_root() {
     let root = setup.dir("root");
     let fake = setup.dir("root/npm");
     fs::create_dir(fake.join("bin")).unwrap();
-    fs::write(fake.join("bin/npx-cli.js"), "").unwrap();
+    fs::write(fake.join("bin/npm-cli.js"), "").unwrap();
     fs::write(fake.join("package.json"), "{\"version\":\"1.2.3\"}").unwrap();
     let npm = npm_dir(&node);
     fs::create_dir_all(npm.parent().unwrap()).unwrap();
     link_dir(&fake, &npm);
     assert!(find_npm(&program, &[]).is_some());
     assert_eq!(find_npm(&program, &[root]), None);
+}
+
+#[test]
+fn npm_tools_get_none_of_the_users_variables() {
+    let setup = Setup::new();
+    let (program, dir, home) = (
+        setup.program("node", "node"),
+        setup.dir("work"),
+        setup.dir("home"),
+    );
+    let args = ["tool.js".to_string(), "my-app".to_string()];
+    let command = npm_tool_command(&program, &args, &dir, &home);
+    let command = command.as_std();
+    assert_eq!(command.get_program(), program.as_os_str());
+    assert!(command.get_args().eq(["tool.js", "my-app"]));
+    assert_eq!(command.get_current_dir(), Some(dir.as_path()));
+    let value = |wanted: &str| {
+        let mut all = command.get_envs();
+        all.find(|(name, _)| *name == wanted).and_then(|(_, v)| v)
+    };
+    assert_eq!(value("HOME"), Some(home.as_os_str()));
+    assert_eq!(value("USERPROFILE"), Some(home.as_os_str()));
+    assert_eq!(value("PATH"), Some(system_path().as_os_str()));
+    // With `env_clear`, only these are passed on.
+    let known = [
+        "SystemRoot",
+        "ComSpec",
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "PATH",
+        "CI",
+        "NO_COLOR",
+        "NO_UPDATE_NOTIFIER",
+        "NEXT_TELEMETRY_DISABLED",
+        "NG_CLI_ANALYTICS",
+    ];
+    for (name, _) in command.get_envs() {
+        assert!(known.iter().any(|known| name == *known), "{name:?}");
+    }
+}
+
+/// Really starts a program that shows its variables. Cargo sets some for tests.
+#[test]
+fn a_started_npm_tool_really_has_none_of_them() {
+    assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+    let setup = Setup::new();
+    let (dir, home) = (setup.dir("work"), setup.dir("home"));
+    let (program, args) = if cfg!(windows) {
+        let windows = std::env::var_os("SystemRoot").unwrap();
+        (
+            Path::new(&windows).join(r"System32\cmd.exe"),
+            vec!["/C", "set"],
+        )
+    } else {
+        (PathBuf::from("/usr/bin/env"), vec![])
+    };
+    let args: Vec<_> = args.into_iter().map(str::to_string).collect();
+    let mut command = npm_tool_command(&program, &args, &dir, &home);
+    // Inside: on macOS, it can only start while the runtime is running.
+    let output = block_on(async { command.output().await }).unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    let home = format!("HOME={}", home.display());
+    assert!(text.lines().any(|line| line.trim_end() == home), "{text}");
+    assert!(!text.contains("CARGO"), "{text}");
 }

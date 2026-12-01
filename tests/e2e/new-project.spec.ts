@@ -47,7 +47,7 @@ test("creates a project after its plan is confirmed, and opens it", async ({ pag
   await expect(question(page)).toContainText("Create my-app?");
   const target = question(page).getByRole("list", { name: "New folder" });
   await expect(target).toHaveText("/mock/projects/apps/web/my-app");
-  const command = question(page).getByRole("list", { name: "Command" });
+  const command = question(page).getByRole("list", { name: "Commands" });
   await expect(command).toHaveText('"/mock/Program Files/tool" new mock-app --name my-app');
   await expect(question(page)).toContainText("Nothing is replaced");
 
@@ -71,6 +71,85 @@ test("creates a project after its plan is confirmed, and opens it", async ({ pag
 
   await page.getByRole("link", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("main").getByText("3 projects", { exact: false })).toBeVisible();
+});
+
+test("shows the download, every command and the changed files", async ({ page }) => {
+  await openForm(page);
+  const style = page.getByLabel("CSS framework");
+  await expect(style).toBeHidden(); // the first template has no choice
+  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
+  await expect(style).toHaveText("No CSS framework");
+  await name(page).fill("my-app");
+  await next(page).click();
+  await expect(question(page)).toContainText("Mock web, No CSS framework, in this new folder:");
+  await expect(question(page).getByRole("list", { name: "Changed files" })).toHaveCount(0);
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+
+  await style.click();
+  await page.getByRole("option", { name: "Mock CSS" }).click();
+  // Another template and back keeps the choice.
+  await page.getByRole("radio", { name: "Mock API", exact: true }).check();
+  await expect(style).toBeHidden();
+  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
+  await expect(style).toHaveText("Mock CSS");
+  await next(page).click();
+
+  await expect(question(page)).toContainText("create-mock 4.5.6 with Mock tool 1.2.3");
+  const commands = question(page).getByRole("list", { name: "Commands" }).getByRole("listitem");
+  await expect(commands).toHaveText([
+    /install --ignore-scripts --mock-option-0 .* --mock-option-11$/,
+    '"/mock/Program Files/tool" /mock/data/create-mock.js my-app',
+  ]);
+  await expect(question(page)).toContainText("create-mock 4.5.6 (up to 12 packages)");
+  await expect(question(page)).toContainText("asks again in a separate window");
+  const changes = question(page).getByRole("list", { name: "Changed files" });
+  await expect(changes.getByRole("listitem")).toHaveText(["mock.config", "src/mock.css"]);
+
+  // The native question can be cancelled, which creates nothing.
+  await set(page, { scaffoldNoDownload: "1" });
+  await question(page).getByRole("button", { name: "Create…" }).click();
+  const failed = problem(page, "The project wasn't created");
+  await expect(failed).toContainText("Nothing was downloaded.");
+  expect(await stored(page, "scaffoldCreated")).toBeNull();
+
+  await page.evaluate(() => {
+    localStorage.removeItem("devlab.mock.scaffoldNoDownload");
+  });
+  await page.getByRole("button", { name: "Back to the form" }).click();
+  await expect(style).toHaveText("Mock CSS");
+  await next(page).click();
+  await question(page).getByRole("button", { name: "Create…" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "my-app" })).toBeVisible();
+  expect(await stored(page, "scaffoldStyle")).toBe("mock-css");
+});
+
+test("a long confirmation fits in the smallest window", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await openForm(page);
+  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
+  await page.getByLabel("CSS framework").click();
+  await page.getByRole("option", { name: "Mock CSS" }).click();
+  await name(page).fill("my-app");
+  await folder(page).fill("long-folder/".repeat(20) + "web");
+  await next(page).click();
+  // It's smaller while it opens, so that could hide the problem.
+  await expect(question(page)).toBeVisible();
+  // Not `finished`: that fails if the browser cancels an animation, as WebKit can.
+  const running = "document.getAnimations().filter((a) => a.playState === 'running').length";
+  await expect.poll(() => page.evaluate(running)).toBe(0);
+  const box = await question(page).boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(600);
+  for (const button of ["Cancel", "Create…"]) {
+    await expect(question(page).getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
+  }
+  // The text scrolls, and the lists keep their height.
+  const commands = question(page).getByRole("list", { name: "Commands" });
+  expect((await commands.boundingBox())?.height).toBeGreaterThan(120);
+  // The end can be reached with the keyboard.
+  const changes = question(page).getByRole("list", { name: "Changed files" });
+  await changes.focus();
+  await expect(changes).toBeInViewport({ ratio: 1 });
 });
 
 test("shows problems with the name and the folder", async ({ page }) => {

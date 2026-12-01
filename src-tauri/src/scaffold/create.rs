@@ -78,28 +78,37 @@ pub struct Workspace {
     pub dir: PathBuf,
 }
 
+/// Not allowed above the folder of `dotnet`: it can choose another .NET SDK (tested with
+/// SDK 11.0.100: `dotnet new` follows it, but doesn't run a `Directory.Build.props`).
+pub const DOTNET_REFUSED: &[&str] = &["global.json"];
+
+/// Fails if one of these names exists in `dir` or a folder above it. A scan root can contain
+/// DevLab's data, for example if it's the whole user folder.
+pub fn check_above(dir: &Path, refused: &[&str]) -> AppResult<()> {
+    let paths = dir
+        .ancestors()
+        .flat_map(|folder| refused.iter().map(move |name| folder.join(name)));
+    for path in paths {
+        // Anything that isn't clearly missing counts.
+        let missing =
+            fs::symlink_metadata(&path).is_err_and(|error| error.kind() == ErrorKind::NotFound);
+        if !missing {
+            return Err(AppError::invalid_input(
+                "This would change how the tool works, so DevLab doesn't start it.",
+            )
+            .with_detail(path.display().to_string()));
+        }
+    }
+    Ok(())
+}
+
 /// Creates an empty folder in `base`, which is DevLab's own.
-///
-/// A scan root can contain DevLab's data, for example if it's the whole user folder. Then a
-/// `global.json` above it could choose another .NET SDK, so that's refused (tested with SDK
-/// 11.0.100: `dotnet new` follows it, but doesn't run a `Directory.Build.props`).
-pub fn create_workspace(base: &Path) -> AppResult<Workspace> {
+pub fn create_workspace(base: &Path, refused: &[&str]) -> AppResult<Workspace> {
     fs::create_dir_all(base)
         .map_err(|error| AppError::io("Couldn't create a folder to work in.", &error))?;
     let base = dunce::canonicalize(base)
         .map_err(|error| AppError::io("Couldn't open the folder to work in.", &error))?;
-    for folder in base.ancestors() {
-        let settings = folder.join("global.json");
-        // Anything that isn't clearly missing counts.
-        let missing =
-            fs::symlink_metadata(&settings).is_err_and(|error| error.kind() == ErrorKind::NotFound);
-        if !missing {
-            return Err(AppError::invalid_input(
-                "This file would change how the tool works, so DevLab doesn't start it.",
-            )
-            .with_detail(settings.display().to_string()));
-        }
-    }
+    check_above(&base, refused)?;
     let id = uuid::Uuid::new_v4().to_string();
     let dir = base.join(&id);
     fs::create_dir(&dir)

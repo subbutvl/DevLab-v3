@@ -1,17 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type SyntheticEvent } from "react";
-import { AffectedList } from "@/components/common/AffectedList";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { normalizeFolder, projectNameProblem, showCommand } from "@/core/projects/newProject";
+import { normalizeFolder, projectNameProblem, styleFor } from "@/core/projects/newProject";
 import type { ScanRoot } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import {
@@ -20,6 +11,8 @@ import {
   type ProjectPlan,
   type ProjectTemplate,
 } from "@/lib/ipc/scaffold";
+import { Choice } from "./Choice";
+import { ConfirmCreation } from "./ConfirmCreation";
 
 export interface NewProjectFields extends NewProject {
   workspaceId: string;
@@ -47,6 +40,8 @@ export function NewProjectForm(props: NewProjectFormProps) {
 
   const problem = projectNameProblem(fields.name);
   const template = templates.find((item) => item.id === fields.template);
+  // Kept when another template is chosen, if that has it too.
+  const style = styleFor(template?.styles ?? [], fields.style);
   const canContinue = problem === null && template !== undefined && !plan.isPending;
 
   const change = (next: Partial<NewProjectFields>) => {
@@ -59,6 +54,7 @@ export function NewProjectForm(props: NewProjectFormProps) {
     if (!canContinue) return;
     const project: NewProject = {
       template: fields.template,
+      style,
       rootId: fields.rootId,
       folder: normalizeFolder(fields.folder),
       name: fields.name,
@@ -182,6 +178,21 @@ export function NewProjectForm(props: NewProjectFormProps) {
         </div>
       </fieldset>
 
+      {template && style !== null ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+          <Choice
+            id={`${id}-style`}
+            label="CSS framework"
+            value={style}
+            disabled={plan.isPending}
+            options={template.styles.map(({ id: value, label }) => ({ value, label }))}
+            onChange={(next) => {
+              change({ style: next });
+            }}
+          />
+        </div>
+      ) : null}
+
       {plan.isError ? (
         <div role="alert" className="text-small wrap-anywhere text-destructive">
           <p>{plan.error.message}</p>
@@ -197,58 +208,18 @@ export function NewProjectForm(props: NewProjectFormProps) {
       </div>
 
       {confirming && template ? (
-        <ConfirmDialog
-          title={`Create ${confirming.project.name}?`}
-          confirmLabel="Create"
-          variant="default"
+        <ConfirmCreation
+          project={confirming.project}
+          template={template}
+          plan={confirming.plan}
           onConfirm={() => {
             onCreate(confirming.project, fields);
           }}
           onClose={() => {
             setConfirming(null);
           }}
-        >
-          <p>{template.label}, in this new folder:</p>
-          <AffectedList label="New folder" names={[confirming.plan.path]} wrap />
-          <p>DevLab runs this tool (version {confirming.plan.version}) in a private folder:</p>
-          <AffectedList label="Command" names={[showCommand(confirming.plan.command)]} wrap />
-          <p>
-            Then it copies the new project into place. Nothing is replaced, and the project&apos;s
-            dependencies aren&apos;t installed.
-          </p>
-        </ConfirmDialog>
+        />
       ) : null}
     </form>
-  );
-}
-
-interface ChoiceProps {
-  id: string;
-  label: string;
-  value: string;
-  disabled: boolean;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-}
-
-function Choice({ id, label, value, disabled, options, onChange }: ChoiceProps) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-small font-medium">
-        {label}
-      </label>
-      <Select value={value} disabled={disabled} onValueChange={onChange}>
-        <SelectTrigger id={id} size="sm" className="w-full min-w-0">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   );
 }

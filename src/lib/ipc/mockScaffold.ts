@@ -1,4 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
+import { z } from "zod";
 
 /** Creating projects in the browser build. New ones are like the mock project "web-app". */
 
@@ -8,6 +9,13 @@ const MODE_KEY = "devlab.mock.scaffold";
 const SLOW_KEY = "devlab.mock.scaffoldSlow";
 /** Set in localStorage: moving what is left to the trash fails. */
 const NO_TRASH_KEY = "devlab.mock.scaffoldNoTrash";
+/** Set in localStorage: the native question before a download was cancelled. */
+const NO_DOWNLOAD_KEY = "devlab.mock.scaffoldNoDownload";
+
+const STYLES = [
+  { id: "none", label: "No CSS framework" },
+  { id: "mock-css", label: "Mock CSS" },
+];
 
 const LEFTOVER = {
   id: "6f1e2d3c-0000-4000-8000-000000000001",
@@ -35,23 +43,57 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       fail("CONFLICT", "There is already a file or folder with this name.");
     }
     const parent = folder === "" ? root : `${root}/${folder}`;
-    return { template: text("template"), name: text("name"), path: `${parent}/${text("name")}` };
+    const style = z
+      .string()
+      .nullable()
+      .parse(fields.get("style") ?? null);
+    if ((text("template") === "mock-web") !== STYLES.some(({ id }) => id === style)) {
+      fail("INVALID_INPUT", "This template doesn't have this choice.");
+    }
+    const path = `${parent}/${text("name")}`;
+    return { template: text("template"), style, name: text("name"), path };
   };
 
   return {
     templates: () => [
-      { id: "mock-api", label: "Mock API", description: "An API for tests" },
-      { id: "mock-app", label: "Mock app", description: "An app for tests" },
+      { id: "mock-api", label: "Mock API", description: "An API for tests", styles: [] },
+      { id: "mock-app", label: "Mock app", description: "An app for tests", styles: [] },
+      { id: "mock-web", label: "Mock web", description: "Downloads its tool", styles: STYLES },
     ],
 
     plan(value: unknown) {
-      const { template, name, path } = read(value);
-      const command = ["/mock/Program Files/tool", "new", template, "--name", name];
-      return { path, command, version: "1.2.3" };
+      const { template, style, name, path } = read(value);
+      const tool = "/mock/Program Files/tool";
+      if (template !== "mock-web") {
+        const commands = [[tool, "new", template, "--name", name]];
+        return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [] };
+      }
+      return {
+        path,
+        commands: [
+          // As long as the real ones.
+          [
+            tool,
+            "install",
+            "--ignore-scripts",
+            ...Array.from({ length: 12 }, (_, i) => `--mock-option-${String(i)}`),
+          ],
+          [tool, "/mock/data/create-mock.js", name],
+        ],
+        tool: "create-mock 4.5.6 with Mock tool 1.2.3",
+        download: { name: "create-mock 4.5.6", packages: 12 },
+        changes: style === "mock-css" ? ["mock.config", "src/mock.css"] : [],
+      };
     },
 
     async create(value: unknown) {
-      const { path, name } = read(value);
+      const { template, style, path, name } = read(value);
+      if (template === "mock-web") {
+        if (localStorage.getItem(NO_DOWNLOAD_KEY) !== null) {
+          fail("CANCELLED", "Cancelled. Nothing was downloaded.");
+        }
+        sessionStorage.setItem("devlab.mock.scaffoldStyle", String(style));
+      }
       // Tests read what was asked for, and how often.
       const key = "devlab.mock.scaffoldCreated";
       sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ""}${path};`);

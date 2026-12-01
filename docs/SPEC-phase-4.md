@@ -49,7 +49,22 @@ These apply to every milestone. Each one needs tests that try to break it.
 - Dependencies aren't restored or installed, and the new project isn't built or run.
 
 ## 4. JavaScript, TypeScript and Tauri projects (M23)
-React, Vue, Svelte, Angular and Next.js, each with Tailwind, Bootstrap or no CSS framework, and Tauri with React. The exact versions, and the native question before a tool is downloaded.
+[ADR-0011](decisions/0011-running-scaffolding-tools.md) has the safety rules, and why DevLab doesn't use `npx`.
+
+| Template | Tool | Node.js |
+|---|---|---|
+| React, Vue and Svelte (TypeScript) | `create-vite` 9.3.4 | 20.19+, 22.12+ or newer |
+| Angular | Angular CLI 22.3.0 | 22.22.3+, 24.15+, 26+ or newer |
+| Next.js (TypeScript, app folder, ESLint) | `create-next-app` 16.4.6 | 20.9+ or newer |
+| Tauri with React (TypeScript) | `create-tauri-app` 4.7.5 | 20+ |
+
+"Or newer" means every major version after the last one in the list. Test versions, such as nightly builds, aren't supported.
+
+- **CSS framework:** all except Tauri offer none, Tailwind or Bootstrap. Next.js and Angular add Tailwind themselves. DevLab adds Tailwind to the Vite templates, and Bootstrap to all five. It only adds Bootstrap's CSS, not its JavaScript. The projects' own sample pages stay as they are.
+- **The confirmation** also shows every command, what is downloaded, and the files that DevLab changes for the CSS framework. Then a native dialog from Rust asks before each download and shows the exact commands. After it's answered, everything is checked again. If the commands changed, nothing starts. If it's cancelled, nothing is downloaded or created.
+- **Then** `npm ci` installs the tool from DevLab's lockfile, and `node` runs the tool's own file. Both have the limits in §3, and 5 minutes each. Nothing in the project is installed, built or run, and no git repository is created.
+- **A Tauri app** gets the identifier `com.example.<name>`. Change it before publishing the app. Building it needs Rust, but creating it doesn't.
+- **Tests:** CI needs no network. `cargo test creates_every_npm_project -- --ignored` downloads the tools and creates all 16 npm projects. Run it, and build the projects, after changing a tool's version or an edit.
 
 ## 5. AI kit and basic files (M24)
 A kit, a design system and an optional spec template from the library, applied as in ADR-0010. README, `.gitignore`, license and `.editorconfig`, which never replace a file that a tool created.
