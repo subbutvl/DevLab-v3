@@ -2,7 +2,7 @@
 
 **Goal:** collect the AI rules, prompts and templates that are spread over many projects into one library, apply them to projects as kits, and see when a project and the library differ.
 
-Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md) and [ADR-0009](decisions/0009-library-folder.md) first. §1 to §5 are detailed. Each later section is completed at the start of its milestone.
+Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0009](decisions/0009-library-folder.md) and [ADR-0010](decisions/0010-applying-kits.md) first. §1 to §6 are detailed. Each later section is completed at the start of its milestone.
 
 ## Out of scope for Phase 3
 GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 5), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
@@ -79,8 +79,18 @@ These apply to every milestone. Each one needs tests that try to break it.
 - **Another library** can't be chosen while git changes this one. A new one starts without the old one's commit message, error and trust.
 
 ## 6. Kits (M19)
-- A kit has a name, items with their target paths, and placeholders (`{{project.name}}`, `{{project.stack}}`, `{{project.description}}`).
-- **Applying** shows every file first. For each conflict, the user chooses to skip or overwrite it, or merges it by hand. The files are copied or tracked. Tracking writes `.devlab/kit.json`.
+[ADR-0010](decisions/0010-applying-kits.md) has the rules for where kits may write, for placeholders, and for the checks before writing.
+
+- **Kits** is a view of the Library page. It lists the kits, and shows each one's files and where they go. A kit that isn't valid is listed as "Not valid". Files that the library doesn't have, or paths that aren't allowed, are marked.
+- **Creating and editing:** a name, a description, and up to 200 files, each with a path in the project. Files are found with a search and can be used more than once. The suggested path is the item's own, if it has one file, or the file's name. Kits are checked for secrets, and fields that DevLab doesn't know are kept. The name decides a new kit's file, which stays the same later.
+- **Deleting** moves the kit's file to the Recycle Bin or Trash, after a confirmation. Items and projects don't change.
+- **Placeholders:** `{{project.name}}`, `{{project.stack}}` (the main stack's framework or name) and `{{project.description}}`, in Markdown and rules files. Others stay as they are, and the preview lists them.
+- **Applying** starts with choosing a project whose folder can be used. Then every file is shown as "New", "Same already", "Needs a choice" or "Can't be applied", with its whole text. A different file is shown side by side with the project's.
+  - Each different file has to be skipped, overwritten or merged by hand. New and different MCP settings also need a choice, after "Show".
+  - Merging starts with the project's text. DevLab asks before it's lost: when going back, choosing another project, checking again, leaving the page or closing the window.
+  - **Track** links the files to the library in `.devlab/kit.json`. Files that are the same already are tracked too. **Copy** doesn't, and forgets tracked files that it replaces. Skipped files stay as they were.
+  - The confirmation lists the replaced, merged and new files. Cancel has the focus.
+  - If anything changed since the preview, nothing is written. "Check again" reads everything again, and every choice has to be made again. If only some files could be written, or they can't be tracked, DevLab says which and why.
 
 ## 7. Drift and the AI Context tab (M20)
 - The four states in ADR-0005, and "Update from library" with a diff first.

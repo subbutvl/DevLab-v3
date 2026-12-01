@@ -6,6 +6,7 @@ export const queryKeys = {
     list: ["apps", "list"] as const,
   },
   context: {
+    all: ["context"] as const,
     /** AI context files. Other projects or ignore patterns are another search. */
     found: (
       projects: readonly { id: string; name: string; path: string }[],
@@ -19,10 +20,13 @@ export const queryKeys = {
     state: ["library", "state"] as const,
     items: ["library", "items"] as const,
     remote: ["library", "remote"] as const,
+    kits: ["library", "kits"] as const,
     file: (path: string | null) => ["library", "file", path] as const,
     history: (path: string) => ["library", "history", path] as const,
     diff: (path: string, hash: string | null) => ["library", "diff", path, hash] as const,
   },
+  /** Not part of `library`: a refresh must not change what is being confirmed. */
+  kitPreview: (slug: string, projectId: string) => ["kitPreview", slug, projectId] as const,
   /** The global shortcut and the tray. */
   desktop: ["desktop"] as const,
   data: {

@@ -185,7 +185,7 @@ describe("kits", () => {
     expect(validateKit({ ...fields, name: "ü".repeat(3) })).toBeNull(); // becomes "uuu"
     expect(validateKit({ ...fields, name: "日本" })).toContain("at least one letter");
     expect(validateKit({ ...fields, items: [] })).toBe("Add at least one file.");
-    expect(validateKit({ ...fields, items: [entry("package.json")] })).toBe("Fix the paths below.");
+    expect(validateKit({ ...fields, items: [entry("package.json")] })).toBe("Some paths need to be fixed.");
   });
 
   it("doesn't allow the same path twice, or a file that is also a folder", () => {
@@ -258,6 +258,12 @@ describe("planKit", () => {
     expect(files[4]).toMatchObject({ problem: "It's a link." });
     expect(readTarget.mock.calls).toEqual([["a.md"], ["link.md"]]);
     expect(defaultChoice(files[0] ?? expect.fail())).toEqual({ type: "skip" });
+  });
+
+  it("needs a choice for new MCP settings, because they can start programs", async () => {
+    const { files } = await plan([entry(".mcp.json")]);
+    expect(files).toMatchObject([{ status: "new", isMcp: true }]);
+    expect(files.map(defaultChoice)).toEqual([null]);
   });
 
   it("blocks files that the library doesn't have", async () => {

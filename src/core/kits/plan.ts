@@ -81,12 +81,14 @@ export async function planKit(
   return files;
 }
 
-/** What the user wants for one file. Conflicts start without a choice. */
+/** What the user wants for one file. Conflicts and new MCP settings start without one. */
 export type Choice = { type: "apply" } | { type: "skip" } | { type: "merge"; text: string };
 
 export function defaultChoice(file: PlanFile): Choice | null {
   if (file.status === "blocked") return { type: "skip" };
-  return file.status === "conflict" ? null : { type: "apply" };
+  // New MCP settings can start programs, so they need a choice too.
+  if (file.status === "conflict" || (file.isMcp && file.status === "new")) return null;
+  return { type: "apply" };
 }
 
 export interface FileWrite {

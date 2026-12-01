@@ -49,12 +49,43 @@ const EXISTING: readonly (readonly [string, string])[] = [
     details("rules/web-rules", "Web rules", "For web apps", ["react", "web"]),
   ],
   ["items/rules/web-rules/CLAUDE.md", "# Web rules\n\nSee [the guide](docs/guide.md).\n"],
-  ["items/rules/web-rules/more/extra.mdc", "More rules\n"],
+  ["items/rules/web-rules/more/extra.mdc", "More rules for {{project.name}} and {{team}}\n"],
   ["items/rules/web-rules/run.sh", "echo no\n"],
   ["items/mcp-config/tools/item.json", details("mcp-config/tools", "Tools", "MCP servers", [])],
   ["items/mcp-config/tools/mcp.json", '{ "KEY": "library-key-456" }\n'],
   ["items/prompt/broken/item.json", "not json"],
   ["items/prompt/broken/prompt.md", "# Broken\n"],
+];
+
+const kitJson = (id: string, name: string, items: [string, string, string][]) =>
+  `${JSON.stringify(
+    {
+      id,
+      name,
+      description: "",
+      items: items.map(([itemId, file, targetPath]) => ({ itemId, file, targetPath })),
+      future: "kept",
+    },
+    null,
+    2,
+  )}\n`;
+
+/** The kits of the library that "Open" uses, by slug. */
+const EXISTING_KITS: readonly (readonly [string, string])[] = [
+  [
+    "web-kit",
+    kitJson("web-kit", "Web kit", [
+      ["rules/web-rules", "CLAUDE.md", "CLAUDE.md"],
+      ["rules/web-rules", "more/extra.mdc", ".cursor/rules/extra.mdc"],
+      ["mcp-config/tools", "mcp.json", ".mcp.json"],
+      ["rules/web-rules", "run.sh", "run.sh"],
+    ]),
+  ],
+  [
+    "small-kit",
+    kitJson("small-kit", "Small kit", [["rules/web-rules", "CLAUDE.md", "docs/RULES.md"]]),
+  ],
+  ["broken-kit", "not json"],
 ];
 
 const versionOf = (text: string) => `${String(text.length)}:${text}`;
@@ -63,6 +94,7 @@ export function createMockLibrary() {
   let chosen = false;
   let remote: string | null = null;
   let files = new Map<string, string>();
+  let kits = new Map<string, string>();
 
   const ready = () => {
     if (!chosen) fail("NOT_FOUND", "Set up the library first.");
@@ -79,10 +111,11 @@ export function createMockLibrary() {
     }
     return files.get(path) ?? fail("NOT_FOUND", "Couldn't open this file.");
   };
-  const pick = (next: Map<string, string>) => {
+  const pick = (next: Map<string, string>, nextKits: Map<string, string>) => {
     if (localStorage.getItem(CANCEL_KEY) !== null) return false;
     chosen = true;
     files = next;
+    kits = nextKits;
     remote = null;
     return true;
   };
@@ -94,13 +127,40 @@ export function createMockLibrary() {
       return chosen ? { path: PATH, name: "my-library", description: "", problem } : null;
     },
 
-    create: () => pick(new Map()),
-    choose: () => pick(new Map(EXISTING)),
+    create: () => pick(new Map(), new Map()),
+    choose: () => pick(new Map(EXISTING), new Map(EXISTING_KITS)),
 
     forget() {
       chosen = false;
       return null;
     },
+
+    kits() {
+      ready();
+      const list = [...kits].map(([slug, json]) => ({ slug, json, version: versionOf(json) }));
+      return { kits: list, incomplete: false };
+    },
+
+    saveKit(slug: string, json: string, expected: string | null) {
+      ready();
+      const current = kits.get(slug);
+      if ((current === undefined ? null : versionOf(current)) !== expected) {
+        fail("CONFLICT", "There is already a kit with this name.");
+      }
+      kits.set(slug, json);
+      sessionStorage.setItem(`devlab.mock.kit:${slug}`, json);
+      return { version: versionOf(json), sizeBytes: json.length, modifiedMs: Date.now() };
+    },
+
+    trashKit(slug: string) {
+      ready();
+      kits.delete(slug);
+      return null;
+    },
+
+    /** Only CLAUDE.md is exactly as committed. */
+    sources: (paths: string[]) =>
+      paths.map((path) => (path.endsWith("/CLAUDE.md") ? "a".repeat(40) : null)),
 
     remote() {
       ready();

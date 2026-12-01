@@ -263,6 +263,24 @@ export function installMockIpc(): void {
           return library.trash(str(args, "type"), str(args, "slug"));
         case "library_history":
           return library.history(str(args, "path"));
+        case "kits_list":
+          return library.kits();
+        case "kits_save": {
+          const expected = args["expected"];
+          return library.saveKit(
+            str(args, "slug"),
+            str(args, "json"),
+            typeof expected === "string" ? expected : null,
+          );
+        }
+        case "kits_trash":
+          return library.trashKit(str(args, "slug"));
+        case "kits_sources":
+          return library.sources(strings(args, "paths"));
+        case "kits_apply":
+          return files.applyKit(args["files"]);
+        case "kits_save_manifest":
+          return files.saveManifest(str(args, "text"), args["expected"]);
         case "library_remote":
           return library.remote();
         case "library_set_remote":

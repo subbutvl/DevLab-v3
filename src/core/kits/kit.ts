@@ -99,7 +99,7 @@ export function validateKit({ name, description, items }: KitFields): string | n
   if (items.length === 0) return "Add at least one file.";
   if (items.length > MAX_KIT_FILES) return `Use at most ${String(MAX_KIT_FILES)} files.`;
   const bad = items.some((item, index) => entryProblem(item, items.slice(0, index)) !== null);
-  return bad ? "Fix the paths below." : null;
+  return bad ? "Some paths need to be fixed." : null;
 }
 
 /** Where a file usually goes: the item's own target, or its name. */

@@ -14,12 +14,13 @@ import { CompareView } from "./CompareView";
 import { ContextNotices } from "./ContextNotices";
 import { FilesView } from "./FilesView";
 import { ItemsView } from "./ItemsView";
+import { KitsView } from "./kits/KitsView";
 import { SyncView } from "./SyncView";
 import { useContextFiles } from "./queries";
 import { useRefreshLibrary } from "./useLibrary";
 
-/** The user's library, its git repository, the projects' AI files, or comparing those. */
-export type LibraryView = "items" | "sync" | "files" | "compare";
+/** The user's library, its kits and repository, the projects' AI files, or comparing those. */
+export type LibraryView = "items" | "kits" | "sync" | "files" | "compare";
 
 export interface LibraryPageProps {
   view: LibraryView;
@@ -28,10 +29,14 @@ export interface LibraryPageProps {
 /** The AI context library (SPEC-phase-3.md). */
 export function LibraryPage({ view }: LibraryPageProps) {
   // Only the other views search the projects.
-  return view === "items" || view === "sync" ? <OwnPage view={view} /> : <FoundPage view={view} />;
+  return view === "items" || view === "kits" || view === "sync" ? (
+    <OwnPage view={view} />
+  ) : (
+    <FoundPage view={view} />
+  );
 }
 
-function OwnPage({ view }: { view: "items" | "sync" }) {
+function OwnPage({ view }: { view: "items" | "kits" | "sync" }) {
   const queryClient = useQueryClient();
   const refresh = useRefreshLibrary();
   const reading = useIsFetching({ queryKey: queryKeys.library.all });
@@ -47,7 +52,7 @@ function OwnPage({ view }: { view: "items" | "sync" }) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.git.repo(LIBRARY_PROJECT) });
         }}
       />
-      {view === "items" ? <ItemsView /> : <SyncView />}
+      {view === "items" ? <ItemsView /> : view === "kits" ? <KitsView /> : <SyncView />}
     </>
   );
 }
@@ -138,6 +143,7 @@ function LibraryHeader({ view, meta, busy, onRefresh }: LibraryHeaderProps) {
             label="Library view"
             options={[
               { value: "items", label: "My library" },
+              { value: "kits", label: "Kits" },
               { value: "sync", label: "Sync" },
               { value: "files", label: "Found files" },
               { value: "compare", label: "Compare" },
