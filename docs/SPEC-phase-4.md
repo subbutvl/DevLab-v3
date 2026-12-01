@@ -1,0 +1,66 @@
+# Phase 4 Spec — Kick-starter
+
+**Goal:** create a new project in one guided flow: its stack, AI kit, basic files and git repository, imported and ready to open.
+
+Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first. §1 and §2 are detailed. Each later section is completed at the start of its milestone.
+
+## Out of scope for Phase 4
+GitHub sign-in, and creating a GitHub repository or pushing to it (part of step 5 in the PRD, but it needs the sign-in from Phase 5). Installing tools, SDKs or dependencies, the user's own templates or commands, and running or building the new project.
+
+---
+
+## 1. Safety rules
+These apply to every milestone. Each one needs tests that try to break it.
+
+1. **The webview never chooses what runs** (ADR-0011 §1 to §3). Rust has the tools, templates, versions and arguments. No shell, and no `.cmd`, `.bat` or `.ps1` file, is ever used.
+2. **Looking for tools changes nothing** (ADR-0011 §4).
+3. **Only exact versions run,** and a tool that downloads code asks first in a native dialog (ADR-0011 §5 and §6).
+4. **Nothing is overwritten.** The new folder must not exist, its parent must be in a scan root, and links are never followed (ADR-0011 §7 and §8).
+5. **Files in other projects can't change what a tool does** (ADR-0011 §8).
+6. **Tools can be stopped,** have a time limit and no input, and their output is untrusted text (ADR-0011 §9).
+7. **Failures are never hidden.** DevLab says what happened and what is left. It never deletes that for good (ADR-0011 §10).
+8. **Kits and git keep their own rules** (ADR-0008 and ADR-0010).
+
+## 2. Finding tools (M21, read-only)
+- **Settings → New projects** lists the tools that new projects can need, with where each one was found (except git):
+
+| Tool | Version | Used for |
+|---|---|---|
+| Node.js | From `node --version` | JavaScript, TypeScript and Tauri projects |
+| npm | From the `package.json` of the npm that belongs to Node.js | Downloading the tools for those projects |
+| .NET SDK | From `dotnet --version` | .NET projects |
+| Rust (`cargo`) | Not shown, because it isn't run | Building Tauri projects. It isn't needed to create them |
+| Git | From `git --version`, as elsewhere in DevLab | The new project's repository |
+
+- **Each tool is** "Found", "Not found", or "Can't be used" if its version can't be read, with the reason. A missing tool is never called "not installed", because it can be in a folder that DevLab doesn't know.
+- **.NET without an SDK** (only a runtime) counts as a version that couldn't be read, because it can't create projects.
+- The list is read when the section opens, and with "Check again". Nothing is downloaded, installed or changed.
+
+## 3. .NET projects (M22)
+The form (name, folder and workspace), the new folder, running a tool with its output and Cancel, and importing the project. Templates: Web API, Blazor, console and class library. `dotnet new` uses the templates that are part of the SDK, with `--no-restore`, so this milestone downloads nothing. It decides where tools work (ADR-0011 §8).
+
+## 4. JavaScript, TypeScript and Tauri projects (M23)
+React, Vue, Svelte, Angular and Next.js, each with Tailwind, Bootstrap or no CSS framework, and Tauri with React. The exact versions, and the native question before a tool is downloaded.
+
+## 5. AI kit and basic files (M24)
+A kit, a design system and an optional spec template from the library, applied as in ADR-0010. README, `.gitignore`, license and `.editorconfig`, which never replace a file that a tool created.
+
+## 6. Git, opening, and acceptance (M25)
+A new repository without hooks or templates, a first commit that the user confirms, and opening the project in the editor. Then the acceptance pass.
+
+## 7. Acceptance criteria
+1. Every rule in §1 has tests that try to break it, on Windows and macOS.
+2. Each template creates a project that DevLab detects with the right stack.
+3. With every step, a new project takes one pass through the form, and no step needs a terminal.
+4. Cancelling, a failed tool, a full disk and a missing network leave nothing half-finished in the chosen folder. DevLab says what happened.
+5. The new screens are fully usable by keyboard, and axe finds no AA problems in either theme.
+6. Lint, typecheck and all tests pass in CI on Windows and macOS. No test needs the network.
+
+## 8. Milestones
+| M | Contents |
+|---|---|
+| M21 | This spec, the ADR, and finding tools, read-only |
+| M22 | The form, running tools, and .NET projects (steps 1, 2 and the import in 6) |
+| M23 | JavaScript, TypeScript and Tauri projects (step 2) |
+| M24 | AI kit, design system, spec template and basic files (steps 3 and 4) |
+| M25 | Git, opening the project, and the acceptance pass (steps 5 and 6, without GitHub) |

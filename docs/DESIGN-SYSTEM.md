@@ -158,6 +158,9 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - A button shows the shortcut, with "Turn off" next to it. While recording, it says "Press the keys…". Hints and problems are below it, in a status region.
 - It focuses itself when clicked, because WebKit on macOS doesn't do that.
 
+### Tools for new projects
+- Each row has the tool's name and version (mono), what it's for, and its path (mono, cut off, with the full path as its tooltip). On the right are an icon and "Found" (emerald), "Not found" (muted) or "Can't be used" (amber, with the reason). It never says "Not installed".
+
 ### Library
 - The list takes up 40% of the width (at least 320 px), with 40 px rows: the type's icon, the name (mono), the project and folder below it, and the date and size on the right. It's a grid with one row in the tab order.
 - Each type has an icon with its name as the tooltip and accessible name (`features/library/itemTypes.ts`).

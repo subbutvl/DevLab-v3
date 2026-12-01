@@ -459,6 +459,11 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Drift (M20, [ADR-0010](decisions/0010-applying-kits.md) §8).** `core/kits/drift.ts` compares the tracked files, up to 8 at a time, and only keeps their states. It adds no Rust commands: it uses `files_open` and `library_open`, and `targets.ts` checks each path of the manifest before anything is read. `updateKit` turns files into a kit that is only in memory, and `apply.ts` applies it, so updates have the same checks. `kitOf` keeps each file's own kit. The AI Context tab is `features/library/context/`. The projects feature imports it from the library's `index.ts`.
 
+## Creating projects (Phase 4, [ADR-0011](decisions/0011-running-scaffolding-tools.md))
+`src-tauri/src/scaffold/` has everything about specific tools, including the names that are shown. TypeScript only shows what it gets.
+
+**Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
+
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.
 2. **Every path is checked:** canonicalized (resolving symlinks and `..`), then required to be inside an allowed root. Otherwise `NOT_ALLOWED`. The library folder is separate: its own commands use it, and a few others by the fixed name `library`, with the same checks (ADR-0009 §9).

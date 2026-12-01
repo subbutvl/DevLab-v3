@@ -73,6 +73,8 @@ Detailed spec: [SPEC-phase-3.md](SPEC-phase-3.md).
 ---
 
 ## Phase 4 — Kick-starter (post-v1)
+Detailed spec: [SPEC-phase-4.md](SPEC-phase-4.md). Creating a GitHub repository and pushing to it (in step 5) need the sign-in from Phase 5.
+
 A guided flow to create a new project:
 
 1. Name, description, location (from the configured project roots), workspace.

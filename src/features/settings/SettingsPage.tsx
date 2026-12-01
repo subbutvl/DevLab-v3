@@ -5,6 +5,7 @@ import { ActivitySection } from "./ActivitySection";
 import { AppsSection } from "./AppsSection";
 import { GeneralSection } from "./GeneralSection";
 import { GitSection } from "./GitSection";
+import { NewProjectsSection } from "./NewProjectsSection";
 import { ScanRootsSection } from "./ScanRootsSection";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "./sections";
 
@@ -17,6 +18,7 @@ const CONTENT: Record<SettingsSectionId, () => React.JSX.Element> = {
   roots: ScanRootsSection,
   apps: AppsSection,
   git: GitSection,
+  "new-projects": NewProjectsSection,
   activity: ActivitySection,
   about: AboutSection,
 };

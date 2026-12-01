@@ -5,6 +5,8 @@ export const queryKeys = {
   apps: {
     list: ["apps", "list"] as const,
   },
+  /** The tools that create projects. */
+  tools: ["tools"] as const,
   context: {
     all: ["context"] as const,
     /** Tracked files of a project, compared with the library. */

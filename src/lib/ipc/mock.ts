@@ -6,6 +6,7 @@ import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
+import { mockTools } from "./mockTools";
 import { handleMockSql } from "./mockSql";
 
 /**
@@ -379,6 +380,8 @@ export function installMockIpc(): void {
         case "link_open":
           return recordLaunch(`link ${str(args, "url")}`);
 
+        case "tools_list":
+          return mockTools();
         case "apps_list":
           return [...MOCK_APPS, ...customApps];
         case "apps_add_custom": {
