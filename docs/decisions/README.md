@@ -14,6 +14,7 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0008](0008-git-writes.md) | Git writes need a trusted repository | Accepted |
 | [0009](0009-library-folder.md) | The library folder and the secret check | Accepted |
 | [0010](0010-applying-kits.md) | Where kits may write, and how they are applied | Accepted |
+| [0011](0011-running-scaffolding-tools.md) | Running the tools that create projects | Accepted |
 
 Template:
 ```md

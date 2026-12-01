@@ -2,11 +2,11 @@
 
 DevLab is a Tauri 2 desktop app (React 19 + TypeScript frontend, a small Rust system layer) for managing local development projects. Read these before writing code:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layout, data model, IPC, security.
-- [docs/SPEC-phase-3.md](docs/SPEC-phase-3.md): what is being built now. [Phase 1](docs/SPEC-phase-1.md) and [Phase 2](docs/SPEC-phase-2.md): what is already built.
+- [docs/SPEC-phase-4.md](docs/SPEC-phase-4.md): what is being built now. [Phase 1](docs/SPEC-phase-1.md), [Phase 2](docs/SPEC-phase-2.md) and [Phase 3](docs/SPEC-phase-3.md): what is already built.
 - [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): before any UI work.
 
 ## Current phase
-**Phase 3: AI context library.** Don't build features from later phases unless asked. If a task seems to need one, stop and ask.
+**Phase 4: kick-starter.** Don't build features from later phases unless asked. If a task seems to need one, stop and ask.
 
 ## Commands
 ```bash
@@ -42,7 +42,7 @@ Before saying a task is done: lint, typecheck and tests pass (and the Rust check
    - Deletes go to the OS trash, never permanent removal.
    - No raw HTML in the markdown renderer.
 2. **Never destructive without confirmation.** Any UI action that deletes, overwrites, moves or archives shows a confirmation listing what changes.
-3. **Stack-agnostic core.** Code outside `src/core/providers/<stack>/` must not mention a specific stack (npm, dotnet, cargo…). Add capability to the `StackProvider` interface instead.
+3. **Stack-agnostic core.** Code outside `src/core/providers/<stack>/` must not mention a specific stack (npm, dotnet, cargo…). Add capability to the `StackProvider` interface instead. The only exception is `src-tauri/src/scaffold/`, where Rust has the tools that create projects ([ADR-0011](docs/decisions/0011-running-scaffolding-tools.md)).
 4. **Git** uses the system `git` through `src-tauri/src/commands/git.rs`, with `GIT_TERMINAL_PROMPT=0` and a timeout. Never shell out to git from TS.
 5. **Secrets** (tokens) never reach the webview, logs or SQLite.
 6. **No placeholders shipped.** Unfinished UI is hidden, or disabled with a "Phase N" tooltip. No buttons that do nothing.
