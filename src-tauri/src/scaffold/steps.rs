@@ -1,9 +1,10 @@
 //! What runs to create a project: `dotnet new`, or installing an npm tool and running it.
+//! For a template package, npm only downloads it, and DevLab copies its files (ADR-0013).
 
 use super::create::{check_above, DOTNET_REFUSED};
 use super::npm::{self, Package};
 use super::templates::Choice;
-use super::{run, tools};
+use super::{expo, run, tools};
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -34,6 +35,8 @@ pub struct Download {
     name: String,
     /// At most this many packages, with the tool itself.
     packages: usize,
+    /// Whether it's a tool that runs. If not, DevLab only copies its files.
+    runs: bool,
 }
 
 impl Tool {
@@ -80,6 +83,7 @@ impl Tool {
             Self::Npm { package, .. } => Some(Download {
                 name: format!("{} {}", package.name, package.version),
                 packages: package.package_count(),
+                runs: package.runs(),
             }),
         }
     }
@@ -90,9 +94,13 @@ impl Tool {
         match self {
             Self::Dotnet { .. } => vec![args],
             Self::Npm { node, package } => {
-                let script = package.script(base).display().to_string();
-                let run = std::iter::once(script).chain(args).collect();
-                vec![package.install_args(&node.npm_cli), run]
+                let run = package.script(base).map(|script| {
+                    let script = script.display().to_string();
+                    std::iter::once(script).chain(args).collect()
+                });
+                std::iter::once(package.install_args(&node.npm_cli))
+                    .chain(run)
+                    .collect()
             }
         }
     }
@@ -148,6 +156,10 @@ impl Tool {
                 let command = tools::dotnet_command(program, args, work, &home);
                 run::run(command, cancel, TIMEOUT, on_line).await
             }
+            (Self::Npm { package, .. }, [install]) => {
+                let command = tools::npm_command(program, install, &package.dir(base));
+                run::run(command, cancel, TIMEOUT, on_line).await
+            }
             (Self::Npm { package, .. }, [install, args]) => {
                 let command = tools::npm_command(program, install, &package.dir(base));
                 run::run(command, cancel, TIMEOUT, on_line).await?;
@@ -158,10 +170,43 @@ impl Tool {
             _ => Err(AppError::invalid_input("This template can't be created.")),
         }
     }
+
+    /// After `run`: copies the files of a template package to a new folder in `work`. Does
+    /// nothing for tools, because they created it themselves. Blocks.
+    pub fn copy_template(&self, base: &Path, work: &Path, name: &str) -> AppResult<()> {
+        match self {
+            Self::Npm { package, .. } if !package.runs() => {
+                expo::copy(&package.check_template(base)?, &work.join(name))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
-/// The text of the native question before a download. The webview can't answer it.
-pub fn confirmation(download: &Download, commands: &[Vec<String>]) -> String {
+/// The native question before a download. The webview can't answer it.
+pub struct Question {
+    pub title: &'static str,
+    pub accept: &'static str,
+    pub text: String,
+}
+
+impl Question {
+    pub fn new(download: &Download, commands: &[Vec<String>]) -> Self {
+        let (title, accept) = if download.runs {
+            ("Download and run this tool?", "Download and run")
+        } else {
+            ("Download this template?", "Download")
+        };
+        let text = confirmation(download, commands);
+        Self {
+            title,
+            accept,
+            text,
+        }
+    }
+}
+
+fn confirmation(download: &Download, commands: &[Vec<String>]) -> String {
     let commands: Vec<_> = commands
         .iter()
         .map(|command| {
@@ -174,6 +219,16 @@ pub fn confirmation(download: &Download, commands: &[Vec<String>]) -> String {
     } else {
         format!("up to {} packages", download.packages)
     };
+    if !download.runs {
+        return format!(
+            "DevLab will use npm to download {} ({packages}), a template for a project:\n\n{}\n\n\
+             It has an exact version, and npm checks that it's the one that DevLab expects. \
+             DevLab only copies its files, and no code from it runs now. But it can run when \
+             you work on the project, so this isn't a guarantee that it's safe.",
+            download.name,
+            commands.join("\n\n")
+        );
+    }
     format!(
         "DevLab will use npm to download {} ({packages}), and then run it:\n\n{}\n\nEvery \
          package has an exact version, and npm checks that it's the one that DevLab expects. \

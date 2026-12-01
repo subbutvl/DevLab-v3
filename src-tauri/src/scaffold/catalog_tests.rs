@@ -37,9 +37,10 @@ fn the_rules_allow_exactly_the_tested_sets() {
         .map(|set| key(&ids(&set.choices)))
         .collect();
     assert_eq!(allowed, tested);
-    // Five web templates with three CSS choices each, Tauri, and four for .NET.
-    assert_eq!(tested.len(), 20);
-    assert_eq!(catalog().sets.len(), 20);
+    // Five web templates with three CSS choices each, Tauri, two for Expo, and four for
+    // .NET.
+    assert_eq!(tested.len(), 22);
+    assert_eq!(catalog().sets.len(), 22);
 }
 
 #[test]
@@ -85,6 +86,10 @@ fn refuses_everything_else() {
         &["react", "tailwind", "tailwind"],
         &["tauri-react", "tailwind"],
         &["dotnet-console", "bootstrap"],
+        &["expo", "tailwind"],
+        &["expo-blank", "bootstrap"],
+        &["expo", "expo-blank"],
+        &["expo-template-default"],
         &["react", "unknown"],
         &["React"],
         &["react "],
@@ -272,7 +277,12 @@ fn the_preview_shows_every_set() {
     for set in &catalog().sets {
         let template = resolve(&ids(&set.choices)).unwrap();
         let text = set.commands.concat().join(" ");
-        assert!(text.contains(NAME), "{text}");
+        // A template is only downloaded. Otherwise, the preview shows what runs.
+        let package = template.package();
+        let copied = package.filter(|package| !package.runs());
+        let expected = copied.map(|package| format!("{}@{}", package.name, package.version));
+        assert_eq!(set.copies, expected);
+        assert_eq!(text.contains(NAME), set.copies.is_none(), "{text}");
         assert!(!text.contains("latest") && !text.contains("npx"), "{text}");
         assert_eq!(set.changes, template.changed_files());
         // Only npm tools have an exact version, so only their files are known.

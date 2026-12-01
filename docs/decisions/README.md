@@ -16,6 +16,7 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0010](0010-applying-kits.md) | Where kits may write, and how they are applied | Accepted |
 | [0011](0011-running-scaffolding-tools.md) | Running the tools that create projects | Accepted |
 | [0012](0012-stack-builder.md) | Choosing a stack: only tested combinations, checked in Rust | Accepted |
+| [0013](0013-template-packages.md) | Copying template packages instead of running their tool (Expo) | Accepted |
 
 Template:
 ```md

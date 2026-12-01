@@ -2,8 +2,12 @@
 //! choose a program or an argument: it only sends ids, which `catalog` checks.
 
 use super::basics::{self, Basic};
-use super::npm::{Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE};
-use super::styles::{self, Edit, Style, STYLES};
+use super::edits::Edit;
+use super::expo;
+use super::npm::{
+    Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE, EXPO_BLANK, EXPO_DEFAULT,
+};
+use super::styles::{self, Style, STYLES};
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Copy)]
@@ -31,6 +35,8 @@ enum Kind {
     Next,
     Angular,
     Tauri,
+    ExpoDefault,
+    ExpoBlank,
 }
 
 /// The `dotnet` templates have none of them.
@@ -42,6 +48,10 @@ const ALL_BASICS: &[Basic] = &[
 ];
 /// The npm tools create a README and a `.gitignore`.
 const NPM_BASICS: &[Basic] = &[Basic::Editorconfig, Basic::License];
+/// Expo's templates have a `.gitignore` and Expo's own license, which `create-expo` also
+/// keeps. The blank one has no README.
+const EXPO_BASICS: &[Basic] = &[Basic::Editorconfig];
+const EXPO_BLANK_BASICS: &[Basic] = &[Basic::Readme, Basic::Editorconfig];
 /// The Angular CLI also creates an `.editorconfig`.
 const ANGULAR_BASICS: &[Basic] = &[Basic::License];
 
@@ -81,6 +91,25 @@ const fn web(
         } else {
             NPM_BASICS
         },
+        kind,
+    }
+}
+
+const fn expo_app(
+    id: &'static str,
+    label: &'static str,
+    description: &'static str,
+    basics: &'static [Basic],
+    kind: Kind,
+) -> Template {
+    Template {
+        id,
+        group: "Mobile",
+        icon: "expo",
+        label,
+        description,
+        styles: &[],
+        basics,
         kind,
     }
 }
@@ -126,6 +155,20 @@ pub const TEMPLATES: &[Template] = &[
         basics: NPM_BASICS,
         kind: Kind::Tauri,
     },
+    expo_app(
+        "expo",
+        "Expo",
+        "An app for Android, iOS and the web, with sample screens",
+        EXPO_BASICS,
+        Kind::ExpoDefault,
+    ),
+    expo_app(
+        "expo-blank",
+        "Expo (blank)",
+        "An empty app for Android and iOS, with TypeScript",
+        EXPO_BLANK_BASICS,
+        Kind::ExpoBlank,
+    ),
     dotnet(
         "dotnet-webapi",
         ".NET Web API",
@@ -188,6 +231,16 @@ impl Choice {
             Kind::Next => Some(&CREATE_NEXT_APP),
             Kind::Angular => Some(&ANGULAR_CLI),
             Kind::Tauri => Some(&CREATE_TAURI_APP),
+            Kind::ExpoDefault => Some(&EXPO_DEFAULT),
+            Kind::ExpoBlank => Some(&EXPO_BLANK),
+        }
+    }
+
+    /// Besides `create::check_name`, for all projects.
+    pub fn check_name(&self, name: &str) -> AppResult<()> {
+        match self.template.kind {
+            Kind::ExpoDefault | Kind::ExpoBlank => expo::check_name(name),
+            _ => Ok(()),
         }
     }
 
@@ -264,6 +317,8 @@ impl Choice {
                 &identifier,
                 "--yes",
             ],
+            // Nothing runs. DevLab copies the template.
+            Kind::ExpoDefault | Kind::ExpoBlank => Vec::new(),
         };
         args.into_iter().map(str::to_string).collect()
     }
@@ -281,7 +336,8 @@ impl Choice {
         }
     }
 
-    /// What DevLab changes after the tool, to add a CSS framework that the tool doesn't.
+    /// What DevLab changes after the tool, such as a CSS framework that the tool doesn't
+    /// add, or the name in a template.
     pub fn edits(&self) -> &'static [Edit] {
         match (self.style, self.template.kind) {
             (styles::TAILWIND, Kind::Vite("react-ts")) => styles::TAILWIND_REACT,
@@ -292,6 +348,8 @@ impl Choice {
             (styles::BOOTSTRAP, Kind::Vite("svelte-ts")) => styles::BOOTSTRAP_SVELTE,
             (styles::BOOTSTRAP, Kind::Next) => styles::BOOTSTRAP_NEXT,
             (styles::BOOTSTRAP, Kind::Angular) => styles::BOOTSTRAP_ANGULAR,
+            (_, Kind::ExpoDefault) => expo::DEFAULT,
+            (_, Kind::ExpoBlank) => expo::BLANK,
             _ => &[],
         }
     }

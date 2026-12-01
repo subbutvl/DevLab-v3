@@ -30,6 +30,7 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
   const { project, catalog, plan, fromLibrary, git, editor, onConfirm, onClose } = props;
   const chosen = catalog.choices.filter(({ id }) => project.choices.includes(id));
   const { download } = plan;
+  const copies = download !== null && !download.runs;
 
   return (
     <ConfirmDialog
@@ -47,7 +48,7 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
       <AffectedList label="Commands" names={plan.commands.map(showCommand)} wrap />
       {download ? (
         <p>
-          The first one downloads {download.name}
+          {plan.commands.length === 1 ? "This" : "The first one"} downloads {download.name}
           {download.packages === 1
             ? " (1 package)"
             : ` (up to ${String(download.packages)} packages)`}
@@ -55,13 +56,15 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
         </p>
       ) : null}
       <p>
-        The tool works in a private folder. Then DevLab copies the new project into place. Nothing
-        is replaced, and the project&apos;s dependencies aren&apos;t installed.
+        {copies
+          ? "It's a template. No code from it runs: DevLab copies its files to a private folder, and then into place."
+          : "The tool works in a private folder. Then DevLab copies the new project into place."}{" "}
+        Nothing is replaced, and the project&apos;s dependencies aren&apos;t installed.
       </p>
       {plan.adds.length > 0 ? (
         <p>
           DevLab also adds <span className="font-mono">{plan.adds.join(", ")}</span>, except the
-          ones that the tool creates.
+          ones that the {copies ? "template has" : "tool creates"}.
         </p>
       ) : null}
       {fromLibrary !== null ? (
@@ -74,7 +77,10 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
       {editor !== null ? <p>At the end, the project opens in {editor}.</p> : null}
       {plan.changes.length > 0 ? (
         <>
-          <p>Before it&apos;s copied, DevLab changes these files in it, for your choices:</p>
+          <p>
+            Before it&apos;s copied into place, DevLab changes these files in it, for{" "}
+            {copies ? "the project's name" : "your choices"}:
+          </p>
           {/* Last, so that moving the focus here scrolls to the end. */}
           <AffectedList label="Changed files" names={plan.changes} wrap />
         </>

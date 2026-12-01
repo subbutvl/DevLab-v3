@@ -2,7 +2,7 @@
 
 **Goal:** choose a project's stack visually, see what will be created, and only get combinations that work.
 
-Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md) and [ADR-0012](decisions/0012-stack-builder.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
+Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md), [ADR-0012](decisions/0012-stack-builder.md) and [ADR-0013](decisions/0013-template-packages.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 5
 GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services. Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
@@ -64,14 +64,30 @@ It replaces the template list and the list of CSS frameworks. Everything else fr
 **The same projects as before:** all 20 sets were created with the code before and after M27, and every file is the same. For each set, a Rust test also compares the tool's options, DevLab's edits and the basic files.
 
 ## 5. After M27
-These are added one by one. The order is decided after M27, and each one gets its own milestone or more.
+
+### 5.1 Expo (M28)
+Two new projects in the group "Mobile", and the preset "Mobile app" (Expo):
+
+| Choice | What it is |
+|---|---|
+| Expo | `expo-template-default` 58.0.36: Android, iOS and the web, with sample screens and Expo Router. DevLab can add an `.editorconfig` |
+| Expo (blank) | `expo-template-blank-typescript` 58.0.36: an empty app for Android and iOS. DevLab can add a README and an `.editorconfig` |
+
+- **Both are tested sets on their own,** so there are 22. They can't be combined with a CSS framework. The other 20 sets create the same files as before.
+- **No tool runs** (ADR-0013). npm downloads the template, with the same question as for tools, but for a template. DevLab checks that nothing else was installed, copies the files, and changes `app.json` and `package.json`. A tested set has `copies`, the package and its version, and a download has `runs`. The preview, the confirmation and the native question use them to say what happens.
+- **Node.js** 22.13, 24.3, 26.0 or later versions of these are needed, or any newer major version, as for Expo and React Native. The check is before the download.
+- **Names** of packages that the project uses, such as `expo`, are refused after "Continue…", with the reason.
+- **Projects with `expo` as a dependency** are shown as "Expo", with its icon, also if DevLab didn't create them. Before, they were "React".
+- **Limits:** the default template doesn't pass its type check, because of a mistake in Expo's own code, and before Expo creates `expo-env.d.ts`. Its Android, iOS and web bundles work, but no app was built or started. Only npm 11.19 on Windows was tested.
+
+### 5.2 Later
+These are added one by one. The order is decided together with the user, and each one gets its own milestone or more.
 
 | Choices | What has to be solved first |
 |---|---|
 | Code tools and UI: ESLint, Prettier, Biome, Zod, shadcn/ui | Which tools each template already has. shadcn/ui normally uses its own command, which isn't allowed (ADR-0012 §5) |
 | Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file | How projects with a backend and a frontend are laid out, and packages that need install scripts or generated code |
 | Better Auth, and more options for .NET | It needs a database, and a secret that DevLab never creates |
-| **Mobile apps with Expo** | `create-expo` can download a template by itself. DevLab has to give it one from its lockfile, and test how the tool reads it. Building for iOS needs a Mac |
 | The user's own presets | Where they are stored, and what happens when a choice changes |
 
 ## 6. Acceptance criteria
@@ -87,4 +103,5 @@ These are added one by one. The order is decided after M27, and each one gets it
 |---|---|
 | M26 | This spec, ADR-0012, and the rules for which choices work together. The README panel |
 | M27 | The new screen with today's templates, the catalog, and the check in Rust. Then a pause |
-| M28+ | The choices in §5, one by one. The order is decided after M27 |
+| M28 | Expo with two templates, ADR-0013, and recognizing Expo projects |
+| M29+ | The choices in §5.2, one by one |

@@ -202,3 +202,49 @@ test("the summary and Continue stay visible in the smallest window", async ({ pa
     await page.evaluate("document.documentElement.scrollWidth - window.innerWidth"),
   ).toBeLessThanOrEqual(0);
 });
+
+test("a template is only downloaded and copied, and says so", async ({ page }) => {
+  await openForm(page);
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("mock-forbidden");
+  await card(page, "Mock phone").click();
+  await expect(card(page, "Mock CSS")).toHaveAttribute("aria-disabled", "true");
+  await view(page, "Preview");
+  await expect(page.getByText("This downloads mock-template@7.8.9")).toContainText(
+    "Then DevLab copies its files. No code from it runs.",
+  );
+  const files = page.getByRole("list", { name: "Files of mock-forbidden" });
+  await expect(files.getByRole("listitem").filter({ hasText: "app.json" })).toContainText(
+    "changed by DevLab",
+  );
+
+  // Rust can refuse more names than the form.
+  await next(page).click();
+  await expect(page.getByRole("alert")).toContainText("A mock project can't have this name.");
+  await expect(question(page)).toBeHidden();
+
+  await name.fill("my-app");
+  await next(page).click();
+  await expect(question(page)).toContainText("This downloads mock-template 7.8.9 (1 package)");
+  await expect(question(page)).toContainText("No code from it runs");
+  await expect(question(page)).not.toContainText("The tool works");
+  await expect(question(page)).toContainText("except the ones that the template has");
+  const commands = question(page).getByRole("list", { name: "Commands" }).getByRole("listitem");
+  await expect(commands).toHaveCount(1);
+  const changes = question(page).getByRole("list", { name: "Changed files" });
+  await expect(changes.getByRole("listitem")).toHaveText(["app.json", "package.json"]);
+  await expect(question(page)).toContainText("for the project's name:");
+});
+
+test("what a tool does is still described as before", async ({ page }) => {
+  await openForm(page);
+  await page.getByLabel("Name", { exact: true }).fill("my-app");
+  await card(page, "Styled web").click();
+  await view(page, "Preview");
+  await expect(page.getByText("No code from it runs")).toHaveCount(0);
+  await next(page).click();
+  await expect(question(page)).toContainText("The first one downloads create-mock 4.5.6");
+  await expect(question(page)).toContainText("The tool works in a private folder.");
+  await expect(question(page)).not.toContainText("No code from it runs");
+  await expect(question(page)).toContainText("for your choices:");
+});

@@ -5,6 +5,8 @@
 pub mod basics;
 pub mod catalog;
 pub mod create;
+pub mod edits;
+pub mod expo;
 pub mod npm;
 pub mod run;
 pub mod steps;

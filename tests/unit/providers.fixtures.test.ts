@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { providerFor } from "@/core/providers/registry";
 import { detectProject, scanFilters } from "@/core/scanning/pipeline";
 import type { ProjectDraft, StackInfo } from "@/core/types";
 import { FIXTURES, fixtureCandidate, nodeScanIO } from "./fixtures";
@@ -49,6 +50,23 @@ describe("fixtures (SPEC-phase-1.md §7)", () => {
       version: "~5.8.0",
       dev: true,
     });
+  });
+
+  it("expo-app → node / Expo / TypeScript", async () => {
+    const draft = await detect("expo-app");
+    expect(draft.stacks.map(summary)).toEqual([
+      {
+        stack: "node",
+        root: "",
+        framework: "Expo",
+        language: "TypeScript",
+        packageManager: "npm",
+      },
+    ]);
+    expect(draft.description).toBe("A small Expo app for testing.");
+    expect(draft.stacks.flatMap((stack) => providerFor(stack.stack)?.iconFor(stack))).toEqual([
+      "expo",
+    ]);
   });
 
   it("next-pnpm → node / Next.js / pnpm, description from package.json", async () => {

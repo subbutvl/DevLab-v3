@@ -45,7 +45,8 @@ const choice = (id: string, label: string, description: string, basics: string[]
 };
 const set = (choices: string[], files: string[] | null, changes: string[] = []) => {
   const start = ["mock-tool", "new"];
-  return { choices, files, changes, commands: [[...start, "{name}", ...choices]] };
+  const commands = [[...start, "{name}", ...choices]];
+  return { choices, files, changes, commands, copies: null };
 };
 const WEB_FILES = ["README.md", "package.json", "src/app.ts", "src/mock.css"];
 
@@ -55,6 +56,7 @@ const CATALOG = {
     choice("mock-api", "Mock API", "An API for tests", ALL_BASICS, "Servers"),
     choice("mock-app", "Mock app", "An app for tests", [], "Apps"),
     choice("mock-web", "Mock web", "Downloads its tool", ["license"], "Apps"),
+    choice("mock-phone", "Mock phone", "Copies a template", ["editorconfig"], "Phones"),
     choice("mock-css", "Mock CSS", "Styles for tests", []),
     choice("mock-paint", "Mock paint", "Colors for tests", []),
   ],
@@ -67,6 +69,13 @@ const CATALOG = {
   sets: [
     set(["mock-api"], null),
     set(["mock-app"], ["app.txt"]),
+    {
+      choices: ["mock-phone"],
+      files: ["README.md", "app.json", "package.json"],
+      changes: ["app.json", "package.json"],
+      commands: [["mock-tool", "install"]],
+      copies: "mock-template@7.8.9",
+    },
     set(["mock-web"], WEB_FILES),
     set(["mock-web", "mock-css"], [...WEB_FILES, "mock.config"], ["mock.config", "src/mock.css"]),
   ],
@@ -122,6 +131,20 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       const { template, style, name, path, adds } = read(value);
       const git = localStorage.getItem(GIT_KEY) ?? "available";
       const tool = "/mock/Program Files/tool";
+      if (name === "mock-forbidden") {
+        fail("INVALID_INPUT", "A mock project can't have this name.", name);
+      }
+      if (template === "mock-phone") {
+        return {
+          path,
+          adds,
+          git,
+          commands: [[tool, "install", "--ignore-scripts"]],
+          tool: "mock-template 7.8.9 with Mock tool 1.2.3",
+          download: { name: "mock-template 7.8.9", packages: 1, runs: false },
+          changes: ["app.json", "package.json"],
+        };
+      }
       if (template !== "mock-web") {
         const commands = [[tool, "new", template, "--name", name]];
         return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [], adds, git };
@@ -141,7 +164,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
           [tool, "/mock/data/create-mock.js", name],
         ],
         tool: "create-mock 4.5.6 with Mock tool 1.2.3",
-        download: { name: "create-mock 4.5.6", packages: 12 },
+        download: { name: "create-mock 4.5.6", packages: 12, runs: true },
         changes: style === "mock-css" ? ["mock.config", "src/mock.css"] : [],
       };
     },

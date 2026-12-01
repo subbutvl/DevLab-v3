@@ -68,6 +68,7 @@ const FRAMEWORKS: readonly [dependency: string, label: string][] = [
   ["@sveltejs/kit", "SvelteKit"],
   ["svelte", "Svelte"],
   ["vue", "Vue"],
+  ["expo", "Expo"],
   ["react", "React"],
 ];
 
@@ -84,6 +85,7 @@ const FRAMEWORK_ICONS: Readonly<Record<string, string>> = {
   SvelteKit: "svelte",
   Svelte: "svelte",
   Vue: "vue",
+  Expo: "expo",
   React: "react",
 };
 

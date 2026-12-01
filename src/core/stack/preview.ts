@@ -9,6 +9,8 @@ export interface StackSet {
   files: readonly string[] | null;
   /** Files that DevLab changes after the tool. */
   changes: readonly string[];
+  /** A template and its version, if DevLab only copies its files. Null if a tool runs. */
+  copies: string | null;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>

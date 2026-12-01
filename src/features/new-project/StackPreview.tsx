@@ -38,6 +38,12 @@ export function StackPreview({ set, name, adds }: StackPreviewProps) {
             </li>
           ))}
         </ol>
+        {set.copies === null ? null : (
+          <p className="text-small">
+            This downloads <span className="font-mono">{set.copies}</span>. Then DevLab copies its
+            files. No code from it runs.
+          </p>
+        )}
         <p className="text-caption text-muted-foreground">
           In short. DevLab shows exactly what runs, with all options and full paths, before anything
           starts.

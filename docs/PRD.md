@@ -98,7 +98,7 @@ A visual way to choose the stack of a new project. It replaces the template list
    - Code tools and UI: ESLint, Prettier, Biome, Zod and shadcn/ui.
    - Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file.
    - Sign-in for the new project with Better Auth, and more options for .NET.
-   - Mobile apps with Expo.
+   - Mobile apps with Expo (M28).
 
 Not at first: payments and hosted services (they need accounts and secret keys), Cloudflare Workers, and Convex.
 

@@ -12,6 +12,7 @@ describe("detectFramework (first match wins)", () => {
     [["svelte", "@sveltejs/kit"], "SvelteKit"],
     [["svelte"], "Svelte"],
     [["vue"], "Vue"],
+    [["expo", "react", "react-native"], "Expo"],
     [["react", "react-dom"], "React"],
     [["express"], "Node.js"],
     [[], "Node.js"],

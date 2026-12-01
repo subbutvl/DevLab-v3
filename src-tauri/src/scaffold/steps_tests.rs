@@ -1,6 +1,6 @@
 use super::super::basics::{Basic, Basics, License};
 use super::super::templates::{find, TEMPLATES};
-use super::super::{catalog, create, styles};
+use super::super::{catalog, create, edits, styles};
 use super::*;
 use tauri::async_runtime::block_on;
 
@@ -26,7 +26,7 @@ fn installs_the_tool_and_then_runs_its_own_file() {
         .iter()
         .all(|command| command[0] == "/a folder/node"));
     assert_eq!(commands[0][1..3], ["npm-cli.js", "ci"]);
-    let script = choice.package().unwrap().script(base);
+    let script = choice.package().unwrap().script(base).unwrap();
     assert_eq!(commands[1][1], script.display().to_string());
     assert_eq!(commands[1][2..], choice.args("my-app"));
     assert_eq!(tool.label(), "create-vite 9.3.4 with Node.js 26.7.0");
@@ -53,6 +53,58 @@ fn the_question_shows_every_command() {
     for part in commands.concat() {
         assert!(text.contains(&part), "{part}");
     }
+}
+
+#[test]
+fn a_template_is_only_downloaded() {
+    for (id, name) in [
+        ("expo", "expo-template-default"),
+        ("expo-blank", "expo-template-blank-typescript"),
+    ] {
+        let choice = find(id, None).unwrap();
+        let tool = npm_tool(&choice);
+        let commands = tool.commands(&choice, Path::new("base"), "my-app");
+        assert_eq!(commands.len(), 1);
+        assert_eq!(
+            commands[0][..4],
+            ["/a folder/node", "npm-cli.js", "ci", "--ignore-scripts"]
+        );
+        let download = tool.download().unwrap();
+        assert!(!download.runs);
+        let question = Question::new(&download, &commands);
+        assert_eq!(question.title, "Download this template?");
+        assert_eq!(question.accept, "Download");
+        let text = question.text;
+        assert!(
+            text.contains(&format!("{name} 58.0.36 (1 package)")),
+            "{text}"
+        );
+        assert!(text.contains("no code from it runs now"), "{text}");
+        assert!(!text.contains("then run it"), "{text}");
+    }
+    // A tool still says that it runs.
+    let choice = find("react", Some("none")).unwrap();
+    let tool = npm_tool(&choice);
+    let question = Question::new(&tool.download().unwrap(), &[]);
+    assert_eq!(question.title, "Download and run this tool?");
+    assert_eq!(question.accept, "Download and run");
+    assert!(question.text.contains("then run it"));
+}
+
+#[test]
+fn copies_only_templates() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
+    // Not installed, so it can't be copied. Nothing is created.
+    let choice = find("expo", None).unwrap();
+    assert!(npm_tool(&choice)
+        .copy_template(&base, &base, "my-app")
+        .is_err());
+    let choice = find("react", Some("none")).unwrap();
+    npm_tool(&choice)
+        .copy_template(&base, &base, "my-app")
+        .unwrap();
+    assert!(!base.join("my-app").exists());
 }
 
 #[test]
@@ -103,8 +155,9 @@ fn creates_every_npm_project() {
             let on_line = |line: String| println!("{name}: {line}");
             let run = tool.run(&choice, &base, &workspace.dir, &name, &cancel, &on_line);
             block_on(run).unwrap();
+            tool.copy_template(&base, &workspace.dir, &name).unwrap();
             create::check_result(&workspace, &name).unwrap();
-            styles::apply(&workspace.dir.join(&name), choice.edits()).unwrap();
+            edits::apply(&workspace.dir.join(&name), choice.edits(), &name).unwrap();
             // The preview shows exactly these files.
             let set = catalog::catalog()
                 .sets
