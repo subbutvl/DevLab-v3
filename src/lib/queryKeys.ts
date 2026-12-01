@@ -18,6 +18,7 @@ export const queryKeys = {
     all: ["library"] as const,
     state: ["library", "state"] as const,
     items: ["library", "items"] as const,
+    remote: ["library", "remote"] as const,
     file: (path: string | null) => ["library", "file", path] as const,
     history: (path: string) => ["library", "history", path] as const,
     diff: (path: string, hash: string | null) => ["library", "diff", path, hash] as const,
@@ -42,6 +43,7 @@ export const queryKeys = {
   },
   /** Commits never change, so a refresh of the repository doesn't read them again. */
   gitObjects: {
+    repo: (projectPath: string) => ["gitObjects", projectPath] as const,
     log: (projectPath: string, start: readonly string[]) =>
       ["gitObjects", projectPath, "log", start] as const,
     commit: (projectPath: string, hash: string) =>

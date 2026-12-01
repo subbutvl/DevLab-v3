@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::process::Command;
 use tokio::sync::Notify;
 
-const INDEX_TIMEOUT: Duration = Duration::from_secs(120);
+pub(super) const INDEX_TIMEOUT: Duration = Duration::from_secs(120);
 /// Hooks can run a whole test suite.
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_OUTPUT: u64 = 256 * 1024;
@@ -93,7 +93,7 @@ pub(super) fn write_command(repo: &Trusted, args: &[&str]) -> Command {
     command
 }
 
-async fn write(
+pub(super) async fn write(
     repo: &Trusted,
     args: &[&str],
     input: &[u8],

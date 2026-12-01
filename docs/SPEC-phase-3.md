@@ -2,7 +2,7 @@
 
 **Goal:** collect the AI rules, prompts and templates that are spread over many projects into one library, apply them to projects as kits, and see when a project and the library differ.
 
-Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md) and [ADR-0009](decisions/0009-library-folder.md) first. §1 to §4 are detailed. Each later section is completed at the start of its milestone.
+Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md) and [ADR-0009](decisions/0009-library-folder.md) first. §1 to §5 are detailed. Each later section is completed at the start of its milestone.
 
 ## Out of scope for Phase 3
 GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 5), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
@@ -71,7 +71,12 @@ These apply to every milestone. Each one needs tests that try to break it.
 - **History** shows the last 100 commits of a file and what each one changed. It doesn't follow renames. It's empty until something is committed: DevLab does that from M18, and any other git tool can already.
 
 ## 5. Library sync (M18)
-Commit the library's changes, and pull and push them with the rules from SPEC-phase-2 §4 and §5. The optional remote URL (part of 3.1) is checked as in SPEC-phase-2 §5. It's only used for syncing, so it's part of this milestone.
+[ADR-0009](decisions/0009-library-folder.md) §9 to §11 has the rules.
+
+- **Sync** is a view of the Library page. It has the same parts as a project's Git tab: changes, commits, history, branches, fetch, pull and push. SPEC-phase-2 §4 to §7 applies, with trust and hand-off. Pulling or switching branches also refreshes the items.
+- **The remote** (the rest of 3.1) is shown at the top, without credentials. "Set remote…" needs trust, and then a native dialog asks about the exact address. If the user cancels, what they typed stays. Once the remote was used, it can only be changed in a terminal, and the button says so.
+- **Before each commit,** the added lines and the message are checked for secrets. Findings show the file, line, kind and a short hint. Files that couldn't be fully checked are listed. Cancel has the focus, so Enter doesn't commit. Cancelling, or leaving the page, commits nothing and keeps the message. If anything changes while the question is open, it's asked again.
+- **Another library** can't be chosen while git changes this one. A new one starts without the old one's commit message, error and trust.
 
 ## 6. Kits (M19)
 - A kit has a name, items with their target paths, and placeholders (`{{project.name}}`, `{{project.stack}}`, `{{project.description}}`).

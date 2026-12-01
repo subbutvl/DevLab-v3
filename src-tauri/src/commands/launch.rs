@@ -2,12 +2,13 @@
 //! safety rules. No command accepts a program path: it comes from DevLab's own list or
 //! from the native file picker.
 
-use super::{blocking, project_dir};
+use super::{blocking, project_dir, work_dir};
 use crate::error::{AppError, AppResult};
 use crate::launch::custom::{CustomApps, NewApp};
 use crate::launch::{self, AppInfo, AppKind};
+use crate::library::LibraryStore;
 use crate::security::roots::RootsStore;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// The editors and terminals for this system, with whether each one is installed.
@@ -64,37 +65,23 @@ pub fn apps_remove_custom(apps: State<'_, CustomApps>, id: String) -> AppResult<
     apps.remove(&id)
 }
 
-async fn open(
-    roots: &RootsStore,
-    apps: &CustomApps,
-    kind: AppKind,
-    path: &str,
-    id: String,
-) -> AppResult<()> {
-    let allowed = roots.allowed_paths()?;
-    let dir = project_dir(path, &allowed)?;
-    let custom = apps.list()?;
+async fn open(app: &AppHandle, kind: AppKind, path: &str, id: String) -> AppResult<()> {
+    let mut allowed = app.state::<RootsStore>().allowed_paths()?;
+    let dir = work_dir(app, path)?;
+    // No program from the library either.
+    allowed.extend(app.state::<LibraryStore>().saved());
+    let custom = app.state::<CustomApps>().list()?;
     blocking(move || launch::start(&launch::plan(kind, &id, &dir, &custom, &allowed)?)).await
 }
 
 #[tauri::command]
-pub async fn launch_editor(
-    roots: State<'_, RootsStore>,
-    apps: State<'_, CustomApps>,
-    path: String,
-    editor_id: String,
-) -> AppResult<()> {
-    open(&roots, &apps, AppKind::Editor, &path, editor_id).await
+pub async fn launch_editor(app: AppHandle, path: String, editor_id: String) -> AppResult<()> {
+    open(&app, AppKind::Editor, &path, editor_id).await
 }
 
 #[tauri::command]
-pub async fn launch_terminal(
-    roots: State<'_, RootsStore>,
-    apps: State<'_, CustomApps>,
-    path: String,
-    terminal_id: String,
-) -> AppResult<()> {
-    open(&roots, &apps, AppKind::Terminal, &path, terminal_id).await
+pub async fn launch_terminal(app: AppHandle, path: String, terminal_id: String) -> AppResult<()> {
+    open(&app, AppKind::Terminal, &path, terminal_id).await
 }
 
 /// Shows a project's folder in Explorer or Finder.

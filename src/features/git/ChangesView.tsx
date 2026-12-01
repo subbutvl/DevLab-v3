@@ -8,21 +8,22 @@ import {
   type ChangeItem,
   type RepoChanges,
 } from "@/core/git/changes";
-import type { Project } from "@/core/types";
 import { ChangesList } from "./ChangesList";
 import { CommitForm } from "./CommitForm";
 import { DiffPane } from "./DiffPane";
-import { useGitAction } from "./queries";
+import { useGitAction, type CommitCheckFn } from "./queries";
 
 export interface ChangesViewProps {
-  project: Project;
+  project: { id: string; path: string };
   info: RepoChanges;
   onCommitted: () => void;
+  checkCommit: CommitCheckFn | undefined;
   handOff: ReactNode;
 }
 
 /** The changed files, the diff of one, and the commit form (SPEC-phase-2.md §4). */
-export function ChangesView({ project, info, onCommitted, handOff }: ChangesViewProps) {
+export function ChangesView(props: ChangesViewProps) {
+  const { project, info, onCommitted, checkCommit, handOff } = props;
   const { mutation, busy } = useGitAction(project.path);
   const [wanted, setWanted] = useState<ChangeItem | null>(null);
   const groups = useMemo(() => groupChanges(info.changes), [info.changes]);
@@ -58,7 +59,13 @@ export function ChangesView({ project, info, onCommitted, handOff }: ChangesView
             onToggle={toggle}
           />
         )}
-        <CommitForm project={project} info={info} onCommitted={onCommitted} handOff={handOff} />
+        <CommitForm
+          project={project}
+          info={info}
+          onCommitted={onCommitted}
+          check={checkCommit}
+          handOff={handOff}
+        />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         {selected ? (

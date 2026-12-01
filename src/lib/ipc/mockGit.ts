@@ -1,8 +1,8 @@
 import { emit } from "@tauri-apps/api/event";
 
 /**
- * The git changes of the mock project "web-app", for the Git tab in the browser build. They
- * are kept in memory, and can be staged and committed. Its branches and remote too.
+ * The git changes of the mock project "web-app", or of the library, for the browser build.
+ * They are kept in memory, and can be staged and committed. Their branches and remote too.
  */
 
 interface MockChange {
@@ -31,6 +31,9 @@ const HISTORY_KEY = "devlab.mock.history";
 const HISTORY_FAILS_KEY = "devlab.mock.historyFails";
 /** Set in localStorage: "merge" (with a conflict), "identity" (none) or "many" (changes). */
 const STATE_KEY = "devlab.mock.gitState";
+
+/** Set in localStorage: the line that the library's diffs add. */
+const DIFF_LINE_KEY = "devlab.mock.libraryDiffLine";
 
 const hashOf = (index: number) => index.toString(16).padStart(8, "0").padEnd(40, "0");
 const indexOf = (hash: string) => parseInt(hash.slice(0, 8), 16);
@@ -67,22 +70,28 @@ const change = (path: string, extra: Partial<MockChange>): MockChange => ({
 const DIFF_HEADER = (path: string) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n`;
 
-export function createMockGit() {
-  let changes: MockChange[] = [
-    change("src/main.ts", { unstaged: "modified" }),
-    change("src/old-name.ts", { unstaged: "deleted" }),
-    change("src/long.ts", { unstaged: "modified" }),
-    change("logo.png", { staged: "modified" }),
-    change("docs/renamed.md", { staged: "renamed", original: "docs/first.md" }),
-    change("docs/guide.md", { untracked: true }),
-    change("data.bin", { untracked: true }),
-    change("vendor/lib/", { untracked: true }),
-  ];
+export function createMockGit({ library = false } = {}) {
+  let changes: MockChange[] = library
+    ? [
+        change("items/rules/web-rules/CLAUDE.md", { unstaged: "modified" }),
+        change("items/prompt/new/item.json", { untracked: true }),
+        change("cover.png", { untracked: true }),
+      ]
+    : [
+        change("src/main.ts", { unstaged: "modified" }),
+        change("src/old-name.ts", { unstaged: "deleted" }),
+        change("src/long.ts", { unstaged: "modified" }),
+        change("logo.png", { staged: "modified" }),
+        change("docs/renamed.md", { staged: "renamed", original: "docs/first.md" }),
+        change("docs/guide.md", { untracked: true }),
+        change("data.bin", { untracked: true }),
+        change("vendor/lib/", { untracked: true }),
+      ];
   let trusted: string[] = [];
   let commits = 0;
-  let current = "feature/login";
-  let local = ["feature/login", "main"];
-  let published = ["main", "fix/header"];
+  let current = library ? "main" : "feature/login";
+  let local = library ? ["main"] : ["feature/login", "main"];
+  let published = library ? [] : ["main", "fix/header"];
   let behind = 0;
   let cancel: (() => void) | null = null;
 
@@ -130,6 +139,8 @@ export function createMockGit() {
       trusted = [];
     },
 
+    isTrusted: (project: string) => trusted.includes(project),
+
     changes(project: string) {
       const list = visible();
       return {
@@ -144,7 +155,14 @@ export function createMockGit() {
     },
 
     diff(path: string, original: string | null, staged: boolean) {
-      if (path === "logo.png") {
+      if (library && path !== "cover.png") {
+        const line = localStorage.getItem(DIFF_LINE_KEY) ?? "New text";
+        return {
+          text: `${DIFF_HEADER(path)}@@ -1 +1,2 @@\n First\n+${line}\n`,
+          truncated: false,
+        };
+      }
+      if (path === "logo.png" || path === "cover.png") {
         const text = `${DIFF_HEADER(path)}Binary files a/${path} and b/${path} differ\n`;
         return { text, truncated: false };
       }

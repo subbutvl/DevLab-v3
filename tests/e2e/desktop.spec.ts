@@ -96,6 +96,10 @@ test("keeps running only with a tray icon", async ({ page }) => {
 test("lists projects in the tray and opens them from there", async ({ page }) => {
   await openDashboard(page);
   await openProject(page, "web-app");
+  // Its code loads on demand, and a new dev server has to compile it first.
+  await expect(page.getByRole("heading", { level: 1, name: "web-app" })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect.poll(() => stored(page, "trayProjects")).toContain('"name":"web-app"');
   const url = page.url();
   const id = url.slice(url.lastIndexOf("/") + 1);

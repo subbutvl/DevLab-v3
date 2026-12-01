@@ -1,4 +1,4 @@
-import { useIsFetching } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpen, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
@@ -7,17 +7,19 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { LIBRARY_PROJECT } from "@/lib/ipc/library";
 import { queryKeys } from "@/lib/queryKeys";
 import { pluralize } from "@/lib/utils/format";
 import { CompareView } from "./CompareView";
 import { ContextNotices } from "./ContextNotices";
 import { FilesView } from "./FilesView";
 import { ItemsView } from "./ItemsView";
+import { SyncView } from "./SyncView";
 import { useContextFiles } from "./queries";
 import { useRefreshLibrary } from "./useLibrary";
 
-/** The user's library, the AI context files of all projects, or a comparison of them. */
-export type LibraryView = "items" | "files" | "compare";
+/** The user's library, its git repository, the projects' AI files, or comparing those. */
+export type LibraryView = "items" | "sync" | "files" | "compare";
 
 export interface LibraryPageProps {
   view: LibraryView;
@@ -26,21 +28,26 @@ export interface LibraryPageProps {
 /** The AI context library (SPEC-phase-3.md). */
 export function LibraryPage({ view }: LibraryPageProps) {
   // Only the other views search the projects.
-  return view === "items" ? <ItemsPage /> : <FoundPage view={view} />;
+  return view === "items" || view === "sync" ? <OwnPage view={view} /> : <FoundPage view={view} />;
 }
 
-function ItemsPage() {
+function OwnPage({ view }: { view: "items" | "sync" }) {
+  const queryClient = useQueryClient();
   const refresh = useRefreshLibrary();
-  const isReading = useIsFetching({ queryKey: queryKeys.library.all }) > 0;
+  const reading = useIsFetching({ queryKey: queryKeys.library.all });
+  const readingGit = useIsFetching({ queryKey: queryKeys.git.repo(LIBRARY_PROJECT) });
   return (
     <>
       <LibraryHeader
-        view="items"
+        view={view}
         meta={undefined}
-        busy={isReading}
-        onRefresh={() => void refresh()}
+        busy={reading + readingGit > 0}
+        onRefresh={() => {
+          void refresh();
+          void queryClient.invalidateQueries({ queryKey: queryKeys.git.repo(LIBRARY_PROJECT) });
+        }}
       />
-      <ItemsView />
+      {view === "items" ? <ItemsView /> : <SyncView />}
     </>
   );
 }
@@ -128,9 +135,10 @@ function LibraryHeader({ view, meta, busy, onRefresh }: LibraryHeaderProps) {
       actions={
         <>
           <SegmentedControl<LibraryView>
-            label="View"
+            label="Library view"
             options={[
               { value: "items", label: "My library" },
+              { value: "sync", label: "Sync" },
               { value: "files", label: "Found files" },
               { value: "compare", label: "Compare" },
             ]}

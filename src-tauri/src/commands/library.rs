@@ -1,20 +1,23 @@
 //! The AI context library (SPEC-phase-3.md §4). Rust knows its folder, so no command takes
 //! one. Paths are below `items/`. See `crate::library` for the rules.
 
-use super::blocking;
 use super::data::data_dir;
+use super::git_changes::{repo_dir, trusted_repo};
+use super::{blocking, LIBRARY};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::file_edits::Saved;
 use crate::files::OpenedFile;
 use crate::git::changes::Diff;
 use crate::git::history::{self, LogPage};
+use crate::git::remote::{self, RemoteState};
+use crate::git::write::WriteLocks;
 use crate::launch;
 use crate::library::{self, Items, LibraryStore, NewItem};
 use crate::security::roots::RootsStore;
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Where the library can't be: in or around the scan roots and DevLab's own data.
 fn forbidden(app: &AppHandle) -> AppResult<Vec<PathBuf>> {
@@ -24,7 +27,7 @@ fn forbidden(app: &AppHandle) -> AppResult<Vec<PathBuf>> {
     Ok(folders)
 }
 
-fn folder(app: &AppHandle) -> AppResult<PathBuf> {
+pub(super) fn folder(app: &AppHandle) -> AppResult<PathBuf> {
     app.state::<LibraryStore>().folder(&forbidden(app)?)
 }
 
@@ -159,6 +162,40 @@ pub async fn library_history(app: AppHandle, path: String) -> AppResult<LogPage>
 pub async fn library_diff(app: AppHandle, hash: String, path: String) -> AppResult<Diff> {
     library::check_history_path(&path)?;
     history::diff(&checked(app).await?, &hash, &path, None).await
+}
+
+/// The library's remote, and whether it can be set. Needs no trust.
+#[tauri::command]
+pub async fn library_remote(app: AppHandle) -> AppResult<RemoteState> {
+    remote::state(&repo_dir(&app, LIBRARY)?).await
+}
+
+/// Sets the remote after a native confirmation that shows the address. Otherwise, the
+/// webview could send the library anywhere. Returns false if it's cancelled. Nothing is
+/// sent.
+#[tauri::command]
+pub async fn library_set_remote(
+    app: AppHandle,
+    locks: State<'_, WriteLocks>,
+    url: String,
+) -> AppResult<bool> {
+    remote::check_url(&url)?;
+    let repo = trusted_repo(&app, LIBRARY)?;
+    let _lock = locks.lock(&repo)?;
+    let confirmed = app
+        .dialog()
+        .message(remote::confirmation(&url))
+        .title("Use this remote for your library?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Use this remote".to_string(),
+            "Cancel".to_string(),
+        ))
+        .blocking_show();
+    if confirmed {
+        remote::set(&repo, &url).await?;
+    }
+    Ok(confirmed)
 }
 
 async fn checked(app: AppHandle) -> AppResult<PathBuf> {

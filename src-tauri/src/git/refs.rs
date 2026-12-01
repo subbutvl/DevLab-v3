@@ -4,7 +4,8 @@
 
 use super::changes::{self, Operation};
 use super::{
-    clean_message, ensure_top_level, failed, run_in, strip_credentials, with_timeout, READ_TIMEOUT,
+    clean_message, ensure_top_level, failed, run_in, strip_credentials, with_timeout, Output,
+    READ_TIMEOUT,
 };
 use crate::error::AppResult;
 use serde::Serialize;
@@ -84,7 +85,7 @@ impl Refs {
 
 /// The settings of remotes and branches. They can contain passwords, so they stay in Rust.
 #[derive(Debug, Default)]
-struct Config(Vec<(String, String)>);
+pub(super) struct Config(Vec<(String, String)>);
 
 impl Config {
     /// Parses `git config -z --get-regexp`: `key LF value NUL …`. Without a value, it's on.
@@ -99,18 +100,22 @@ impl Config {
         )
     }
 
-    fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
+    pub(super) fn any(&self, test: impl Fn(&str, &str) -> bool) -> bool {
+        self.0.iter().any(|(key, value)| test(key, value))
+    }
+
+    pub(super) fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
         let found = self.0.iter().filter(move |(name, _)| name == key);
         found.map(|(_, value)| value.as_str())
     }
 
     /// The last one wins, as in git.
-    fn get<'a>(&'a self, key: &'a str) -> Option<&'a str> {
+    pub(super) fn get<'a>(&'a self, key: &'a str) -> Option<&'a str> {
         self.all(key).last()
     }
 
     /// The remotes that have a URL, without duplicates.
-    fn remotes(&self) -> Vec<&str> {
+    pub(super) fn remotes(&self) -> Vec<&str> {
         let mut remotes = Vec::new();
         for (key, _) in &self.0 {
             let name = key
@@ -142,7 +147,7 @@ impl Config {
 
     /// Fetching may only update what git knows about the remote. A setting such as
     /// `+refs/heads/*:refs/heads/*` would replace local branches, with their commits.
-    fn fetch_problem(&self, remote: &str) -> Option<String> {
+    pub(super) fn fetch_problem(&self, remote: &str) -> Option<String> {
         let key = format!("remote.{remote}.fetch");
         let safe = self.all(&key).all(|refspec| {
             let target = refspec.split_once(':').map_or("", |(_, target)| target);
@@ -172,18 +177,31 @@ fn is_false(value: &str) -> bool {
     )
 }
 
+const CONFIG_ARGS: [&str; 4] = [
+    "config",
+    "-z",
+    "--get-regexp",
+    "^(remote|remotes|branch)\\.",
+];
+
+fn parse_config(output: Output) -> AppResult<Config> {
+    match output.code {
+        // There are no such settings.
+        Some(1) => Ok(Config::default()),
+        _ => Ok(Config::parse(&output.ok()?)),
+    }
+}
+
+pub(super) async fn read_config(repo: &Path) -> AppResult<Config> {
+    parse_config(with_timeout(READ_TIMEOUT, run_in(repo, &CONFIG_ARGS, &[])).await?)
+}
+
 /// Reads everything for `repo`, which must be canonical and allowed. Nothing from the
 /// repository runs, and nothing is fetched.
 pub async fn read(repo: &Path) -> AppResult<Refs> {
     with_timeout(READ_TIMEOUT, async {
         let top = run_in(repo, &["rev-parse", "--show-toplevel"], &[]).await?;
         ensure_top_level(repo, &top.ok()?)?;
-        let config_args = [
-            "config",
-            "-z",
-            "--get-regexp",
-            "^(remote|remotes|branch)\\.",
-        ];
         let list_args = [
             "for-each-ref",
             "--sort=-committerdate",
@@ -194,19 +212,16 @@ pub async fn read(repo: &Path) -> AppResult<Refs> {
         let (head, commit, config, list, operation) = tokio::try_join!(
             run_in(repo, &["symbolic-ref", "--quiet", "HEAD"], &[]),
             run_in(repo, &["rev-parse", "--quiet", "--verify", "HEAD"], &[]),
-            run_in(repo, &config_args, &[]),
+            run_in(repo, &CONFIG_ARGS, &[]),
             run_in(repo, &list_args, &[]),
             changes::operation(repo),
         )?;
-        // Both fail without an error: HEAD is detached, or there is nothing to list.
+        // This fails without an error if HEAD is detached.
         let head = match head.code {
             Some(1) => None,
             _ => Some(text(&head.ok()?).trim().to_string()),
         };
-        let config = match config.code {
-            Some(1) => Config::default(),
-            _ => Config::parse(&config.ok()?),
-        };
+        let config = parse_config(config)?;
         let current = head
             .as_deref()
             .and_then(|head| head.strip_prefix("refs/heads/"))

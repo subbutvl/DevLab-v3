@@ -107,11 +107,17 @@ export async function ensureTrust(queryClient: QueryClient, projectPath: string)
   return known?.trusted === true || (await askForTrust(projectPath));
 }
 
+/**
+ * Runs right before a commit, while nothing else can change the repository from here. If
+ * it returns false or fails, nothing is committed.
+ */
+export type CommitCheckFn = (subject: string, body: string) => Promise<boolean>;
+
 export type GitAction =
   | { type: "stage" | "unstage"; paths: string[] }
-  | { type: "commit"; subject: string; body: string };
+  | { type: "commit"; subject: string; body: string; check: CommitCheckFn | undefined };
 
-/** `done` is false if the user didn't trust the repository. Only commits have a hash. */
+/** `done` is false if the user didn't agree to it. Only commits have a hash. */
 export type GitActionResult = { done: true; hash: string | null } | { done: false };
 
 /**
@@ -134,6 +140,9 @@ export function useGitAction(projectPath: string) {
           await unstagePaths(projectPath, action.paths);
           return { done: true, hash: null };
         case "commit":
+          if (action.check && !(await action.check(action.subject, action.body))) {
+            return { done: false };
+          }
           return { done: true, hash: await commitStaged(projectPath, action.subject, action.body) };
       }
     },

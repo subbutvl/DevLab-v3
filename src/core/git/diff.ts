@@ -32,7 +32,7 @@ const HEADER_NOTE =
  * Parses the diff of one file. Inside a hunk, the line counts decide what belongs to it, so
  * a deleted line like `-- a/file` (shown as `--- a/file`) isn't taken for a header.
  */
-export function parseDiff(text: string, cutOff: boolean): ParsedDiff {
+export function parseDiff(text: string, cutOff: boolean, maxLines = MAX_DIFF_LINES): ParsedDiff {
   const result: ParsedDiff = {
     lines: [],
     truncated: cutOff,
@@ -50,7 +50,7 @@ export function parseDiff(text: string, cutOff: boolean): ParsedDiff {
   let afterLeft = 0;
 
   for (const row of rows) {
-    if (result.lines.length >= MAX_DIFF_LINES) {
+    if (result.lines.length >= maxLines) {
       result.truncated = true;
       break;
     }

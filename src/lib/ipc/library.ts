@@ -8,6 +8,9 @@ import { pageSchema } from "./gitHistory";
 
 /** The AI context library. Rust knows its folder, so paths are below `items/` (ADR-0009). */
 
+/** The library as the `project` of git commands, `openFile` and the launchers. */
+export const LIBRARY_PROJECT = "library";
+
 const stateSchema = z
   .object({
     path: z.string(),
@@ -98,4 +101,23 @@ export function getFileHistory(path: string) {
 
 export function getFileDiff(hash: string, path: string) {
   return call("library_diff", diffSchema, { hash, path });
+}
+
+const remoteSchema = z.object({
+  /** Without credentials. */
+  url: z.string().nullable(),
+  /** Why DevLab doesn't set it, or null. */
+  problem: z.string().nullable(),
+});
+
+export function getLibraryRemote(): Promise<z.infer<typeof remoteSchema>> {
+  return call("library_remote", remoteSchema);
+}
+
+/**
+ * Asks in a native dialog, and needs a trusted repository. False if it was cancelled.
+ * Nothing is sent.
+ */
+export function setLibraryRemote(url: string): Promise<boolean> {
+  return call("library_set_remote", z.boolean(), { url });
 }

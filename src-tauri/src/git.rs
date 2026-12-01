@@ -15,6 +15,7 @@ pub mod changes;
 pub mod history;
 pub mod process;
 pub mod refs;
+pub mod remote;
 pub mod sync;
 pub mod write;
 
