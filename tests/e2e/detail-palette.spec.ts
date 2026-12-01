@@ -28,6 +28,29 @@ async function expectLaunches(page: Page, expected: string[]) {
     .toBe(JSON.stringify(expected));
 }
 
+test("a README that loads slowly doesn't move the other panels", async ({ page }) => {
+  // The code that shows Markdown loads on demand. Until then, there's a short placeholder.
+  let show = () => {};
+  const held = new Promise<void>((resolve) => {
+    show = resolve;
+  });
+  await page.route("**/common/Markdown.tsx*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await importFirstFolder(page);
+  await row(page, "web-app").focus();
+  await page.keyboard.press("Enter");
+  const scripts = page.getByText("Scripts", { exact: true });
+  await expect(page.getByRole("status", { name: "Loading the README" })).toBeVisible();
+  const before = await scripts.boundingBox();
+  expect(before).not.toBeNull();
+  show();
+  await expect(page.getByRole("status", { name: "Loading the README" })).toBeHidden();
+  // Otherwise, a click at that moment would miss the panel.
+  expect((await scripts.boundingBox())?.y).toBe(before?.y);
+});
+
 test("shows a project's details and goes back to the same row", async ({ page }) => {
   await importFirstFolder(page);
   await page.getByRole("searchbox").fill("web");
