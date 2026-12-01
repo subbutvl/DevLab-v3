@@ -33,8 +33,12 @@ function Kits({ library }: { library: LibraryState }) {
   if (applying) {
     return (
       <ApplyView
-        slug={applying.slug}
-        kit={applying.details}
+        source={{
+          key: applying.slug,
+          kit: applying.details,
+          kitOf: () => applying.slug,
+          isUpdate: false,
+        }}
         library={library}
         onClose={() => {
           setApplying(null);

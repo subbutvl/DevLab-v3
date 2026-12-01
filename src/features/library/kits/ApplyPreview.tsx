@@ -5,7 +5,6 @@ import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { applyProblem, type ApplyMode, type ApplyOutcome, type Preview } from "@/core/kits/apply";
-import type { KitDetails } from "@/core/kits/kit";
 import { MANIFEST_PATH } from "@/core/kits/manifest";
 import { defaultChoice, type Choice } from "@/core/kits/plan";
 import type { Project } from "@/core/types";
@@ -15,14 +14,13 @@ import { useUnsavedWork } from "../useUnsavedWork";
 import { ApplyConfirm } from "./ApplyConfirm";
 import { PlanFilePane } from "./PlanFilePane";
 import { PlanList } from "./PlanList";
-import { placeholderValues, useApplyKit } from "./useKits";
+import { placeholderValues, useApplyKit, type ApplySource } from "./useKits";
 
 /** What would be lost, or must not be interrupted. */
 export type ApplyWork = "none" | "merging" | "writing";
 
 export interface ApplyPreviewProps {
-  slug: string;
-  kit: KitDetails;
+  source: ApplySource;
   library: LibraryState;
   project: Project;
   /** Give each one its own `key`. */
@@ -35,13 +33,17 @@ export interface ApplyPreviewProps {
 
 type Problem = { title: string; lines: string[] };
 
-/** Every file of the kit, with a choice for each one. Nothing is written before the end. */
+/** Every file of the kit or update, with a choice for each one. Nothing is written before the end. */
 export function ApplyPreview(props: ApplyPreviewProps) {
-  const { slug, kit, library, project, preview, onWorkChange, onRefresh, onClose } = props;
+  const { source, library, project, preview, onWorkChange, onRefresh, onClose } = props;
+  const { kit, kitOf, isUpdate } = source;
   const { files, manifest } = preview;
   const apply = useApplyKit(project);
   const [choices, setChoices] = useState<(Choice | null)[]>(() => files.map(defaultChoice));
-  const [mode, setMode] = useState<ApplyMode>(manifest.kind === "problem" ? "copy" : "track");
+  const [mode, setMode] = useState<ApplyMode>(
+    // Updated files stay tracked.
+    manifest.kind === "problem" && !isUpdate ? "copy" : "track",
+  );
   const [selected, setSelected] = useState(() =>
     Math.max(
       files.findIndex((file) => defaultChoice(file) === null),
@@ -78,7 +80,8 @@ export function ApplyPreview(props: ApplyPreviewProps) {
     }
     const { written, failed, manifestProblem, tracked } = outcome;
     if (failed === null && manifestProblem === null) {
-      toast.success(`Applied ${kit.name} to ${project.name}`, {
+      const title = isUpdate ? `Updated ${project.name}` : `Applied ${kit.name} to ${project.name}`;
+      toast.success(title, {
         description:
           `${pluralize(written.length, "file")} written` +
           (mode === "track" ? `, ${pluralize(tracked, "file")} tracked` : ""),
@@ -102,8 +105,8 @@ export function ApplyPreview(props: ApplyPreviewProps) {
     try {
       const { url } = mode === "track" ? await getLibraryRemote() : { url: null };
       const outcome = await apply({
-        slug,
         kit,
+        kitOf,
         library: { name: library.name, remote: url },
         values: placeholderValues(project),
         preview,
@@ -115,7 +118,7 @@ export function ApplyPreview(props: ApplyPreviewProps) {
     } catch (error) {
       setBusy(false);
       setProblem({
-        title: "Couldn't apply the kit",
+        title: isUpdate ? "Couldn't update the files" : "Couldn't apply the kit",
         lines: [error instanceof Error ? error.message : String(error)],
       });
     }
@@ -167,24 +170,28 @@ export function ApplyPreview(props: ApplyPreviewProps) {
       ) : null}
 
       <div className="flex min-h-11 flex-wrap items-center gap-2 border-t px-3 py-1.5">
-        <SegmentedControl<ApplyMode>
-          label="After applying"
-          options={[
-            { value: "track", label: "Track" },
-            { value: "copy", label: "Copy" },
-          ]}
-          value={mode}
-          onChange={(next) => {
-            if (!busy && !problem) setMode(next);
-          }}
-        />
+        {isUpdate ? null : (
+          <SegmentedControl<ApplyMode>
+            label="After applying"
+            options={[
+              { value: "track", label: "Track" },
+              { value: "copy", label: "Copy" },
+            ]}
+            value={mode}
+            onChange={(next) => {
+              if (!busy && !problem) setMode(next);
+            }}
+          />
+        )}
         <p className="min-w-0 flex-1 text-caption text-muted-foreground">
-          {mode === "track"
-            ? `Links the files to the library in ${MANIFEST_PATH}.`
-            : "Only copies the files. They aren't linked to the library."}
+          {isUpdate
+            ? `Also updates ${MANIFEST_PATH}.`
+            : mode === "track"
+              ? `Links the files to the library in ${MANIFEST_PATH}.`
+              : "Only copies the files. They aren't linked to the library."}
         </p>
         <p role="status" className="text-small text-muted-foreground">
-          {busy ? "Applying…" : notReady}
+          {busy ? (isUpdate ? "Updating…" : "Applying…") : notReady}
         </p>
         <Button
           size="sm"
@@ -193,7 +200,7 @@ export function ApplyPreview(props: ApplyPreviewProps) {
             setConfirming(true);
           }}
         >
-          Apply…
+          {isUpdate ? "Update…" : "Apply…"}
         </Button>
       </div>
 
@@ -203,6 +210,7 @@ export function ApplyPreview(props: ApplyPreviewProps) {
           preview={preview}
           choices={choices}
           mode={mode}
+          isUpdate={isUpdate}
           onConfirm={() => void run()}
           onClose={() => {
             setConfirming(false);
@@ -220,7 +228,7 @@ export function ApplyPreview(props: ApplyPreviewProps) {
             blocker.reset();
           }}
         >
-          <p>The kit isn&apos;t applied yet. What you merged is lost if you leave.</p>
+          <p>Nothing is written yet. What you merged is lost if you leave.</p>
         </ConfirmDialog>
       ) : null}
     </>

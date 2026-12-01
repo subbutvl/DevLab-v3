@@ -68,7 +68,15 @@ function setup() {
   const request = async (mode: ApplyMode, other: Choice): Promise<ApplyRequest> => {
     const preview = await previewKit(KIT, VALUES, io);
     const choices = preview.files.map((file) => defaultChoice(file) ?? other);
-    return { slug: "react", kit: KIT, library: LIBRARY, values: VALUES, preview, choices, mode };
+    return {
+      kitOf: () => "react",
+      kit: KIT,
+      library: LIBRARY,
+      values: VALUES,
+      preview,
+      choices,
+      mode,
+    };
   };
   const manifest = () => parseManifest(project.get(MANIFEST_PATH) ?? "");
   return { library, project, writes, asked, io, request, manifest };
@@ -191,7 +199,7 @@ it("needs a choice for every conflict, and at least one file", async () => {
   expect(applyProblem(preview, [], "copy")).toBe("3 files need a choice.");
   const skipped = preview.files.map((): Choice => ({ type: "skip" }));
   expect(applyProblem(preview, skipped, "copy")).toBe("Every file is skipped.");
-  const base = { slug: "react", kit: KIT, library: LIBRARY, values: VALUES, preview };
+  const base = { kitOf: () => "react", kit: KIT, library: LIBRARY, values: VALUES, preview };
   await expect(applyKit({ ...base, choices, mode: "copy" }, io)).rejects.toThrow("needs a choice");
   expect(writes).toEqual([]);
 });

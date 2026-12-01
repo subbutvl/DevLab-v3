@@ -88,10 +88,20 @@ export function kitIO(project: string): ApplyIO {
   };
 }
 
+/** What is applied: a kit, or updates of tracked files. */
+export interface ApplySource {
+  /** Different for each kit or set of updates. */
+  key: string;
+  kit: KitDetails;
+  /** The slug of the kit that each path belongs to. */
+  kitOf: (path: string) => string;
+  isUpdate: boolean;
+}
+
 /** Only read again when asked: choices belong to exactly what was shown. */
-export function usePreview(slug: string, kit: KitDetails, project: Project) {
+export function usePreview({ key, kit }: ApplySource, project: Project) {
   return useQuery({
-    queryKey: queryKeys.kitPreview(slug, project.id),
+    queryKey: queryKeys.kitPreview(key, project.id),
     queryFn: () => previewKit(kit, placeholderValues(project), kitIO(project.path)),
     staleTime: Infinity,
     gcTime: 0,

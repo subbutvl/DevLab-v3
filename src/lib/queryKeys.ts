@@ -26,7 +26,7 @@ export const queryKeys = {
     diff: (path: string, hash: string | null) => ["library", "diff", path, hash] as const,
   },
   /** Not part of `library`: a refresh must not change what is being confirmed. */
-  kitPreview: (slug: string, projectId: string) => ["kitPreview", slug, projectId] as const,
+  kitPreview: (key: string, projectId: string) => ["kitPreview", key, projectId] as const,
   /** The global shortcut and the tray. */
   desktop: ["desktop"] as const,
   data: {

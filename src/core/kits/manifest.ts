@@ -61,7 +61,6 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export interface ManifestChange {
   library: Manifest["library"];
-  kit: string;
   /** Files to track from now on. They replace what is known about the same paths. */
   track: readonly TrackedFile[];
   /** Paths that a copy replaced, so they aren't linked to the library any more. */
@@ -70,7 +69,7 @@ export interface ManifestChange {
 
 /** Null if there is nothing to write. `current` is null if there is no manifest yet. */
 export function updateManifest(current: Manifest | null, change: ManifestChange): Manifest | null {
-  const { library, kit, track, detach } = change;
+  const { library, track, detach } = change;
   const replaced = [...detach, ...track.map((file) => file.targetPath)];
   const kept = (current?.files ?? []).filter(
     (file) => !replaced.some((path) => same(path, file.targetPath)),
@@ -80,14 +79,12 @@ export function updateManifest(current: Manifest | null, change: ManifestChange)
   const files = [...kept, ...track].sort((a, b) =>
     a.targetPath < b.targetPath ? -1 : a.targetPath > b.targetPath ? 1 : 0,
   );
-  const kits = new Set(current?.kits ?? []);
-  if (track.length > 0) kits.add(kit);
   return {
     ...current,
     version: VERSION,
     // Detaching alone doesn't say anything about the library.
     library: track.length > 0 || !current ? { ...current?.library, ...library } : current.library,
-    kits: [...kits].sort(),
+    kits: [...new Set(files.map((file) => file.kit))].sort(),
     files,
   };
 }

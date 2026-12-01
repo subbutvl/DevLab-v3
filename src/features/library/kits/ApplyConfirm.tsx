@@ -9,13 +9,15 @@ export interface ApplyConfirmProps {
   preview: Preview;
   choices: readonly (Choice | null)[];
   mode: ApplyMode;
+  isUpdate: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
 
 /** Lists every file that is written. */
 export function ApplyConfirm(props: ApplyConfirmProps) {
-  const { projectName, preview, choices, mode, onConfirm, onClose } = props;
+  const { projectName, preview, choices, mode, isUpdate, onConfirm, onClose } = props;
+  const verb = isUpdate ? "update" : "apply";
   const created: string[] = [];
   const overwritten: string[] = [];
   const merged: string[] = [];
@@ -43,7 +45,7 @@ export function ApplyConfirm(props: ApplyConfirmProps) {
   return (
     <ConfirmDialog
       title={`Write to ${projectName}?`}
-      confirmLabel={replaces ? "Replace and apply" : "Apply"}
+      confirmLabel={replaces ? `Replace and ${verb}` : isUpdate ? "Update" : "Apply"}
       variant={replaces ? "destructive" : "default"}
       onConfirm={onConfirm}
       onClose={onClose}
