@@ -1,3 +1,4 @@
+use super::super::basics::{Basic, Basics, License};
 use super::super::templates::{find, TEMPLATES};
 use super::super::{create, styles};
 use super::*;
@@ -102,6 +103,21 @@ fn creates_every_npm_project() {
             block_on(run).unwrap();
             create::check_result(&workspace, &name).unwrap();
             styles::apply(&workspace.dir.join(&name), choice.edits()).unwrap();
+            // None of the files that this template offers come from its tool.
+            let offered = |basic| choice.basics().contains(&basic);
+            let basics = Basics {
+                readme: offered(Basic::Readme).then(String::new),
+                gitignore: offered(Basic::Gitignore),
+                editorconfig: offered(Basic::Editorconfig),
+                license: offered(Basic::License).then_some(License::Apache),
+            };
+            basics.check(choice.basics()).unwrap();
+            let dir = workspace.dir.join(&name);
+            let kept = basics.write(&dir, &name, choice.gitignore()).unwrap();
+            assert!(kept.is_empty(), "{name}: {kept:?}");
+            for file in ["README.md", ".gitignore", ".editorconfig", "LICENSE"] {
+                assert!(dir.join(file).is_file(), "{name}: {file}");
+            }
             let created = create::check_result(&workspace, &name).unwrap();
             let target = create::check_target(&root, "", &name).unwrap();
             create::place(&workspace, &name, &created, &target).unwrap();
