@@ -175,9 +175,10 @@ export function ProjectDetail(props: ProjectDetailProps) {
             <NotesPanel project={project} />
           </div>
           <div className="flex min-w-0 flex-col gap-3">
-            <ReadmePanel project={project} onOpenFile={openFile} />
             <ScriptsPanel stacks={project.stacks} />
             <DependenciesPanel stacks={project.stacks} />
+            {/* Last: it gets taller when it has loaded, which would move what is below it. */}
+            <ReadmePanel project={project} onOpenFile={openFile} />
           </div>
         </div>
       )}

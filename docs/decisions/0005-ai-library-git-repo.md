@@ -21,5 +21,5 @@ DevLab will store reusable AI rules, spec templates, design systems, prompts, ag
 ## Consequences
 - The manifest is a small, readable file in each project; deleting it simply stops tracking.
 - Placeholders (`{{project.name}}`…) are rendered before hashing, so per-project values don't count as drift.
-- Pushing local changes back to the library is Phase 5; Phase 3 only offers "update from library".
+- Pushing local changes back to the library is Phase 6; Phase 3 only offers "update from library".
 - A secret scan runs before anything is promoted into the library, because the library may be shared.

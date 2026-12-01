@@ -45,7 +45,7 @@
 | Markdown | react-markdown + remark-gfm + rehype-highlight (raw HTML dropped, loaded only when needed); CodeMirror 6 for showing and editing code (languages load only when needed) |
 | Persistence | SQLite via `tauri-plugin-sql` (registry, settings, library index); `sql.js` (dev only) runs the same SQL in unit tests and the browser mock |
 | Tauri plugins | dialog, sql, window-state, global-shortcut (Phase 2), fs (not exposed to the webview, see Security) |
-| Rust crates | `windows` (Recycle Bin; only in `trash/windows.rs`), `trash` (macOS only, see ADR-0007 §4), `base64` (image previews), `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `keyring` (Phase 5), `reqwest` (Phase 5) |
+| Rust crates | `windows` (Recycle Bin; only in `trash/windows.rs`), `trash` (macOS only, see ADR-0007 §4), `base64` (image previews), `open` (web links, see Security), `dunce` (canonical paths without `\\?\` prefixes), `uuid`, `serde`, `tokio`, `keyring` (Phase 6), `reqwest` (Phase 6) |
 | Tests | Vitest + Testing Library (TS), `cargo test` (Rust), Playwright against a mocked IPC layer (UI flows) |
 | Tooling | pnpm, ESLint + Prettier, rustfmt + clippy, GitHub Actions (Windows and macOS). TypeScript is pinned to 6.x until typescript-eslint supports TS 7. `@tauri-apps/api` must match the `tauri` crate's minor version (`tauri build` refuses a mismatch); it is pinned to `~2.12` because `tauri-plugin-dialog` 2.x does not yet support tauri 2.13. Add shadcn components with `pnpm ui:add <name>` (wraps the CLI and fixes its import paths). |
 
@@ -483,6 +483,8 @@ The last two only work in projects, never in the library. The preview isn't part
 - The page is `features/new-project/`. It imports the new project with the same detection as a scan. Then it shows the library's files with the same preview as kits (`ApplyView`). `core/kits/compose.ts` turns the choices into one kit, only in memory, and `features/library/newProject/` reads the library for the form. This adds no Rust commands for the library. The page only opens the new project after the preview is gone, because the preview asks before it's left.
 
 **Git and the editor (M25).** `git_init(project)` creates a repository in a project that isn't in one. It needs no trust, because nothing in the project runs or changes. It refuses scan roots, and folders that contain one. `core/git/firstCommit.ts` decides what the first commit has, and the page shows it before anything is staged. Staging and committing use the existing commands, which need a trusted repository. `useCommitCheck` checks for secrets, as in the library. `NewProjectSteps.tsx` has the order of the steps.
+
+**Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. Nothing in the app uses it before M27, which adds the catalog, the tested sets and the same checks in Rust.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

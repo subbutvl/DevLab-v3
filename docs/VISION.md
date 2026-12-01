@@ -44,5 +44,5 @@ Existing tools solve single pieces: editor project switchers, `npkill`, scaffold
 ## Success looks like
 - The author uses DevLab every day instead of the file explorer to open projects.
 - Every new project starts from a kit, so no AI rules or design docs are copied by hand.
-- At least 10 GB of build folders reclaimed on the author's machine within the first month of Phase 6.
+- At least 10 GB of build folders reclaimed on the author's machine within the first month of Phase 7.
 - No accidental data loss, ever.

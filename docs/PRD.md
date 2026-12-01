@@ -73,7 +73,7 @@ Detailed spec: [SPEC-phase-3.md](SPEC-phase-3.md).
 ---
 
 ## Phase 4 — Kick-starter (post-v1)
-Detailed spec: [SPEC-phase-4.md](SPEC-phase-4.md). Creating a GitHub repository and pushing to it (in step 5) need the sign-in from Phase 5.
+Detailed spec: [SPEC-phase-4.md](SPEC-phase-4.md). Creating a GitHub repository and pushing to it (in step 5) need the sign-in from Phase 6.
 
 A guided flow to create a new project:
 
@@ -86,14 +86,30 @@ A guided flow to create a new project:
 
 Scaffolding uses the official CLIs (`create-vite`, `ng new`, `dotnet new`, `create-tauri-app`) and streams their output to the UI.
 
-## Phase 5 — GitHub and library sync (post-v1)
-- GitHub sign-in (OAuth device flow, or a personal access token); token stored in the OS keychain.
+## Phase 5 — Stack builder (post-v1)
+Detailed spec: [SPEC-phase-5.md](SPEC-phase-5.md).
+
+A visual way to choose the stack of a new project. It replaces the template list of Phase 4, and creates projects with the same safety rules ([ADR-0011](decisions/0011-running-scaffolding-tools.md)).
+
+1. Cards in categories, with a summary of the choices, and a preview of the files and commands before anything is created. It starts with the templates of Phase 4.
+2. Choices that don't work together can't be chosen together, and DevLab says why. It only offers combinations that were really created and built.
+3. Presets, and later the user's own.
+4. More choices, added one by one:
+   - Code tools and UI: ESLint, Prettier, Biome, Zod and shadcn/ui.
+   - Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file.
+   - Sign-in for the new project with Better Auth, and more options for .NET.
+   - Mobile apps with Expo.
+
+Not at first: payments and hosted services (they need accounts and secret keys), Cloudflare Workers, and Convex.
+
+## Phase 6 — GitHub and library sync (post-v1)
+- GitHub sign-in with the device flow; token stored in the OS keychain. No token is pasted into DevLab.
 - PR list for each project (open, merged, closed): title, author, status, checks, review state, links.
-- Create a GitHub repo for an existing local project and push it.
+- Create a GitHub repo for a new or existing local project and push it.
 - **Push back to the library:** turn a local change to a tracked kit file into a library update.
 - Convert between rule formats: one rule rendered as CLAUDE.md, AGENTS.md, Cursor `.mdc` or Copilot instructions.
 
-## Phase 6 — Health and triage (post-v1)
+## Phase 7 — Health and triage (post-v1)
 - Real disk sizes of projects and build folders; total space that can be reclaimed.
 - Bulk cleanup of build folders (moved to the trash), with preview and filters (e.g. "stale for more than 90 days").
 - Dependency health: outdated and vulnerable packages (`npm outdated/audit`, `dotnet list package --outdated --vulnerable`, `cargo` equivalents when installed); end-of-life runtime warnings.
@@ -101,7 +117,7 @@ Scaffolding uses the official CLIs (`create-vite`, `ng new`, `dotnet new`, `crea
 - **Health score** and buckets: Active · Dormant · Abandoned but safe to archive · **At risk** (uncommitted or unpushed work, no remote).
 - Archive actions: mark archived, move to an archive folder, or zip and move. Never automatic.
 
-## Phase 7 — Extras (post-v1)
+## Phase 8 — Extras (post-v1)
 Script runner with logs and port detection · analytics (activity heatmap, stack breakdown) · AI-drafted specs and README summaries · GitLab and Azure DevOps · more stacks (Python, Go, Rust, Java) · settings sync across machines.
 
 ---
@@ -113,7 +129,7 @@ Script runner with logs and port detection · analytics (activity heatmap, stack
 | Startup | Cold start to an interactive dashboard in under 2 s (cached data first, then refresh in the background) |
 | Size | Installer under 20 MB |
 | Safety | No permanent deletes from the UI; all file-system access limited to user-added roots; confirmation for every destructive action |
-| Privacy | No telemetry in v1. Network calls only to GitHub (Phase 5) and the user's own library remote |
+| Privacy | No telemetry in v1. Network calls by DevLab itself only to GitHub (Phase 6), and by git to the remotes of the user's projects and library. Creating a project can download its tool, after a native question |
 | Accessibility | Full keyboard navigation; visible focus; WCAG AA contrast in both themes |
 | Reliability | Git and CLI commands have timeouts and can be cancelled, and never hang waiting for a password prompt |
 
@@ -123,6 +139,6 @@ Script runner with logs and port detection · analytics (activity heatmap, stack
 - The author's existing AI rules have been collected into a library, and at least one kit has been applied to three or more projects with drift tracked.
 
 ## Open questions
-1. A GitHub OAuth App client ID is needed for the device flow in Phase 5; until then, personal access tokens only?
+1. Should the device flow in Phase 6 use an OAuth App or a GitHub App? They give DevLab different permissions. Both need a registered app and its client ID.
 2. Code-signing certificates (Apple Developer ID, Windows) — needed only for public release, not for personal use.
 3. Should library item versions use git commit SHAs only, or also show semantic versions to the user?
