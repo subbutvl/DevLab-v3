@@ -118,7 +118,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - **Flag badges:** `NEW`, `MISSING`, `MONOREPO`: `text-micro` uppercase on a 15%-tinted background.
 - **GitIndicator:** branch (mono) + dirty dot (amber) + ↑n/↓n + rose icon for "no remote". The tooltip and accessible name say the same in words. An amber "Error" means git failed, and "—" means it isn't a repository (or hasn't been checked yet).
 - **Tag chips:** outline badge, mono 10–11 px.
-- **Kit drift badge** (Phase 3): the semantic colors above.
+- **Drift state:** text in the semantic colors above. "Missing here" is amber, and "Can't be compared" is muted. The text always says the state, so it doesn't depend on the color.
 
 ### Feedback
 - **Toasts** (sonner, bottom-right): success (short, auto-dismiss 3 s), error (stays until dismissed; has a "Copy details" action, and a second one if something can fix the problem, such as "Open settings").
@@ -171,6 +171,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - **Commit check:** a confirmation with up to two lists: possible secrets, and files that weren't fully checked. Both wrap. It's destructive only if there are possible secrets.
 - **Kits:** the list looks like the list of items. The kit's pane lists its files as `item/file → path` in mono, with problems in amber below them. "Apply to a project…" is its primary button. The dialog has the kit's files with their paths, and below them a search with the files to add.
 - **Applying a kit** replaces the view, with "Back to kits" at the top. Files take up 40% of the width (at least 288 px), with 32 px rows: the path (mono), and what will happen on the right, in amber if it can't be applied or needs a choice. The chosen file shows its choices, then its text or both texts side by side. Merging adds an editor below them. The bottom bar has Track or Copy, what is missing, and "Apply…". Problems are shown above it and stay until everything is checked again.
+- **AI Context tab:** a bar with the number of tracked files and their kits, "Update all from library (n)…" and Refresh. Below it, files take up 40% of the width (at least 288 px) under "From the library" and "Other AI files". Each has its path (mono), and its state or type on the right. A tracked file's pane has its actions, what its state means, where it comes from, and both versions. Updating replaces the tab's content with the view for applying kits, without Track and Copy.
 - Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
 
 ### File tree and code

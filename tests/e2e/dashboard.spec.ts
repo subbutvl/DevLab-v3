@@ -39,12 +39,12 @@ test("filters, sorts and remembers the view of each workspace", async ({ page })
   await expect(grid.getByRole("columnheader", { name: "Path" })).toBeVisible();
 
   // Another workspace has its own view; going back restores this one.
-  await workspaces(page).getByRole("button", { name: "Personal, 2 projects" }).click();
+  await workspaces(page).getByRole("button", { name: "Personal 2 projects" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Personal" })).toBeVisible();
   await expect(grid.getByRole("row")).toHaveCount(3);
   await expect(grid.getByRole("columnheader", { name: "Path" })).toBeHidden();
 
-  await workspaces(page).getByRole("button", { name: "All projects, 2 projects" }).click();
+  await workspaces(page).getByRole("button", { name: "All projects 2 projects" }).click();
   await expect(grid.getByRole("row")).toHaveCount(2);
   await expect(grid.getByRole("columnheader", { name: "Path" })).toBeVisible();
 });
@@ -68,7 +68,7 @@ test("manages workspaces without losing projects", async ({ page }) => {
     .click();
   await expect(page.getByRole("list", { name: "Projects to move" })).toContainText("web-app");
   await page.getByRole("button", { name: "Move 2 projects" }).click();
-  await expect(section.getByRole("button", { name: "Work, 2 projects" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Work 2 projects" })).toBeVisible();
 
   // Reorder by dragging, then rename from the right-click menu.
   const items = section.getByRole("listitem");
@@ -80,7 +80,7 @@ test("manages workspaces without losing projects", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("Clients");
   await page.getByTitle("pink").click();
   await page.getByRole("button", { name: "Save" }).click();
-  const clients = section.getByRole("button", { name: "Clients, 2 projects" });
+  const clients = section.getByRole("button", { name: "Clients 2 projects" });
   await expect(clients).toBeVisible();
 
   // Deleting the active workspace moves its projects and goes back to All projects.
@@ -89,7 +89,7 @@ test("manages workspaces without losing projects", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   await expect(page.getByRole("list", { name: "Projects that will move" })).toContainText("api");
   await page.getByRole("button", { name: "Move 2 projects and delete workspace" }).click();
-  await expect(section.getByRole("button", { name: "Personal, 2 projects" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Personal 2 projects" })).toBeVisible();
   await expect(clients).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "All projects" })).toBeVisible();
 });

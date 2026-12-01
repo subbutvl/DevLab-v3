@@ -417,7 +417,9 @@ devlab-library/
 | no | no | `in-sync` |
 | no | yes | `update-available` |
 | yes | no | `local-changes` |
-| yes | yes | `diverged` (manual merge; hand off or side-by-side view) |
+| yes | yes | `diverged` (overwrite, skip or merge by hand, with both side by side) |
+
+If both texts are the same now, the state is always `in-sync`. `missing` means that the project doesn't have the file any more, and `unknown` that it can't be compared.
 
 **Finding files (M15).** `core/context/patterns.ts` has the patterns and their types, and `core/context/find.ts` combines the projects and lists the files of a nested project only once. Rust (`context.rs`) checks the patterns, walks one project and says which pattern each file fits, so only one place decides that. Only folders that can contain a match are read. The results stay in memory (TanStack Query). Previews use `files_open`, like the Files tab, and MCP settings are only read when the user asks.
 
@@ -454,6 +456,8 @@ devlab-library/
 | `kits_save_manifest(project, text, expected)` | Saves `.devlab/kit.json`. With `null`, it must not exist yet |
 
 The last two only work in projects, never in the library. The preview isn't part of the library's query keys, so a refresh never changes what is being confirmed.
+
+**Drift (M20, [ADR-0010](decisions/0010-applying-kits.md) §8).** `core/kits/drift.ts` compares the tracked files, up to 8 at a time, and only keeps their states. It adds no Rust commands: it uses `files_open` and `library_open`, and `targets.ts` checks each path of the manifest before anything is read. `updateKit` turns files into a kit that is only in memory, and `apply.ts` applies it, so updates have the same checks. `kitOf` keeps each file's own kit. The AI Context tab is `features/library/context/`. The projects feature imports it from the library's `index.ts`.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

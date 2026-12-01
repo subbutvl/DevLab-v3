@@ -2,7 +2,7 @@
 
 **Goal:** collect the AI rules, prompts and templates that are spread over many projects into one library, apply them to projects as kits, and see when a project and the library differ.
 
-Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0009](decisions/0009-library-folder.md) and [ADR-0010](decisions/0010-applying-kits.md) first. §1 to §6 are detailed. Each later section is completed at the start of its milestone.
+Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0009](decisions/0009-library-folder.md) and [ADR-0010](decisions/0010-applying-kits.md) first. Each section was completed at the start of its milestone.
 
 ## Out of scope for Phase 3
 GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 5), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
@@ -93,8 +93,15 @@ These apply to every milestone. Each one needs tests that try to break it.
   - If anything changed since the preview, nothing is written. "Check again" reads everything again, and every choice has to be made again. If only some files could be written, or they can't be tracked, DevLab says which and why.
 
 ## 7. Drift and the AI Context tab (M20)
-- The four states in ADR-0005, and "Update from library" with a diff first.
-- The project's **AI Context** tab shows its AI files, kits and drift.
+[ADR-0010](decisions/0010-applying-kits.md) §8 has the rules.
+
+- **The AI Context tab** of a project lists its tracked files with their state, and then its other AI files. It says how many files are tracked and from which kits. The tab is part of the address. Other AI files have the same preview as in the Library, with "Add to library…".
+- **States:** "In sync", "Update available", "Changed here" and "Both changed" are the four in ADR-0005. If both sides have the same content, the file is in sync, even if both changed. Two more are "Missing here" and "Can't be compared", with the reason. That's the case for paths that a kit can't write, files that the library doesn't have, another library, or none.
+- **A file's details** show its item, kit and commit, what its state means, and both versions side by side. A missing file only shows the library's text. The library's version has this project's placeholders, so a new name, description or stack can also be an update. MCP settings are only shown after "Show".
+- **Update from library…** is there for updates, files that both changed and missing files, for one or all of them. It works like applying a kit: each different file needs a choice, with the diff first, and the confirmation lists every file. Updated files are in sync. Merged ones count as changed here, unless the result is the same as the library's text.
+- **Stop tracking…** removes a file from `.devlab/kit.json` after a confirmation. The file itself stays.
+- A `.devlab/kit.json` that isn't valid is never changed. The tab says so, and still lists the AI files.
+- Everything is read again when the tab opens, after an update, and with Refresh.
 
 ## 8. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
@@ -104,6 +111,26 @@ These apply to every milestone. Each one needs tests that try to break it.
 5. Nothing is overwritten without a confirmation, and no test secret gets into the library without one.
 6. The new screens are fully usable by keyboard, and axe finds no AA contrast problems in either theme.
 7. Lint, typecheck and all tests pass in CI on Windows and macOS.
+
+**Acceptance pass** (M20, 2026-12-01):
+
+| # | How it was checked |
+|---|---|
+| 1 | Rust, unit and e2e tests for each rule. CI runs them on Windows and macOS. Each milestone's real Windows app was also tested with hostile files, except comparing (M16), which was tested with normal files |
+| 2 | Unit and Rust tests, and the real app in M15 |
+| 3 | Real Windows app (debug build), 501 projects with 4,970 AI files on an SSD. They were found in 0.8 s, when the files had just been created, so a first search can take longer. While scrolling, the longest frame took 15 ms |
+| 4 | Real Windows app: one kit was applied to three projects. In sync, update available, changed here, both changed and missing all appeared when they should. Updates brought files in sync again |
+| 5 | Unit, Rust and e2e tests, and the real app in M17, M18, M19 and M20 |
+| 6 | e2e tests with the keyboard for each view, and axe (WCAG A and AA) on every view in both themes. It also found a problem in the sidebar, which is fixed |
+| 7 | Checked for each milestone before its PR was merged |
+
+Some checks still have to be done by hand:
+- Create and open a library with the native folder dialogs, and answer the native questions about trust and the remote with yes.
+- Fetch, pull and push a library with a real server, over HTTPS and SSH, also when sign-in fails.
+- Close the window with unsaved changes to an item or kit, or with merged text.
+- Use the new screens with a screen reader. The tests only check names, roles and the keyboard.
+- Use the app on macOS. CI builds it and runs the automated tests there, but nobody has used it.
+- Success criteria in the PRD: collect the author's own rules into a library, and use a kit in at least three real projects.
 
 ## 9. Milestones
 | M | Contents |

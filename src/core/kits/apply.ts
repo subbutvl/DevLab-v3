@@ -83,8 +83,9 @@ export interface ApplyIO extends PlanIO {
 }
 
 export interface ApplyRequest {
-  slug: string;
   kit: KitDetails;
+  /** The slug of the kit that each path belongs to. An update can have several. */
+  kitOf: (path: string) => string;
   library: Manifest["library"];
   values: PlaceholderValues;
   /** What the user saw and confirmed, with a choice for each file. */
@@ -108,7 +109,7 @@ export type ApplyOutcome =
     };
 
 export async function applyKit(request: ApplyRequest, io: ApplyIO): Promise<ApplyOutcome> {
-  const { slug, kit, library, values, preview, choices, mode } = request;
+  const { kit, kitOf, library, values, preview, choices, mode } = request;
   const problem = applyProblem(preview, choices, mode);
   if (problem !== null) throw new Error(problem);
 
@@ -141,7 +142,7 @@ export async function applyKit(request: ApplyRequest, io: ApplyIO): Promise<Appl
       track.push({
         itemId: file.entry.itemId,
         file: file.entry.file,
-        kit: slug,
+        kit: kitOf(file.path),
         targetPath: file.path,
         mode: "track",
         sourceCommit: commits[index] ?? null,
@@ -157,7 +158,7 @@ export async function applyKit(request: ApplyRequest, io: ApplyIO): Promise<Appl
   if (manifest.kind !== "problem") {
     const current = manifest.kind === "valid" ? manifest.manifest : null;
     const version = manifest.kind === "valid" ? manifest.version : null;
-    const next = updateManifest(current, { library, kit: slug, track, detach });
+    const next = updateManifest(current, { library, track, detach });
     if (next) {
       try {
         await io.saveManifest(formatManifest(next), version);

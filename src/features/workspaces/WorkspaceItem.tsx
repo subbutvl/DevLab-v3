@@ -66,7 +66,10 @@ export function WorkspaceItem(props: WorkspaceItemProps) {
     <button
       type="button"
       aria-current={active ? "true" : undefined}
-      aria-label={`${workspace.name}, ${String(workspace.projectCount)} projects`}
+      // Otherwise, its name is the text that can be seen.
+      aria-label={
+        collapsed ? `${workspace.name} ${String(workspace.projectCount)} projects` : undefined
+      }
       onClick={props.onSelect}
       className={cn(
         sidebarItemClass,
@@ -81,6 +84,7 @@ export function WorkspaceItem(props: WorkspaceItemProps) {
           <span className="min-w-0 flex-1 truncate text-left">{workspace.name}</span>
           <span className="text-micro text-muted-foreground tabular-nums">
             {workspace.projectCount}
+            <span className="sr-only"> projects</span>
           </span>
         </>
       )}

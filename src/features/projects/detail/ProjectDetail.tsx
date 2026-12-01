@@ -7,6 +7,7 @@ import { useWatchProject } from "@/features/desktop";
 import { FilesTab } from "@/features/files";
 import { GitTab, type GitView } from "@/features/git";
 import { useMarkOpened } from "@/features/launch";
+import { ContextTab } from "@/features/library";
 import { useNow } from "@/lib/hooks/useNow";
 import { useDraftStore } from "@/lib/stores/draft";
 import { whyUnavailable } from "../unavailable";
@@ -143,6 +144,15 @@ export function ProjectDetail(props: ProjectDetailProps) {
               refreshQuietly(project);
             }}
           />
+        </div>
+      ) : tab === "context" ? (
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-label="AI Context"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <ContextTab project={project} unavailable={unavailable} />
         </div>
       ) : (
         <div

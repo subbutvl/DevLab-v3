@@ -305,21 +305,24 @@ describe("the manifest", () => {
     appliedHash: `sha256:${sha256(text)}`,
   });
   const create = (...track: TrackedFile[]): Manifest =>
-    updateManifest(null, { library, kit: "react", track, detach: [] }) ?? expect.fail();
+    updateManifest(null, { library, track, detach: [] }) ?? expect.fail();
 
   it("reads what it saves, and keeps unknown fields", () => {
     const json = formatManifest({ ...create(tracked("b.md"), tracked("a.md")), future: 1 });
     const read = parseManifest(json);
     expect(read?.files.map((file) => file.targetPath)).toEqual(["a.md", "b.md"]);
     expect(read).toMatchObject({ version: 1, kits: ["react"], library, future: 1 });
-    const next = updateManifest(read, { library, kit: "x", track: [tracked("c.md")], detach: [] });
+    const next = updateManifest(read, {
+      library,
+      track: [{ ...tracked("c.md"), kit: "x" }],
+      detach: [],
+    });
     expect(next).toMatchObject({ kits: ["react", "x"], future: 1 });
   });
 
   it("replaces what it knew about the same path, whatever its case", () => {
     const next = updateManifest(create(tracked("CLAUDE.md"), tracked("b.md")), {
       library,
-      kit: "react",
       track: [tracked("claude.md", "new")],
       detach: [],
     });
@@ -330,11 +333,11 @@ describe("the manifest", () => {
     const current = create(tracked("a.md"), tracked("b.md"));
     const other = { name: "other", remote: null };
     const copy = (path: string) =>
-      updateManifest(current, { library: other, kit: "x", track: [], detach: [path] });
+      updateManifest(current, { library: other, track: [], detach: [path] });
     expect(copy("A.md")).toMatchObject({ kits: ["react"], library });
     expect(copy("A.md")?.files.map((file) => file.targetPath)).toEqual(["b.md"]);
     expect(copy("c.md")).toBeNull();
-    expect(updateManifest(null, { library, kit: "x", track: [], detach: ["a.md"] })).toBeNull();
+    expect(updateManifest(null, { library, track: [], detach: ["a.md"] })).toBeNull();
   });
 
   it("refuses what isn't valid", () => {

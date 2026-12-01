@@ -42,10 +42,7 @@ test("shows a project's details and goes back to the same row", async ({ page })
   await expect(git).toContainText("1 changed file, 2 new items");
   await expect(git).toContainText("2 to push");
   await expect(page.getByRole("region", { name: "Stacks" })).toContainText("@mock/storefront");
-  await expect(page.getByRole("tab", { name: "AI Context (Phase 3)" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
+  await expect(page.getByRole("tab", { name: "AI Context" })).toBeEnabled();
 
   await page.getByText("Scripts", { exact: true }).click();
   await expect(page.getByText("tsc -b && vite build")).toBeVisible();
@@ -173,7 +170,7 @@ test("moves and removes a project from its details, after confirming", async ({ 
   await page.getByRole("option", { name: "Work" }).click();
   await dialog.getByRole("button", { name: "Move 1 project" }).click();
   await expect(workspace).toHaveText("Work");
-  await expect(page.getByRole("button", { name: "Work, 1 project" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Work 1 project" })).toBeVisible();
 
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Remove from DevLab…" }).click();

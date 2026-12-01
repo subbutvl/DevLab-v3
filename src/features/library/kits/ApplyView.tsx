@@ -3,24 +3,30 @@ import { useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Button } from "@/components/ui/button";
-import type { KitDetails } from "@/core/kits/kit";
 import type { Project } from "@/core/types";
 import type { LibraryState } from "@/lib/ipc/library";
 import { LibraryLoading } from "../LibraryGate";
 import { ApplyPreview, type ApplyWork } from "./ApplyPreview";
 import { ProjectPicker } from "./ProjectPicker";
-import { usePreview } from "./useKits";
+import { usePreview, type ApplySource } from "./useKits";
 
 export interface ApplyViewProps {
-  slug: string;
-  kit: KitDetails;
+  source: ApplySource;
   library: LibraryState;
+  /** Otherwise, the user chooses one. */
+  project?: Project;
   onClose: () => void;
 }
 
-/** Chooses a project, then shows what applying the kit would do (SPEC-phase-3.md §6). */
-export function ApplyView({ slug, kit, library, onClose }: ApplyViewProps) {
-  const [project, setProject] = useState<Project | null>(null);
+/**
+ * Shows what applying a kit or updates would do, after choosing a project if needed
+ * (SPEC-phase-3.md §6 and §7).
+ */
+export function ApplyView({ source, library, project: fixed, onClose }: ApplyViewProps) {
+  // As they were at the start: a refresh must not change what is being confirmed.
+  const [{ kit, isUpdate, ...rest }] = useState(source);
+  const [project, setProject] = useState<Project | null>(fixed ?? null);
+  const title = isUpdate ? kit.name : `Apply “${kit.name}”`;
   const [work, setWork] = useState<ApplyWork>("none");
   /** What to do once the user agrees to lose what they merged. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
@@ -29,7 +35,7 @@ export function ApplyView({ slug, kit, library, onClose }: ApplyViewProps) {
     else if (work === "none") go();
   };
   return (
-    <section aria-label={`Apply ${kit.name}`} className="flex min-h-0 flex-1 flex-col">
+    <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-11 items-center gap-2 border-b px-3 py-1.5">
         <Button
           variant="ghost"
@@ -40,12 +46,12 @@ export function ApplyView({ slug, kit, library, onClose }: ApplyViewProps) {
           }}
         >
           <ArrowLeft aria-hidden />
-          Back to kits
+          {isUpdate ? "Back to AI Context" : "Back to kits"}
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-small font-medium">
-          {project ? `Apply “${kit.name}” to ${project.name}` : `Apply “${kit.name}”`}
+          {project && !isUpdate ? `${title} to ${project.name}` : title}
         </h2>
-        {project ? (
+        {project && !fixed ? (
           <Button
             variant="outline"
             size="sm"
@@ -63,8 +69,7 @@ export function ApplyView({ slug, kit, library, onClose }: ApplyViewProps) {
       {project ? (
         <Preview
           key={project.id}
-          slug={slug}
-          kit={kit}
+          source={{ kit, isUpdate, ...rest }}
           library={library}
           project={project}
           onWorkChange={setWork}
@@ -83,7 +88,7 @@ export function ApplyView({ slug, kit, library, onClose }: ApplyViewProps) {
             setLeaving(null);
           }}
         >
-          <p>The kit isn&apos;t applied yet. What you merged is lost.</p>
+          <p>Nothing is written yet. What you merged is lost.</p>
         </ConfirmDialog>
       ) : null}
     </section>
@@ -98,8 +103,8 @@ interface PreviewProps extends ApplyViewProps {
 }
 
 function Preview(props: PreviewProps) {
-  const { slug, kit, library, project, onWorkChange, onLeave, onClose } = props;
-  const preview = usePreview(slug, kit, project);
+  const { source, library, project, onWorkChange, onLeave, onClose } = props;
+  const preview = usePreview(source, project);
   let content: ReactNode;
   if (preview.isError) {
     content = (
@@ -117,8 +122,7 @@ function Preview(props: PreviewProps) {
       <ApplyPreview
         // Choices only count for exactly what was shown.
         key={preview.dataUpdatedAt}
-        slug={slug}
-        kit={kit}
+        source={source}
         library={library}
         project={project}
         preview={preview.data}

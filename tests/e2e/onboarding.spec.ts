@@ -61,5 +61,6 @@ test("settings: rescan finds the skipped project; removing a root asks first", a
   await expect(page.getByText("No folders yet.")).toBeVisible();
 
   await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await expect(page.getByText("2 projects", { exact: true })).toBeVisible();
+  // The sidebar has the same text for screen readers.
+  await expect(page.getByRole("main").getByText("2 projects", { exact: true })).toBeVisible();
 });

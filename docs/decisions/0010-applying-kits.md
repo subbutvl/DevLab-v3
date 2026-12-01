@@ -29,6 +29,13 @@ A kit writes files from the library into projects ([ADR-0005](0005-ai-library-gi
    - Hashes are SHA-256 of the text as UTF-8, with `\n` line endings and without a BOM. A small function in TypeScript calculates them, because `crypto.subtle` needs a secure context, which the app's own address may not be on every system.
 7. **DevLab never commits in the project.** Kits are checked for secrets when they are saved, like everything else in the library.
 
+8. **Comparing with the library (M20)** follows the same rules:
+   - A project's manifest can come from anyone, so every path in it has to be one that a kit may write. Otherwise, nothing is read. Rust checks the library's paths, as always.
+   - Files are only compared if the library has the same name as in the manifest. If both have a remote, it has to be the same too. This prevents mistakes, but it doesn't prove that it's the same library.
+   - Tracked MCP settings are read to compare their hashes, but only shown after "Show". Only the states are kept, not the texts.
+   - **An update is applied like a kit,** with every check and confirmation above. Each file keeps its own kit.
+   - "Stop tracking" only changes the manifest, after a confirmation.
+
 ## Consequences
 - Kits can't set up tools, for example with `.claude/settings.json` or `package.json`. Phase 4 is for that.
 - **Markdown can be dangerous too:** agents follow rules, and commands or skills can contain shell commands. DevLab can't decide that, so the preview shows the whole text.
