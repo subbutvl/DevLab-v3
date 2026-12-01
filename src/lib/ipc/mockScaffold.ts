@@ -71,7 +71,13 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       return {
         path,
         commands: [
-          [tool, "install", "--ignore-scripts"],
+          // As long as the real ones.
+          [
+            tool,
+            "install",
+            "--ignore-scripts",
+            ...Array.from({ length: 12 }, (_, i) => `--mock-option-${String(i)}`),
+          ],
           [tool, "/mock/data/create-mock.js", name],
         ],
         tool: "create-mock 4.5.6 with Mock tool 1.2.3",

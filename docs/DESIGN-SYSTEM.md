@@ -130,6 +130,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - Title names the action and the target ("Remove 3 projects from DevLab?").
 - Body states exactly what happens and what does not ("Folders on disk are not touched.").
 - For bulk or file-changing actions, list the affected items (scrollable).
+- If the body is too long for the window, it scrolls. The title and buttons always fit, also at 960×600, and lists keep their height.
 - The confirm button repeats the verb ("Remove", "Move to Trash"). Escape and Cancel are always available.
 
 ### Markdown rendering

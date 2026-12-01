@@ -97,7 +97,7 @@ test("shows the download, every command and the changed files", async ({ page })
   await expect(question(page)).toContainText("create-mock 4.5.6 with Mock tool 1.2.3");
   const commands = question(page).getByRole("list", { name: "Commands" }).getByRole("listitem");
   await expect(commands).toHaveText([
-    '"/mock/Program Files/tool" install --ignore-scripts',
+    /install --ignore-scripts --mock-option-0 .* --mock-option-11$/,
     '"/mock/Program Files/tool" /mock/data/create-mock.js my-app',
   ]);
   await expect(question(page)).toContainText("create-mock 4.5.6 (up to 12 packages)");
@@ -121,6 +121,35 @@ test("shows the download, every command and the changed files", async ({ page })
   await question(page).getByRole("button", { name: "Create…" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "my-app" })).toBeVisible();
   expect(await stored(page, "scaffoldStyle")).toBe("mock-css");
+});
+
+test("a long confirmation fits in the smallest window", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await openForm(page);
+  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
+  await page.getByLabel("CSS framework").click();
+  await page.getByRole("option", { name: "Mock CSS" }).click();
+  await name(page).fill("my-app");
+  await folder(page).fill("long-folder/".repeat(20) + "web");
+  await next(page).click();
+  // It's smaller while it opens, so that could hide the problem.
+  await expect(question(page)).toBeVisible();
+  await page.evaluate(
+    "Promise.all(document.getAnimations().map((animation) => animation.finished)).then(() => null)",
+  );
+  const box = await question(page).boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(600);
+  for (const button of ["Cancel", "Create…"]) {
+    await expect(question(page).getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
+  }
+  // The text scrolls, and the lists keep their height.
+  const commands = question(page).getByRole("list", { name: "Commands" });
+  expect((await commands.boundingBox())?.height).toBeGreaterThan(120);
+  // The end can be reached with the keyboard.
+  const changes = question(page).getByRole("list", { name: "Changed files" });
+  await changes.focus();
+  await expect(changes).toBeInViewport({ ratio: 1 });
 });
 
 test("shows problems with the name and the folder", async ({ page }) => {

@@ -40,16 +40,17 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
           . DevLab asks again in a separate window before it downloads anything.
         </p>
       ) : null}
-      {plan.changes.length > 0 ? (
-        <>
-          <p>Then DevLab changes these files in the new project, to add {style?.label}:</p>
-          <AffectedList label="Changed files" names={plan.changes} wrap />
-        </>
-      ) : null}
       <p>
         The tool works in a private folder. Then DevLab copies the new project into place. Nothing
         is replaced, and the project&apos;s dependencies aren&apos;t installed.
       </p>
+      {plan.changes.length > 0 ? (
+        <>
+          <p>Before it&apos;s copied, DevLab changes these files in it, to add {style?.label}:</p>
+          {/* Last, so that moving the focus here scrolls to the end. */}
+          <AffectedList label="Changed files" names={plan.changes} wrap />
+        </>
+      ) : null}
     </ConfirmDialog>
   );
 }

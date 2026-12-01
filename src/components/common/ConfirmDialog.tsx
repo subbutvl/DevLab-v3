@@ -35,7 +35,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <AlertDialogHeader>
           <AlertDialogTitle className="text-title">{props.title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div className="flex flex-col gap-2 text-small">{props.children}</div>
+            {/* Scrolls if it's long, so the title and buttons always fit. The margin leaves
+                space for focus rings. */}
+            <div className="-m-1 flex max-h-[calc(100vh-11rem)] flex-col gap-2 overflow-y-auto p-1 text-small *:shrink-0">
+              {props.children}
+            </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
