@@ -11,6 +11,16 @@ const SLOW_KEY = "devlab.mock.scaffoldSlow";
 const NO_TRASH_KEY = "devlab.mock.scaffoldNoTrash";
 /** Set in localStorage: the native question before a download was cancelled. */
 const NO_DOWNLOAD_KEY = "devlab.mock.scaffoldNoDownload";
+/** Set in localStorage: the tool unexpectedly creates a README. */
+const KEPT_KEY = "devlab.mock.scaffoldKept";
+
+const basicsSchema = z.object({
+  readme: z.string().nullable(),
+  gitignore: z.boolean(),
+  editorconfig: z.boolean(),
+  license: z.looseObject({ kind: z.enum(["mit", "apache"]) }).nullable(),
+});
+const ALL_BASICS = ["readme", "gitignore", "editorconfig", "license"];
 
 const STYLES = [
   { id: "none", label: "No CSS framework" },
@@ -51,25 +61,51 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       fail("INVALID_INPUT", "This template doesn't have this choice.");
     }
     const path = `${parent}/${text("name")}`;
-    return { template: text("template"), style, name: text("name"), path };
+    const basics = basicsSchema.parse(fields.get("basics"));
+    const adds = [
+      ...(basics.readme === null ? [] : ["README.md"]),
+      ...(basics.gitignore ? [".gitignore"] : []),
+      ...(basics.editorconfig ? [".editorconfig"] : []),
+      ...(basics.license === null ? [] : ["LICENSE"]),
+    ];
+    return { template: text("template"), style, name: text("name"), path, basics, adds };
   };
 
   return {
     templates: () => [
-      { id: "mock-api", label: "Mock API", description: "An API for tests", styles: [] },
-      { id: "mock-app", label: "Mock app", description: "An app for tests", styles: [] },
-      { id: "mock-web", label: "Mock web", description: "Downloads its tool", styles: STYLES },
+      {
+        id: "mock-api",
+        label: "Mock API",
+        description: "An API for tests",
+        styles: [],
+        basics: ALL_BASICS,
+      },
+      {
+        id: "mock-app",
+        label: "Mock app",
+        description: "An app for tests",
+        styles: [],
+        basics: [],
+      },
+      {
+        id: "mock-web",
+        label: "Mock web",
+        description: "Downloads its tool",
+        styles: STYLES,
+        basics: ["license"],
+      },
     ],
 
     plan(value: unknown) {
-      const { template, style, name, path } = read(value);
+      const { template, style, name, path, adds } = read(value);
       const tool = "/mock/Program Files/tool";
       if (template !== "mock-web") {
         const commands = [[tool, "new", template, "--name", name]];
-        return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [] };
+        return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [], adds };
       }
       return {
         path,
+        adds,
         commands: [
           // As long as the real ones.
           [
@@ -87,7 +123,8 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
     },
 
     async create(value: unknown) {
-      const { template, style, path, name } = read(value);
+      const { template, style, path, name, basics } = read(value);
+      sessionStorage.setItem("devlab.mock.scaffoldBasics", JSON.stringify(basics));
       if (template === "mock-web") {
         if (localStorage.getItem(NO_DOWNLOAD_KEY) !== null) {
           fail("CANCELLED", "Cancelled. Nothing was downloaded.");
@@ -99,6 +136,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       sessionStorage.setItem(key, `${sessionStorage.getItem(key) ?? ""}${path};`);
       const failed = (code: string, message: string, leftover: typeof LEFTOVER | null) => ({
         path: null,
+        kept: [],
         error: { code, message },
         leftover,
       });
@@ -124,7 +162,8 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
           const message = "The tool didn't finish successfully. Its output says why.";
           return failed("LAUNCH_FAILED", message, mode === "fails" ? LEFTOVER : null);
         }
-        return { path, error: null, leftover: null };
+        const kept = localStorage.getItem(KEPT_KEY) !== null ? ["README.md"] : [];
+        return { path, kept, error: null, leftover: null };
       } finally {
         cancel = null;
       }

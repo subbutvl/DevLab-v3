@@ -2,20 +2,34 @@ import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type SyntheticEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { basicsFor, basicsProblem, type BasicFields as Basics } from "@/core/projects/basics";
 import { normalizeFolder, projectNameProblem, styleFor } from "@/core/projects/newProject";
 import type { ScanRoot } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
+import { useNewProjectLibrary, type ApplySource, type LibraryChoices } from "@/features/library";
 import {
   planProject,
   type NewProject,
   type ProjectPlan,
   type ProjectTemplate,
 } from "@/lib/ipc/scaffold";
+import { BasicFields } from "./BasicFields";
 import { Choice } from "./Choice";
 import { ConfirmCreation } from "./ConfirmCreation";
+import { LibraryFields } from "./LibraryFields";
+import { TemplateChoice } from "./TemplateChoice";
 
-export interface NewProjectFields extends NewProject {
+export interface NewProjectFields extends Omit<NewProject, "basics"> {
   workspaceId: string;
+  basics: Basics;
+  library: LibraryChoices;
+}
+
+/** Exactly what the user confirms. */
+interface Confirming {
+  project: NewProject;
+  plan: ProjectPlan;
+  source: ApplySource | null;
 }
 
 export interface NewProjectFormProps {
@@ -23,8 +37,8 @@ export interface NewProjectFormProps {
   roots: readonly ScanRoot[];
   workspaces: readonly WorkspaceWithCount[];
   initial: NewProjectFields;
-  /** After the user confirmed exactly this project. */
-  onCreate: (project: NewProject, fields: NewProjectFields) => void;
+  /** After the user confirmed exactly this project. `source` is what to apply to it. */
+  onCreate: (project: NewProject, source: ApplySource | null, fields: NewProjectFields) => void;
 }
 
 /** Nothing is created before the plan from Rust is confirmed. */
@@ -33,16 +47,19 @@ export function NewProjectForm(props: NewProjectFormProps) {
   const id = useId();
   const [fields, setFields] = useState(initial);
   const [touched, setTouched] = useState(initial.name !== "");
-  const [confirming, setConfirming] = useState<{ project: NewProject; plan: ProjectPlan } | null>(
-    null,
-  );
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
   const plan = useMutation({ mutationFn: planProject });
 
   const problem = projectNameProblem(fields.name);
   const template = templates.find((item) => item.id === fields.template);
   // Kept when another template is chosen, if that has it too.
   const style = styleFor(template?.styles ?? [], fields.style);
-  const canContinue = problem === null && template !== undefined && !plan.isPending;
+  const available = template?.basics ?? [];
+  const basics = basicsFor(fields.basics, available, new Date().getFullYear());
+  const library = useNewProjectLibrary(fields.library);
+  const problems = [problem, basicsProblem(basics), library.problem];
+  const canContinue =
+    problems.every((item) => item === null) && template !== undefined && !plan.isPending;
 
   const change = (next: Partial<NewProjectFields>) => {
     setFields({ ...fields, ...next });
@@ -58,10 +75,12 @@ export function NewProjectForm(props: NewProjectFormProps) {
       rootId: fields.rootId,
       folder: normalizeFolder(fields.folder),
       name: fields.name,
+      basics,
     };
+    const { source } = library;
     plan.mutate(project, {
       onSuccess: (found) => {
-        setConfirming({ project, plan: found });
+        setConfirming({ project, plan: found, source });
       },
     });
   };
@@ -145,38 +164,15 @@ export function NewProjectForm(props: NewProjectFormProps) {
         />
       </div>
 
-      <fieldset className="flex min-w-0 flex-col gap-1" disabled={plan.isPending}>
-        <legend className="mb-1 text-small font-medium">Template</legend>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-          {templates.map(({ id: value, label, description }) => (
-            <label
-              key={value}
-              className="flex cursor-pointer items-start gap-2 rounded-md border p-2 hover:bg-muted/60 has-checked:border-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
-            >
-              <input
-                type="radio"
-                name={`${id}-template`}
-                className="mt-0.5 accent-primary outline-none"
-                checked={fields.template === value}
-                // Without the description, which would be read twice.
-                aria-labelledby={`${id}-${value}-label`}
-                aria-describedby={`${id}-${value}`}
-                onChange={() => {
-                  change({ template: value });
-                }}
-              />
-              <span className="flex min-w-0 flex-col">
-                <span id={`${id}-${value}-label`} className="text-body">
-                  {label}
-                </span>
-                <span id={`${id}-${value}`} className="text-caption text-muted-foreground">
-                  {description}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <TemplateChoice
+        id={id}
+        templates={templates}
+        value={fields.template}
+        disabled={plan.isPending}
+        onChange={(next) => {
+          change({ template: next });
+        }}
+      />
 
       {template && style !== null ? (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
@@ -192,6 +188,28 @@ export function NewProjectForm(props: NewProjectFormProps) {
           />
         </div>
       ) : null}
+
+      {available.length > 0 ? (
+        <BasicFields
+          id={id}
+          fields={fields.basics}
+          available={available}
+          problem={touched ? basicsProblem(basics) : null}
+          disabled={plan.isPending}
+          onChange={(next) => {
+            change({ basics: next });
+          }}
+        />
+      ) : null}
+      <LibraryFields
+        id={id}
+        library={library}
+        choices={fields.library}
+        disabled={plan.isPending}
+        onChange={(next) => {
+          change({ library: next });
+        }}
+      />
 
       {plan.isError ? (
         <div role="alert" className="text-small wrap-anywhere text-destructive">
@@ -212,8 +230,9 @@ export function NewProjectForm(props: NewProjectFormProps) {
           project={confirming.project}
           template={template}
           plan={confirming.plan}
+          fromLibrary={confirming.source?.kit.name ?? null}
           onConfirm={() => {
-            onCreate(confirming.project, fields);
+            onCreate(confirming.project, confirming.source, fields);
           }}
           onClose={() => {
             setConfirming(null);

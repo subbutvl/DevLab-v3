@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Button } from "@/components/ui/button";
+import { isItemSource } from "@/core/kits/compose";
 import { canUpdate, updateKit, type DriftFile } from "@/core/kits/drift";
 import type { Project } from "@/core/types";
 import { pluralize } from "@/lib/utils/format";
@@ -124,7 +125,7 @@ function ProjectContext({ project }: { project: Project }) {
         <p role="status" className="min-w-0 flex-1 truncate text-small" title={kits.join(", ")}>
           {tracked.length === 0
             ? "No files from the library are tracked here."
-            : `${pluralize(tracked.length, "tracked file")} from ${pluralize(kits.length, "kit")}: ${kits.join(", ")}`}
+            : `${pluralize(tracked.length, "tracked file")} from ${pluralize(kits.length, kits.some(isItemSource) ? "source" : "kit")}: ${kits.join(", ")}`}
         </p>
         {tracked.length > 0 ? (
           <Button

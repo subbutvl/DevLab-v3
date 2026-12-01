@@ -1,19 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderPlus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
+import { DEFAULT_BASICS } from "@/core/projects/basics";
+import type { Project } from "@/core/types";
+import { NO_LIBRARY_CHOICES, type ApplySource } from "@/features/library";
 import { useScanRoots } from "@/features/scan-import";
 import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
 import { listTemplates, type NewProject } from "@/lib/ipc/scaffold";
 import { queryKeys } from "@/lib/queryKeys";
 import { CreationView } from "./CreationView";
+import { KitStep } from "./KitStep";
 import { NewProjectForm, type NewProjectFields } from "./NewProjectForm";
 
-/** Creates a project from a template (SPEC-phase-4.md §3). */
+interface Creating {
+  project: NewProject;
+  workspaceId: string;
+  source: ApplySource | null;
+}
+
+/** Creates a project from a template (SPEC-phase-4.md §3 to §5). */
 export function NewProjectPage() {
   const navigate = useNavigate();
   const templates = useQuery({
@@ -26,19 +37,49 @@ export function NewProjectPage() {
   const { workspace: active, isPending } = useActiveWorkspace();
   /** Kept, so that trying again doesn't start with an empty form. */
   const [fields, setFields] = useState<NewProjectFields | null>(null);
-  const [creating, setCreating] = useState<{ project: NewProject; workspaceId: string } | null>(
-    null,
-  );
+  const [creating, setCreating] = useState<Creating | null>(null);
+  /** The new project, and what to apply to it. */
+  const [applying, setApplying] = useState<{ project: Project; source: ApplySource } | null>(null);
+
+  /** The project to open next. */
+  const [opening, setOpening] = useState<string | null>(null);
+
+  // Only after everything else is gone. The kit preview asks before its page is left, and
+  // it would also ask right after the files were written.
+  useEffect(() => {
+    if (opening === null) return;
+    void navigate({ to: "/projects/$projectId", params: { projectId: opening } });
+  }, [navigate, opening]);
 
   let content: ReactNode;
   const failed = [templates, roots, workspaces].find((query) => query.isError);
   const [firstRoot] = roots.data ?? [];
   const firstWorkspace = active ?? workspaces.data?.[0];
-  if (creating) {
+  if (opening !== null) {
+    content = null;
+  } else if (applying) {
+    content = (
+      <KitStep
+        project={applying.project}
+        source={applying.source}
+        onDone={() => {
+          setOpening(applying.project.id);
+        }}
+      />
+    );
+  } else if (creating) {
     content = (
       <CreationView
         project={creating.project}
         workspaceId={creating.workspaceId}
+        onCreated={(project, kept) => {
+          toast.success(
+            `Created ${project.name}`,
+            kept.length > 0 ? { description: `From its tool: ${kept.join(", ")}` } : undefined,
+          );
+          if (creating.source) setApplying({ project, source: creating.source });
+          else setOpening(project.id);
+        }}
         onBack={() => {
           setCreating(null);
         }}
@@ -89,11 +130,13 @@ export function NewProjectPage() {
             workspaceId: firstWorkspace.id,
             template: templates.data[0]?.id ?? "",
             style: null,
+            basics: DEFAULT_BASICS,
+            library: NO_LIBRARY_CHOICES,
           }
         }
-        onCreate={(project, next) => {
+        onCreate={(project, source, next) => {
           setFields(next);
-          setCreating({ project, workspaceId: next.workspaceId });
+          setCreating({ project, source, workspaceId: next.workspaceId });
         }}
       />
     );

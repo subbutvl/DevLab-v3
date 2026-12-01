@@ -27,6 +27,7 @@ A kit writes files from the library into projects ([ADR-0005](0005-ai-library-gi
    - **The hash is of the library's text** with the project's values, not of what was written. After merging by hand, the file counts as changed in the project.
    - The commit is only stored if the library's file is exactly as committed. Otherwise it's `null`.
    - Hashes are SHA-256 of the text as UTF-8, with `\n` line endings and without a BOM. A small function in TypeScript calculates them, because `crypto.subtle` needs a secure context, which the app's own address may not be on every system.
+   - **`kit` is the slug of a kit, or the id of a single item** (M24), such as `design-system/acme`, if it was applied to a new project without a kit. Only ids have a `/`. Both have at most 100 characters. Longer ones can't be applied to a new project, because the manifest wouldn't be valid.
 7. **DevLab never commits in the project.** Kits are checked for secrets when they are saved, like everything else in the library.
 
 8. **Comparing with the library (M20)** follows the same rules:

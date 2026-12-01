@@ -1,10 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import type { Project } from "@/core/types";
 import { useUnsavedWork } from "@/lib/hooks/useUnsavedWork";
 import {
   cancelCreation,
@@ -23,43 +22,46 @@ type State =
   | { kind: "running"; cancelling: boolean }
   /** It's in its folder, and is being added to DevLab. */
   | { kind: "importing"; path: string }
-  | { kind: "importFailed"; path: string; message: string }
+  | { kind: "importFailed"; path: string; kept: string[]; message: string }
   | { kind: "failed"; message: string; detail: string | null; leftover: Leftover | null }
-  | { kind: "done"; projectId: string };
+  | { kind: "done"; created: Project; kept: string[] };
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export interface CreationViewProps {
   project: NewProject;
   workspaceId: string;
+  /** It's in DevLab. `kept` are basic files from the tool, so DevLab didn't add its own. */
+  onCreated: (created: Project, kept: string[]) => void;
   /** Back to the form. */
   onBack: () => void;
 }
 
 /** Starts creating the project when it's mounted. Shows the output and the result. */
-export function CreationView({ project, workspaceId, onBack }: CreationViewProps) {
-  const navigate = useNavigate();
+export function CreationView(props: CreationViewProps) {
+  const { project, workspaceId, onCreated, onBack } = props;
   const queryClient = useQueryClient();
   const [state, setState] = useState<State>({ kind: "running", cancelling: false });
   const [lines, setLines] = useState<readonly string[]>([]);
   const started = useRef(false);
+  const finished = useRef(false);
   const running = state.kind === "running" || state.kind === "importing";
   const blocker = useUnsavedWork(running ? project.name : null);
 
   const addToDevLab = useCallback(
-    async (path: string) => {
+    async (path: string, kept: string[]) => {
       setState({ kind: "importing", path });
       try {
-        const projectId = await importCreated({ path, rootId: project.rootId, workspaceId });
+        const created = await importCreated({ path, rootId: project.rootId, workspaceId });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
           queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.list }),
           queryClient.invalidateQueries({ queryKey: queryKeys.scanRoots.list }),
         ]);
         useRefreshStore.getState().requestRefresh(); // its activity
-        setState({ kind: "done", projectId });
+        setState({ kind: "done", created, kept });
       } catch (error) {
-        setState({ kind: "importFailed", path, message: messageOf(error) });
+        setState({ kind: "importFailed", path, kept, message: messageOf(error) });
       }
     },
     [project.rootId, queryClient, workspaceId],
@@ -74,9 +76,9 @@ export function CreationView({ project, workspaceId, onBack }: CreationViewProps
         setLines((current) => [...current, line]);
       });
       try {
-        const { path, error, leftover } = await createProject(project);
+        const { path, kept, error, leftover } = await createProject(project);
         if (path !== null) {
-          await addToDevLab(path);
+          await addToDevLab(path, kept);
           return;
         }
         setState({
@@ -95,11 +97,12 @@ export function CreationView({ project, workspaceId, onBack }: CreationViewProps
   }, [addToDevLab, project]);
 
   useEffect(() => {
-    // Here, so that leaving this page isn't blocked any more.
-    if (state.kind !== "done") return;
-    toast.success(`Created ${project.name}`);
-    void navigate({ to: "/projects/$projectId", params: { projectId: state.projectId } });
-  }, [navigate, project.name, state]);
+    // Here, so that leaving this page isn't blocked any more. Only once: in development,
+    // effects run twice.
+    if (state.kind !== "done" || finished.current) return;
+    finished.current = true;
+    onCreated(state.created, state.kept);
+  }, [onCreated, state]);
 
   const cancel = () => {
     if (state.kind !== "running" || state.cancelling) return;
@@ -140,7 +143,7 @@ export function CreationView({ project, workspaceId, onBack }: CreationViewProps
               variant="outline"
               size="sm"
               onClick={() => {
-                void addToDevLab(state.path);
+                void addToDevLab(state.path, state.kept);
               }}
             >
               Try to add it again

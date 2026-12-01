@@ -19,6 +19,9 @@ const NO_REMOTE_KEY = "devlab.mock.libraryNoRemote";
 /** Set in localStorage: why the remote can't be set. */
 const REMOTE_PROBLEM_KEY = "devlab.mock.libraryRemoteProblem";
 
+/** Set in localStorage: "Open" also has a design system, and specs, one of which clashes. */
+const TEMPLATES_KEY = "devlab.mock.libraryTemplates";
+
 const PATH = "/mock/Documents/my-library";
 
 function fail(code: string, message: string): never {
@@ -55,6 +58,27 @@ const EXISTING: readonly (readonly [string, string])[] = [
   ["items/mcp-config/tools/mcp.json", '{ "KEY": "library-key-456" }\n'],
   ["items/prompt/broken/item.json", "not json"],
   ["items/prompt/broken/prompt.md", "# Broken\n"],
+];
+
+const TEMPLATES: readonly (readonly [string, string])[] = [
+  [
+    "items/design-system/acme/item.json",
+    details("design-system/acme", "Acme design", "Colors and type", []),
+  ],
+  ["items/design-system/acme/README.md", "# Acme design for {{project.name}}\n"],
+  [
+    "items/spec-template/feature/item.json",
+    details("spec-template/feature", "Feature spec", "", []),
+  ],
+  ["items/spec-template/feature/feature.md", "# Feature\n"],
+  [
+    "items/spec-template/rules/item.json",
+    details("spec-template/rules", "Rules spec", "", []).replace(
+      '"targets": []',
+      '"targets": ["docs/RULES.md"]',
+    ),
+  ],
+  ["items/spec-template/rules/rules.md", "# Rules\n"],
 ];
 
 const kitJson = (id: string, name: string, items: [string, string, string][]) =>
@@ -128,7 +152,10 @@ export function createMockLibrary() {
     },
 
     create: () => pick(new Map(), new Map()),
-    choose: () => pick(new Map(EXISTING), new Map(EXISTING_KITS)),
+    choose: () => {
+      const more = localStorage.getItem(TEMPLATES_KEY) !== null ? TEMPLATES : [];
+      return pick(new Map([...EXISTING, ...more]), new Map(EXISTING_KITS));
+    },
 
     forget() {
       chosen = false;

@@ -464,22 +464,23 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
 
-**Creating them (M22 and M23).** The webview sends a template id, the id of a CSS framework, a root id, a folder and a name. Only one creation can run at a time.
+**Creating them (M22 to M24).** The webview sends a template id, the id of a CSS framework, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
 
 | Command | Purpose |
 |---|---|
-| `scaffold_templates()` | Each template's id, name, description and CSS frameworks |
-| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, and the files that DevLab changes. Changes nothing |
-| `scaffold_create(project)` | Checks everything again. If a tool is downloaded, asks in a native dialog and then checks once more. Runs the tool and moves the result into place. Returns the path, or the error and what is left. Sends `scaffold://output` for each line |
+| `scaffold_templates()` | Each template's id, name, description, CSS frameworks, and the basic files that DevLab can add |
+| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, and the files that DevLab changes or adds. Changes nothing |
+| `scaffold_create(project)` | Checks everything again. If a tool is downloaded, asks in a native dialog and then checks once more. Runs the tool and moves the result into place. Returns the path and which basic files came from the tool, or the error and what is left. Sends `scaffold://output` for each line |
 | `scaffold_cancel()` | Stops the tool and everything it started. `false` if nothing is being created |
 | `scaffold_reveal_leftover(id)` / `scaffold_trash_leftover(id)` | Shows what a failed creation left, or moves it to the Recycle Bin or Trash. Only takes ids of private folders |
 
 - `templates.rs` has the templates and their arguments, `steps.rs` decides what runs in which order, and `run.rs` runs it.
 - `npm.rs` has the npm tools, and `npm/` their lockfiles, which are part of the program. It installs a tool with `npm ci` in `new-projects/npm-tools`. `npx` isn't used (see the ADR).
 - `styles.rs` adds a CSS framework with exact edits, if the tool can't.
+- `basics.rs` adds the README, `.gitignore`, `.editorconfig` and license. Their texts are in `files/`.
 - `create.rs` checks names and folders, creates the private folder in `new-projects` in DevLab's local data, checks the result, and moves it into place.
 - `running.rs` starts a program and stops everything it started. Git uses it too.
-- The page is `features/new-project/`. It imports the new project with the same detection as a scan.
+- The page is `features/new-project/`. It imports the new project with the same detection as a scan. Then it shows the library's files with the same preview as kits (`ApplyView`). `core/kits/compose.ts` turns the choices into one kit, only in memory, and `features/library/newProject/` reads the library for the form. This adds no Rust commands for the library. The page only opens the new project after the preview is gone, because the preview asks before it's left.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

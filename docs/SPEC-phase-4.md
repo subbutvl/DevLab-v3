@@ -67,7 +67,24 @@ These apply to every milestone. Each one needs tests that try to break it.
 - **Tests:** CI needs no network. `cargo test creates_every_npm_project -- --ignored` downloads the tools and creates all 16 npm projects. Run it, and build the projects, after changing a tool's version or an edit.
 
 ## 5. AI kit and basic files (M24)
-A kit, a design system and an optional spec template from the library, applied as in ADR-0010. README, `.gitignore`, license and `.editorconfig`, which never replace a file that a tool created.
+**Basic files** are part of the form. Each template only offers the ones that its tool doesn't create. Rust has these lists, and checks them again:
+
+| Templates | Files that DevLab can add |
+|---|---|
+| .NET | README, `.gitignore`, `.editorconfig` and license |
+| React, Vue, Svelte, Next.js and Tauri | `.editorconfig` and license |
+| Angular | License |
+
+- **Choices:** all are on at first, except the license. The README has the project's name, and a description if there is one. The description is only used there: DevLab reads the description of a project from its files, like for every other project. The license is none, MIT or Apache 2.0. MIT needs a name, and uses the current year. Apache 2.0 is the official text, unchanged. Choices are kept when another template is chosen.
+- **Writing:** Rust has the text of every file. The webview only sends the choices, the description and the name, as one line each, without hidden characters. The files are written in the private folder, so they are there when the project appears in its final folder.
+- **A file from the tool always stays.** If one is already there when DevLab writes, it's kept. This also counts names that differ only in upper and lower case, any `readme.*`, and `license.*`, `licence.*`, `copying.*` or `unlicense.*`. The message after creating the project says which files came from the tool.
+
+**From the library,** the form offers a kit, a design system and a spec template, each of them optional. Items and kits that aren't valid aren't offered.
+
+- **Together, they are one kit that is only in memory.** If the kit already has a file of an item, that file is only used once, at the kit's path. If two choices use the same path, or one needs a folder where the other has a file, the form says so, and the project can't be created. Problems within one kit are shown in the preview, as always.
+- **Where items go:** to their own target if they have only one file and a target. Otherwise, design systems go to `docs/specs/design-system/` and spec templates to `docs/specs/`. Kits can also write settings files there (ADR-0010).
+- **After the project was created and added to DevLab,** the preview of kits shows every file (SPEC-phase-3.md §6). Nothing is written before it's confirmed there. "Skip and open the project" leaves them all out. If the library can't be used any more, the page says that the project was created, and that nothing was added.
+- **Tracking:** files from an item that isn't part of the kit have the item's id as their `kit` in `.devlab/kit.json`, such as `design-system/acme`. Only ids have a `/`, so they can't be taken for a kit. The AI Context tab doesn't call them kits.
 
 ## 6. Git, opening, and acceptance (M25)
 A new repository without hooks or templates, a first commit that the user confirms, and opening the project in the editor. Then the acceptance pass.

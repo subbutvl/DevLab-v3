@@ -13,8 +13,9 @@ import { queryKeys } from "@/lib/queryKeys";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function useKits() {
+export function useKits(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.library.kits,
     queryFn: async () => {
       const { kits, incomplete } = await listKits();
