@@ -39,7 +39,9 @@ test("creates a project after its plan is confirmed, and opens it", async ({ pag
   await openForm(page, { scaffoldSlow: "1500" });
   await name(page).fill("my-app");
   await folder(page).fill("apps\\web/");
-  await page.getByRole("radio", { name: "Mock app" }).check();
+  const app = page.getByRole("radio", { name: "Mock app", exact: true });
+  await expect(app).toHaveAccessibleDescription("An app for tests");
+  await app.check();
   await next(page).click();
 
   await expect(question(page)).toContainText("Create my-app?");

@@ -162,13 +162,17 @@ export function NewProjectForm(props: NewProjectFormProps) {
                 name={`${id}-template`}
                 className="mt-0.5 accent-primary outline-none"
                 checked={fields.template === value}
+                // Without the description, which would be read twice.
+                aria-labelledby={`${id}-${value}-label`}
                 aria-describedby={`${id}-${value}`}
                 onChange={() => {
                   change({ template: value });
                 }}
               />
               <span className="flex min-w-0 flex-col">
-                <span className="text-body">{label}</span>
+                <span id={`${id}-${value}-label`} className="text-body">
+                  {label}
+                </span>
                 <span id={`${id}-${value}`} className="text-caption text-muted-foreground">
                   {description}
                 </span>
