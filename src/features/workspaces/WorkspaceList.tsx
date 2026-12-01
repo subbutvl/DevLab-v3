@@ -53,7 +53,8 @@ export function WorkspaceList({ collapsed }: WorkspaceListProps) {
     <button
       type="button"
       aria-current={allSelected ? "true" : undefined}
-      aria-label={`All projects ${String(total)} projects`}
+      // Otherwise, its name is the text that can be seen.
+      aria-label={collapsed ? `All projects ${String(total)} projects` : undefined}
       onClick={() => {
         select(ALL_PROJECTS);
       }}
@@ -67,7 +68,10 @@ export function WorkspaceList({ collapsed }: WorkspaceListProps) {
       {collapsed ? null : (
         <>
           <span className="flex-1 text-left">All projects</span>
-          <span className="mr-6 text-micro text-muted-foreground tabular-nums">{total}</span>
+          <span className="mr-6 text-micro text-muted-foreground tabular-nums">
+            {total}
+            <span className="sr-only"> projects</span>
+          </span>
         </>
       )}
     </button>
