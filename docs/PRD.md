@@ -92,15 +92,21 @@ Detailed spec: [SPEC-phase-5.md](SPEC-phase-5.md).
 A visual way to choose the stack of a new project. It replaces the template list of Phase 4, and creates projects with the same safety rules ([ADR-0011](decisions/0011-running-scaffolding-tools.md)).
 
 1. Cards in categories, with a summary of the choices, and a preview of the files and commands before anything is created. It starts with the templates of Phase 4.
-2. Choices that don't work together can't be chosen together, and DevLab says why. It only offers combinations that were really created and built.
+2. Choices that don't work together can't be chosen together, and DevLab says why. It only offers combinations that were really created. They were also built, or have a note with a tested fix (M30).
 3. Presets, and later the user's own.
 4. More choices, added one by one:
-   - Code tools: ESLint, Prettier, Biome and Zod (M29). Later shadcn/ui.
+   - Code tools: ESLint, Prettier, Biome and Zod (M29).
+   - Package managers: npm, pnpm and Yarn (M30).
+   - UI libraries: Material UI, shadcn/ui, Chakra UI and Mantine.
+   - Desktop and mobile: Electron with React, and .NET MAUI. Flutter later.
+   - TanStack Start, Astro, and full-stack Next.js and Astro.
+   - Add-ons and sign-in: PWA, AI SDK, dotenv and Clerk.
+   - Design system and AI tools, when the user has sent the options.
    - Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file.
    - Sign-in for the new project with Better Auth, and more options for .NET.
    - Mobile apps with Expo (M28).
 
-Not at first: payments and hosted services (they need accounts and secret keys), Cloudflare Workers, and Convex.
+Not at first: payments and hosted services, except Clerk with placeholders for its keys (they need accounts and secret keys), Cloudflare Workers, and Convex.
 
 ## Phase 6 — GitHub and library sync (post-v1)
 - GitHub sign-in with the device flow; token stored in the OS keychain. No token is pasted into DevLab.

@@ -464,12 +464,12 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
 
-**Creating them (M22 to M29).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
+**Creating them (M22 to M30).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
 
 | Command | Purpose |
 |---|---|
-| `scaffold_catalog()` | Categories, choices with their rules and basic files, presets, and the tested sets with their short commands and files |
-| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, the files that DevLab changes, creates or adds, and if the project can have its own repository. Changes nothing |
+| `scaffold_catalog()` | Categories with their "No …" cards, choices with their rules and basic files, presets, notes, and the tested sets with their short commands and files |
+| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, the files that DevLab changes, creates or adds, the notes, and if the project can have its own repository. Changes nothing |
 | `scaffold_create(project)` | Checks everything again. If a tool or template is downloaded, asks in a native dialog and then checks once more. Runs the tool or copies the template, and moves the result into place. Returns the path and which basic files came from the tool, or the error and what is left. Sends `scaffold://output` for each line |
 | `scaffold_cancel()` | Stops the tool and everything it started. `false` if nothing is being created |
 | `scaffold_reveal_leftover(id)` / `scaffold_trash_leftover(id)` | Shows what a failed creation left, or moves it to the Recycle Bin or Trash. Only takes ids of private folders |
@@ -479,6 +479,8 @@ The last two only work in projects, never in the library. The preview isn't part
 - `npm.rs` has the npm tools and template packages, and `npm/` their lockfiles, which are part of the program. It installs them with `npm ci` in `new-projects/npm-tools`. `npx` isn't used (see the ADR).
 - `expo.rs` copies a template package ([ADR-0013](decisions/0013-template-packages.md)). No code from it runs. Before that, `check_template` in `npm.rs` makes sure that npm installed nothing else.
 - `code_tools.rs` has the add-ons for web projects: ESLint, Prettier and Zod. Their new files are in `files/code-tools/`. It also says which projects can have Biome, which `create-next-app` sets up.
+- `package_managers.rs` has the edits for pnpm and Yarn, which come last. DevLab never starts either of them. For projects with pnpm, it also has another `.prettierignore`.
+- `notes.rs` has the notes: known problems with their tested fixes, and what is needed (ADR-0012 §4). They don't change what is created.
 - `edits.rs` makes exact edits, can put in the project's name, and creates the add-ons' new files. It checks everything before it writes anything, and never replaces a file. `styles.rs` has the ones that add a CSS framework if the tool can't, and `expo.rs` the ones for Expo.
 - `basics.rs` adds the README, `.gitignore`, `.editorconfig` and license. Their texts are in `files/`.
 - `create.rs` checks names and folders, creates the private folder in `new-projects` in DevLab's local data, checks the result, and moves it into place.
@@ -487,7 +489,7 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Git and the editor (M25).** `git_init(project)` creates a repository in a project that isn't in one. It needs no trust, because nothing in the project runs or changes. It refuses scan roots, and folders that contain one. `core/git/firstCommit.ts` decides what the first commit has, and the page shows it before anything is staged. Staging and committing use the existing commands, which need a trusted repository. `useCommitCheck` checks for secrets, as in the library. `NewProjectSteps.tsx` has the order of the steps.
 
-**Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. `preview.ts` finds the tested set of a selection, and turns its files into a tree. Rust has the catalog (`scaffold/catalog.rs`), and checks every selection again with the same rules, and then against the tested sets. The screen is in `features/new-project/`: `StackChoices`, `StackSummary` and `StackPreview`.
+**Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. `preview.ts` finds the tested set of a selection, and turns its files into a tree. `notes.ts` finds the notes of a selection, for the page. The confirmation shows the ones from Rust's plan. A "No …" card has no id: it's the `none` of its category, and only clears it. Rust has the catalog (`scaffold/catalog.rs`), and checks every selection again with the same rules, and then against the tested sets. The screen is in `features/new-project/`: `StackChoices`, `StackSummary`, `StackPreview` and `StackNotes`.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

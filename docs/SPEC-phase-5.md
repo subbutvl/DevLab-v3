@@ -5,7 +5,7 @@
 Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md), [ADR-0012](decisions/0012-stack-builder.md) and [ADR-0013](decisions/0013-template-packages.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 5
-GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services. Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
+GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.4). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
 
 ---
 
@@ -102,12 +102,47 @@ A new category, "Code tools". It's optional, and several can be chosen. They're 
   - **The first run had three failures:** for two sets with Biome, `npm run lint` failed because of the line ends. After that was fixed, all sets were created again. Only `package.json` in these two was different, and both passed. One build couldn't reach Google Fonts, and passed when it was built again.
 - **Limits:** new Next.js projects need the internet to build, because the template uses fonts from Google. That isn't new. No project was started in a browser. The code tools were only tested with the code of the templates.
 
-### 5.3 Later
-These are added one by one. The order is decided together with the user, and each one gets its own milestone or more.
+### 5.3 Notes, "No …" cards and package managers (M30)
+**Notes** (ADR-0012 §4) are in Rust, in `scaffold/notes.rs`. A note belongs to a list of choices, and is shown if all of them are chosen. It has a title, what happens, and how to fix it if it can be fixed. The page shows them below "Your choices" and in the preview. The confirmation shows the ones from Rust's plan. A Rust test checks that each one belongs to at least one tested set.
+
+| Choice | Note |
+|---|---|
+| Expo | The type check finds three errors in the template. The note has the fix: create `expo-env.d.ts`, and make a small change to a type. Exactly these steps were tried on a new copy, where the type check passed and the web bundle was built |
+| Next.js | Building needs the internet, because the template uses fonts from Google |
+| Yarn | Only Yarn 1.22 was tested |
+
+**"No …" cards:** a category can have one for choosing nothing: "No CSS framework", "No code tools", and "npm" as the default package manager. It isn't a choice with an id. It's pressed if nothing else in its category is chosen, and clicking it removes those choices. Rust gets the same request as before. A category without other choices isn't shown at all, such as API, database, ORM and payments for now.
+
+**Package managers:** pnpm and Yarn, for React, Next.js, Tauri and Expo. All other npm projects use npm for now. DevLab still uses npm for its own downloads, and never starts pnpm or Yarn.
+- **An edit adds `packageManager`** to `package.json` with the exact version that was tested (pnpm 11.25.0 or Yarn 1.22.22). What happens if another version is installed wasn't tested.
+- `create-next-app --use-pnpm` isn't used, because it starts pnpm to find its version. DevLab makes the edit for all projects.
+- **Tauri** runs two commands from `tauri.conf.json`, which would still use npm, so DevLab changes them. In Expo's README, it changes the commands that use npm.
+- **pnpm 11 stops an install if it blocked an install script.** None of the packages in the seven projects of the first trial has one. A planted package was found by the same check.
+- **Prettier would format `pnpm-lock.yaml`,** but not `yarn.lock`. So pnpm projects with Prettier get their own `.prettierignore`.
+- **DevLab shows the package manager of a new project** from `packageManager`, because there's no lockfile yet. A lockfile still comes first.
+- **Tested with 163 sets,** 66 of them new: React and Next.js with every style and all their code tools, Tauri, and both Expo templates, each with pnpm and Yarn. All were created again with DevLab's code. The 97 older ones were exactly the same as in M29, with 2126 files.
+  - **Every new project:** its packages were installed without install scripts. Then it was built: the web part for Tauri, the Android and iOS bundles for Expo, and also the web bundle for the default Expo template. Lint, formatting and Zod were checked if the project has them, except `expo lint`, which would first install ESLint. Nothing after the install changed the lockfile, not even formatting. No package in the pnpm projects has an install script.
+  - **The first run had three failures:** three Next.js projects couldn't connect to Google Fonts during the build. There were short network problems during that run, but not at exactly the same times. Their first results were kept, and each one passed when it was installed and built again. The other 63 passed the first time. No other install was repeated.
+- **Limits:** only these two versions were tested, and only on Windows. No app was started, Tauri's own build wasn't run, and not every command in the READMEs was run.
+
+### 5.4 Later
+The user sent this list on 2026-12-02, "along with your recommendations". These come first, in this order. React, desktop and mobile projects are tested with the most combinations, because the user creates them most. Each milestone can be split. What doesn't work is put on hold here, with its reason.
+
+| M | Choices |
+|---|---|
+| M31 | UI libraries for React: Material UI, shadcn/ui, Chakra UI and Mantine. More can come later |
+| M32 | Desktop and mobile: Electron with React, and .NET MAUI. Code tools and libraries for Tauri and Expo, if they work |
+| M33 | TanStack Start, full-stack Next.js, Astro and full-stack Astro |
+| M34 | PWA, AI SDK, dotenv and Clerk. Only placeholders for keys (ADR-0012 §7) |
+| M35 | Express with Node.js, and "No web front end" |
+
+- **On hold:** Flutter (the user wants it later, and it isn't installed on the development computer), and payments. The categories "Design system" and "AI tools" wait for the user's list.
+- **Only "No …" on the list, so not shown yet:** API, database, ORM, database setup and payments.
+
+After that, the other recommendations come one by one, if they're safe:
 
 | Choices | What has to be solved first |
 |---|---|
-| UI: shadcn/ui | It normally uses its own command, which isn't allowed (ADR-0012 §5) |
 | Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file | How projects with a backend and a frontend are laid out, and packages that need install scripts or generated code |
 | Better Auth, and more options for .NET | It needs a database, and a secret that DevLab never creates |
 | The user's own presets | Where they are stored, and what happens when a choice changes |
@@ -127,4 +162,5 @@ These are added one by one. The order is decided together with the user, and eac
 | M27 | The new screen with today's templates, the catalog, and the check in Rust. Then a pause |
 | M28 | Expo with two templates, ADR-0013, and recognizing Expo projects |
 | M29 | Code tools: ESLint, Prettier, Biome and Zod |
-| M30+ | The choices in §5.3, one by one |
+| M30 | Notes for known problems, "No …" cards, and pnpm and Yarn |
+| M31+ | The choices in §5.4, in that order |
