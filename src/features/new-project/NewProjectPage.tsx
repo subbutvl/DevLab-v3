@@ -88,6 +88,7 @@ export function NewProjectPage() {
             folder: "",
             workspaceId: firstWorkspace.id,
             template: templates.data[0]?.id ?? "",
+            style: null,
           }
         }
         onCreate={(project, next) => {

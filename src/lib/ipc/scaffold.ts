@@ -12,6 +12,8 @@ const templateSchema = z.object({
   id: z.string(),
   label: z.string(),
   description: z.string(),
+  /** The CSS frameworks to choose from, with "none" first. Empty if there's no choice. */
+  styles: z.array(z.object({ id: z.string(), label: z.string() })),
 });
 
 export type ProjectTemplate = z.infer<typeof templateSchema>;
@@ -22,6 +24,8 @@ export function listTemplates(): Promise<ProjectTemplate[]> {
 
 export interface NewProject {
   template: string;
+  /** One of the template's styles, or null if it has none. */
+  style: string | null;
   rootId: string;
   /** In the scan root, with `/`. "" is the root itself. */
   folder: string;
@@ -31,9 +35,14 @@ export interface NewProject {
 const planSchema = z.object({
   /** Where the project goes. */
   path: z.string(),
-  /** The tool and its arguments, each on its own. */
-  command: z.array(z.string()),
-  version: z.string(),
+  /** Everything that runs, in this order: each program and its arguments. */
+  commands: z.array(z.array(z.string())),
+  /** The tool and its version. */
+  tool: z.string(),
+  /** What is downloaded first. Rust asks in a native dialog before that. */
+  download: z.object({ name: z.string(), packages: z.number() }).nullable(),
+  /** Files that DevLab changes after the tool, to add the chosen style. */
+  changes: z.array(z.string()),
 });
 
 export type ProjectPlan = z.infer<typeof planSchema>;

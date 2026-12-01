@@ -159,7 +159,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - It focuses itself when clicked, because WebKit on macOS doesn't do that.
 
 ### New project
-- A form of up to 672 px. Names, folders and paths are in mono. Templates are radio buttons in two columns, each with a name and description in a border, which is darker for the chosen one. "Continue…" is the primary button.
+- A form of up to 672 px. Names, folders and paths are in mono. Templates are radio buttons in two columns, each with a name and description in a border, which is darker for the chosen one. If the template has a choice of CSS frameworks, a list below the templates shows it. If something is downloaded, the confirmation's button is "Create…", because a native question follows. "Continue…" is the primary button.
 - While a project is created, a line says what happens, with Cancel next to it. The output below it is a log in mono, at most 320 px high, which scrolls on its own. A problem is shown in a `destructive` box above the output, with what is left and what can be done.
 
 ### Tools for new projects

@@ -19,8 +19,8 @@ export function NewProjectsSection() {
             Tools for new projects
           </h2>
           <p className="text-small text-muted-foreground">
-            DevLab uses these to create projects, but not all of them yet. Checking doesn&apos;t
-            download, install or change anything.
+            DevLab uses these for new projects, but Git isn&apos;t used for them yet. Checking
+            doesn&apos;t download, install or change anything.
           </p>
         </div>
         <Button
