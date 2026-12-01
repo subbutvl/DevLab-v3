@@ -1,3 +1,4 @@
+import { isItemSource } from "@/core/kits/compose";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Download, FolderTree, KeyRound, Unlink } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -123,7 +124,8 @@ export function TrackedPane({ project, item, onUpdate }: TrackedPaneProps) {
           <strong className="font-medium">{label}.</strong> {hint}
         </p>
         <p className="truncate text-caption text-muted-foreground">
-          From {file.itemId}/{file.file} · kit {file.kit}
+          From {file.itemId}/{file.file}
+          {isItemSource(file.kit) ? "" : ` · kit ${file.kit}`}
           {file.sourceCommit ? ` · commit ${shortHash(file.sourceCommit)}` : ""}
         </p>
       </div>

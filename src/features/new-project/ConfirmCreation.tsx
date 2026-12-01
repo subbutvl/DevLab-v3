@@ -7,13 +7,15 @@ export interface ConfirmCreationProps {
   project: NewProject;
   template: ProjectTemplate;
   plan: ProjectPlan;
+  /** What is shown afterwards, before it's applied. Null if nothing was chosen. */
+  fromLibrary: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
 
 /** Everything that runs and is written. Rust asks again before a download. */
 export function ConfirmCreation(props: ConfirmCreationProps) {
-  const { project, template, plan, onConfirm, onClose } = props;
+  const { project, template, plan, fromLibrary, onConfirm, onClose } = props;
   const style = template.styles.find((item) => item.id === project.style);
   const { download } = plan;
 
@@ -44,6 +46,18 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
         The tool works in a private folder. Then DevLab copies the new project into place. Nothing
         is replaced, and the project&apos;s dependencies aren&apos;t installed.
       </p>
+      {plan.adds.length > 0 ? (
+        <p>
+          DevLab also adds <span className="font-mono">{plan.adds.join(", ")}</span>, except the
+          ones that the tool creates.
+        </p>
+      ) : null}
+      {fromLibrary !== null ? (
+        <p>
+          Afterwards, DevLab shows every file from “{fromLibrary}”. Nothing from the library is
+          written before you confirm it there.
+        </p>
+      ) : null}
       {plan.changes.length > 0 ? (
         <>
           <p>Before it&apos;s copied, DevLab changes these files in it, to add {style?.label}:</p>

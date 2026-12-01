@@ -1,10 +1,11 @@
-//! Creating projects (SPEC-phase-4.md §3 and §4, ADR-0011). The webview sends ids, a name and a
+//! Creating projects (SPEC-phase-4.md §3 to §5, ADR-0011). The webview sends ids, a name and a
 //! folder in a scan root, but never a program, an argument or an absolute path.
 
 use super::blocking;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch;
 use crate::library::LibraryStore;
+use crate::scaffold::basics::Basics;
 use crate::scaffold::create::{self, Workspace};
 use crate::scaffold::steps::{self, Download, Tool};
 use crate::scaffold::styles;
@@ -75,6 +76,7 @@ pub struct NewProject {
     /// In the scan root, with `/`. "" is the root itself.
     folder: String,
     name: String,
+    basics: Basics,
 }
 
 /// What would happen, for the confirmation.
@@ -90,6 +92,8 @@ pub struct Plan {
     download: Option<Download>,
     /// Files that DevLab changes after the tool, to add a CSS framework.
     changes: Vec<&'static str>,
+    /// Basic files that DevLab adds, unless the tool creates them.
+    adds: Vec<&'static str>,
 }
 
 /// Something that a failed creation left in DevLab's own data.
@@ -103,6 +107,8 @@ pub struct Leftover {
 pub struct Outcome {
     /// The new project, or None if it wasn't created.
     path: Option<PathBuf>,
+    /// Chosen basic files that the tool already created, so they weren't added.
+    kept: Vec<&'static str>,
     error: Option<AppError>,
     leftover: Option<Leftover>,
 }
@@ -130,6 +136,7 @@ struct Checked {
 
 async fn check(app: &AppHandle, project: &NewProject) -> AppResult<Checked> {
     let choice = templates::find(&project.template, project.style.as_deref())?;
+    project.basics.check(choice.basics())?;
     let (handle, request) = (app.clone(), project.clone());
     let target = blocking(move || target(&handle, &request)).await?;
     let mut forbidden = app.state::<RootsStore>().allowed_paths()?;
@@ -174,6 +181,12 @@ pub async fn scaffold_plan(app: AppHandle, project: NewProject) -> AppResult<Pla
         tool: checked.tool.label(),
         download: checked.tool.download(),
         changes: checked.choice.changed_files(),
+        adds: project
+            .basics
+            .chosen()
+            .iter()
+            .map(|basic| basic.file())
+            .collect(),
         commands: checked.commands,
     })
 }
@@ -215,9 +228,10 @@ pub async fn scaffold_create(
     let workspace = Arc::new(workspace);
     let result = create_in(&app, &guard, &project, &checked, &workspace).await;
     let error = match result {
-        Ok(path) => {
+        Ok((path, kept)) => {
             return Ok(Outcome {
                 path: Some(path),
+                kept,
                 error: None,
                 leftover: None,
             })
@@ -232,6 +246,7 @@ pub async fn scaffold_create(
     });
     Ok(Outcome {
         path: None,
+        kept: Vec::new(),
         error: Some(error),
         leftover: left.await?,
     })
@@ -243,7 +258,7 @@ async fn create_in(
     project: &NewProject,
     checked: &Checked,
     workspace: &Arc<Workspace>,
-) -> AppResult<PathBuf> {
+) -> AppResult<(PathBuf, Vec<&'static str>)> {
     let Checked {
         choice, base, tool, ..
     } = checked;
@@ -258,16 +273,20 @@ async fn create_in(
 
     let (handle, request) = (app.clone(), project.clone());
     let workspace = Arc::clone(workspace);
-    let edits = choice.edits();
+    let choice = *choice;
     blocking(move || {
-        // First, so that no edit can follow a link. Then again, with the edits.
+        // First, so that nothing below can follow a link. Then again, with the changes.
         create::check_result(&workspace, &request.name)?;
-        styles::apply(&workspace.dir.join(&request.name), edits)?;
+        let dir = workspace.dir.join(&request.name);
+        styles::apply(&dir, choice.edits())?;
+        let kept = request
+            .basics
+            .write(&dir, &request.name, choice.gitignore())?;
         let created = create::check_result(&workspace, &request.name)?;
         // Again: the tool can have taken minutes.
         let target = target(&handle, &request)?;
         create::place(&workspace, &request.name, &created, &target)?;
-        Ok(target)
+        Ok((target, kept))
     })
     .await
 }
@@ -319,6 +338,7 @@ mod tests {
     fn the_request_has_no_program_or_arguments() {
         let request: NewProject = serde_json::from_str(
             r#"{"template":"dotnet-console","rootId":"r","folder":"","name":"app",
+                "basics":{"readme":null,"gitignore":false,"editorconfig":false,"license":null},
                 "program":"evil.exe","args":["-x"],"path":"C:\\evil"}"#,
         )
         .unwrap();

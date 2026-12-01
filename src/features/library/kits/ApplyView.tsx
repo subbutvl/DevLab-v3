@@ -15,6 +15,8 @@ export interface ApplyViewProps {
   library: LibraryState;
   /** Otherwise, the user chooses one. */
   project?: Project;
+  /** Where `onClose` goes. */
+  backLabel?: string;
   onClose: () => void;
 }
 
@@ -22,7 +24,8 @@ export interface ApplyViewProps {
  * Shows what applying a kit or updates would do, after choosing a project if needed
  * (SPEC-phase-3.md §6 and §7).
  */
-export function ApplyView({ source, library, project: fixed, onClose }: ApplyViewProps) {
+export function ApplyView(props: ApplyViewProps) {
+  const { source, library, project: fixed, backLabel, onClose } = props;
   // As they were at the start: a refresh must not change what is being confirmed.
   const [{ kit, isUpdate, ...rest }] = useState(source);
   const [project, setProject] = useState<Project | null>(fixed ?? null);
@@ -46,7 +49,7 @@ export function ApplyView({ source, library, project: fixed, onClose }: ApplyVie
           }}
         >
           <ArrowLeft aria-hidden />
-          {isUpdate ? "Back to AI Context" : "Back to kits"}
+          {backLabel ?? (isUpdate ? "Back to AI Context" : "Back to kits")}
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-small font-medium">
           {project && !isUpdate ? `${title} to ${project.name}` : title}
@@ -95,7 +98,7 @@ export function ApplyView({ source, library, project: fixed, onClose }: ApplyVie
   );
 }
 
-interface PreviewProps extends ApplyViewProps {
+interface PreviewProps extends Omit<ApplyViewProps, "backLabel"> {
   project: Project;
   onWorkChange: (work: ApplyWork) => void;
   /** Asks first if something would be lost. */

@@ -1,6 +1,7 @@
 import { detectProject, scanFilters } from "@/core/scanning/pipeline";
 import { getDb } from "@/db";
 import { importProjects, listProjects } from "@/db/projects";
+import type { Project } from "@/core/types";
 import { loadPreferences } from "@/db/settings";
 import { withFolderErrors } from "@/lib/ipc/activityIO";
 import { inspectProject } from "@/lib/ipc/project";
@@ -13,10 +14,10 @@ export interface CreatedProject {
 }
 
 /**
- * Detects and imports a new project, the same way as a scan. Returns its id. Trying again
+ * Detects and imports a new project, the same way as a scan. Returns it. Trying again
  * after an error is safe, because a known path is skipped.
  */
-export async function importCreated(project: CreatedProject): Promise<string> {
+export async function importCreated(project: CreatedProject): Promise<Project> {
   const { path, rootId, workspaceId } = project;
   const db = await getDb();
   const { ignorePatterns } = await loadPreferences(db);
@@ -27,5 +28,5 @@ export async function importCreated(project: CreatedProject): Promise<string> {
   await importProjects(db, [{ draft, workspaceId }], new Date().toISOString());
   const imported = (await listProjects(db)).find((item) => item.path === draft.path);
   if (!imported) throw new Error("DevLab couldn't find the new project in its list.");
-  return imported.id;
+  return imported;
 }

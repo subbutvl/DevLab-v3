@@ -2,6 +2,7 @@
 //! providers that knows specific stacks: the webview must not choose what runs, so Rust
 //! has the list of tools.
 
+pub mod basics;
 pub mod create;
 pub mod npm;
 pub mod run;

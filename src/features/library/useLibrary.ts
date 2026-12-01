@@ -25,8 +25,9 @@ export function useLibraryState() {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function useItems() {
+export function useItems(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.library.items,
     queryFn: async () => {
       const { items, incomplete } = await listItems();

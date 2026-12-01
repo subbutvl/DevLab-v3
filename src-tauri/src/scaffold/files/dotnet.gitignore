@@ -1,0 +1,24 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+
+# Packages and test results
+*.nupkg
+*.snupkg
+TestResults/
+coverage/
+
+# Editors and systems
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+.env.*
+!.env.example

@@ -1,5 +1,6 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { z } from "zod";
+import { BASIC_FILES, type Basics } from "@/core/projects/basics";
 import { call } from "./call";
 import { appErrorSchema } from "./errors";
 
@@ -14,6 +15,8 @@ const templateSchema = z.object({
   description: z.string(),
   /** The CSS frameworks to choose from, with "none" first. Empty if there's no choice. */
   styles: z.array(z.object({ id: z.string(), label: z.string() })),
+  /** The basic files that its tool doesn't create, so DevLab can add them. */
+  basics: z.array(z.enum(BASIC_FILES)),
 });
 
 export type ProjectTemplate = z.infer<typeof templateSchema>;
@@ -30,6 +33,7 @@ export interface NewProject {
   /** In the scan root, with `/`. "" is the root itself. */
   folder: string;
   name: string;
+  basics: Basics;
 }
 
 const planSchema = z.object({
@@ -43,6 +47,8 @@ const planSchema = z.object({
   download: z.object({ name: z.string(), packages: z.number() }).nullable(),
   /** Files that DevLab changes after the tool, to add the chosen style. */
   changes: z.array(z.string()),
+  /** Basic files that DevLab adds, unless the tool creates them. */
+  adds: z.array(z.string()),
 });
 
 export type ProjectPlan = z.infer<typeof planSchema>;
@@ -59,6 +65,8 @@ export type Leftover = z.infer<typeof leftoverSchema>;
 const outcomeSchema = z.object({
   /** The new project, or null if it wasn't created. */
   path: z.string().nullable(),
+  /** Chosen basic files that the tool already created, so they weren't added. */
+  kept: z.array(z.string()),
   error: appErrorSchema.nullable(),
   /** What a failed creation left in DevLab's own data. */
   leftover: leftoverSchema.nullable(),

@@ -1,6 +1,7 @@
 //! What DevLab can create (SPEC-phase-4.md §3 and §4). The webview only sends ids from
 //! these lists, so it can't choose a program or an argument.
 
+use super::basics::{self, Basic};
 use super::npm::{Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE};
 use super::styles::{self, Edit, Style, STYLES};
 use crate::error::{AppError, AppResult};
@@ -13,6 +14,8 @@ pub struct Template {
     pub description: &'static str,
     /// The CSS frameworks to choose from, with "none" first. Empty if there's no choice.
     pub styles: &'static [Style],
+    /// The basic files that its tool doesn't create, so DevLab can add them.
+    pub basics: &'static [Basic],
     #[serde(skip)]
     kind: Kind,
 }
@@ -28,6 +31,18 @@ enum Kind {
     Tauri,
 }
 
+/// The `dotnet` templates have none of them.
+const ALL_BASICS: &[Basic] = &[
+    Basic::Readme,
+    Basic::Gitignore,
+    Basic::Editorconfig,
+    Basic::License,
+];
+/// The npm tools create a README and a `.gitignore`.
+const NPM_BASICS: &[Basic] = &[Basic::Editorconfig, Basic::License];
+/// The Angular CLI also creates an `.editorconfig`.
+const ANGULAR_BASICS: &[Basic] = &[Basic::License];
+
 const fn dotnet(
     id: &'static str,
     label: &'static str,
@@ -39,6 +54,7 @@ const fn dotnet(
         label,
         description,
         styles: &[],
+        basics: ALL_BASICS,
         kind: Kind::Dotnet(short_name),
     }
 }
@@ -54,6 +70,11 @@ const fn web(
         label,
         description,
         styles: STYLES,
+        basics: if matches!(kind, Kind::Angular) {
+            ANGULAR_BASICS
+        } else {
+            NPM_BASICS
+        },
         kind,
     }
 }
@@ -94,6 +115,7 @@ pub const TEMPLATES: &[Template] = &[
         label: "Tauri with React",
         description: "A desktop app. Building it needs Rust",
         styles: &[],
+        basics: NPM_BASICS,
         kind: Kind::Tauri,
     },
     dotnet(
@@ -236,6 +258,19 @@ impl Choice {
             ],
         };
         args.into_iter().map(str::to_string).collect()
+    }
+
+    /// The basic files that DevLab can add.
+    pub fn basics(&self) -> &'static [Basic] {
+        self.template.basics
+    }
+
+    /// The text of the `.gitignore`, if DevLab can add one.
+    pub fn gitignore(&self) -> &'static str {
+        match self.template.kind {
+            Kind::Dotnet(_) => basics::DOTNET_GITIGNORE,
+            _ => "",
+        }
     }
 
     /// What DevLab changes after the tool, to add a CSS framework that the tool doesn't.

@@ -81,6 +81,17 @@ fn npm_tools_never_install_ask_or_use_git() {
 }
 
 #[test]
+fn a_gitignore_has_a_text_wherever_it_can_be_added() {
+    for template in TEMPLATES {
+        let style = template.styles.first().map(|style| style.id);
+        let choice = find(template.id, style).unwrap();
+        let offered = choice.basics().contains(&Basic::Gitignore);
+        assert_eq!(offered, !choice.gitignore().is_empty(), "{}", template.id);
+        assert!(choice.basics().contains(&Basic::License), "{}", template.id);
+    }
+}
+
+#[test]
 fn lists_the_files_that_devlab_changes() {
     let files = |id, style| find(id, style).unwrap().changed_files();
     assert_eq!(
