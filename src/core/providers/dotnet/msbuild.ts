@@ -39,6 +39,12 @@ function attribute(tag: string, name: string): string | null {
   return value === undefined ? null : decode(value);
 }
 
+/** Null if it's a formula: only MSBuild can work that out. */
+function plainName(xml: string): string | null {
+  const name = element(xml, "AssemblyName");
+  return name !== null && /[$@%]\(/.test(name) ? null : name;
+}
+
 function isTrue(value: string | null): boolean {
   return value?.toLowerCase() === "true";
 }
@@ -64,7 +70,7 @@ export function parseMsBuildProject(text: string): MsBuildProject {
     sdk: attribute(projectTag, "Sdk") ?? (sdkElement ? attribute(sdkElement, "Name") : null),
     targetFramework: element(xml, "TargetFramework") ?? element(xml, "TargetFrameworks"),
     outputType: element(xml, "OutputType"),
-    assemblyName: element(xml, "AssemblyName"),
+    assemblyName: plainName(xml),
     useMaui: isTrue(element(xml, "UseMaui")),
     useWpf: isTrue(element(xml, "UseWPF")),
     useWindowsForms: isTrue(element(xml, "UseWindowsForms")),

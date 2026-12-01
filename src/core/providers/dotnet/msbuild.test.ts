@@ -53,6 +53,15 @@ describe("parseMsBuildProject", () => {
     ]);
   });
 
+  // As in the Blazor template of .NET SDK 11. Only MSBuild can work these out.
+  it("ignores assembly names that are formulas", () => {
+    for (const name of ["$(AssemblyName.Replace(' ', '_'))", "Acme.$(Suffix)", "@(Names)"]) {
+      const found = project(`<AssemblyName>${name}</AssemblyName>`);
+      expect(found.assemblyName).toBeNull();
+    }
+    expect(project("<AssemblyName>Cash$ (Co)</AssemblyName>").assemblyName).toBe("Cash$ (Co)");
+  });
+
   it("ignores commented-out settings", () => {
     expect(project("<!-- <OutputType>Exe</OutputType> -->").outputType).toBeNull();
   });
