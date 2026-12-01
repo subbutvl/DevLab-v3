@@ -60,7 +60,8 @@ describe("fixtures (SPEC-phase-1.md §7)", () => {
         root: "",
         framework: "Expo",
         language: "TypeScript",
-        packageManager: "npm",
+        // From package.json, because there's no lockfile.
+        packageManager: "yarn",
       },
     ]);
     expect(draft.description).toBe("A small Expo app for testing.");
@@ -77,6 +78,7 @@ describe("fixtures (SPEC-phase-1.md §7)", () => {
         root: "",
         framework: "Next.js",
         language: "JavaScript",
+        // The lockfile comes before "yarn" in package.json.
         packageManager: "pnpm",
       },
     ]);

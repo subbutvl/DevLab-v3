@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { z } from "zod";
+import { notesFor } from "@/core/stack/notes";
 import { findSet } from "@/core/stack/preview";
 
 /** Creating projects in the browser build. New ones are like the mock project "web-app". */
@@ -27,7 +28,7 @@ const basicsSchema = z.object({
 const ALL_BASICS = ["readme", "gitignore", "editorconfig", "license"];
 
 const category = (id: string, label: string, required: boolean) => {
-  return { id, label, multiple: false, required };
+  return { id, label, multiple: false, required, none: null };
 };
 const choice = (id: string, label: string, description: string, basics: string[], group = "") => {
   const base = group !== "";
@@ -61,8 +62,17 @@ const WEB_FILES = ["README.md", "package.json", "src/app.ts", "src/mock.css"];
 const CATALOG = {
   categories: [
     category("base", "Project", true),
-    category("style", "Style", false),
-    { ...category("tools", "Tools", false), multiple: true },
+    {
+      ...category("style", "Style", false),
+      none: { label: "No style", description: "Only the template's own style" },
+    },
+    {
+      ...category("tools", "Tools", false),
+      multiple: true,
+      none: { label: "No tools", description: "Only the template's own tools" },
+    },
+    // Without choices, so it isn't shown.
+    { ...category("empty", "Empty", false), none: { label: "No empty", description: "Hidden" } },
   ],
   choices: [
     choice("mock-api", "Mock API", "An API for tests", ALL_BASICS, "Servers"),
@@ -82,6 +92,20 @@ const CATALOG = {
     { id: "styled", label: "Styled web", choices: ["mock-web", "mock-css"] },
     { id: "server", label: "Server", choices: ["mock-api"] },
     { id: "old", label: "Old preset", choices: ["mock-api", "mock-css"] },
+  ],
+  notes: [
+    {
+      choices: ["mock-phone"],
+      title: "The mock check finds an error",
+      text: "It comes from the mock template.",
+      fix: ["Open <b>app.json</b>.", "Remove the last line."],
+    },
+    {
+      choices: ["mock-web", "mock-css"],
+      title: "Mock CSS needs the internet",
+      text: "It's downloaded when the project is built.",
+      fix: [],
+    },
   ],
   // "Mock paint" follows the rules, but wasn't tested.
   sets: [
@@ -140,6 +164,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
     const bases = CATALOG.choices.filter((item) => item.category === "base");
     const template = bases.find(({ id }) => choices.includes(id))?.id ?? "";
     const { changes, adds: creates } = tested;
+    const notes = notesFor(CATALOG.notes, choices);
     const style = choices.includes("mock-css") ? "mock-css" : "none";
     const path = `${parent}/${text("name")}`;
     const basics = basicsSchema.parse(fields.get("basics"));
@@ -149,14 +174,14 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       ...(basics.editorconfig ? [".editorconfig"] : []),
       ...(basics.license === null ? [] : ["LICENSE"]),
     ];
-    return { template, style, name: text("name"), path, basics, adds, changes, creates };
+    return { template, style, name: text("name"), path, basics, adds, changes, creates, notes };
   };
 
   return {
     catalog: () => CATALOG,
 
     plan(value: unknown) {
-      const { template, name, path, adds, changes, creates } = read(value);
+      const { template, name, path, adds, changes, creates, notes } = read(value);
       const git = localStorage.getItem(GIT_KEY) ?? "available";
       const tool = "/mock/Program Files/tool";
       if (name === "mock-forbidden") {
@@ -169,6 +194,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
           creates,
           changes,
           git,
+          notes,
           commands: [[tool, "install", "--ignore-scripts"]],
           tool: "mock-template 7.8.9 with Mock tool 1.2.3",
           download: { name: "mock-template 7.8.9", packages: 1, runs: false },
@@ -185,6 +211,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
           creates,
           adds,
           git,
+          notes,
         };
       }
       return {
@@ -193,6 +220,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
         creates,
         changes,
         git,
+        notes,
         commands: [
           // As long as the real ones.
           [

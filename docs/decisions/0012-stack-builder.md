@@ -21,6 +21,13 @@ Phase 4 creates projects from ten templates. Some have a choice of CSS framework
    - The sets of M27 were created before Phase 5. The npm ones were built in M23, and the .NET ones in M27, because they had only been created before.
    - If a package needs its install script to build, the add-on isn't offered until there is a safe and tested way.
    - Runtime behavior, such as using a real database, is only tested if the milestone says so.
+   - **Known problems can have a note** (M30). Before, every set had to build. Now a set with a problem that the user can fix can also be offered, if:
+     - DevLab can create it, and its packages can be installed,
+     - its note says what happens and how to fix it, and exactly that fix was tried and works,
+     - and it isn't against a safety rule, and doesn't break DevLab or existing projects.
+
+     If DevLab can fix a problem safely, it does that instead of showing a note. Without a fix that works, the set is put on hold. Rust still only creates sets on its list. Notes can also say what is needed, such as the internet.
+   - **Notes are shown before anything is created:** with the choices, in the preview and in the confirmation. Rust has their text. The ones in the confirmation come from Rust's plan, so they don't depend on what the page chooses to show.
 5. **Add-ons don't run programs.** Rust has the text of every new file. Changes to files that a tool created are exact edits, which have to match exactly once (ADR-0011, M23). All of them are checked before the first one is written, together with the names of the new files (M29). If one doesn't match, or a new file's name is taken, nothing is created.
    - If the official tool has an option for the same thing, DevLab uses that instead of an add-on. For example, `create-next-app` sets up Biome, so no add-on has to replace ESLint.
    - An add-on never replaces a file from a tool or from another add-on. Two add-ons that change the same part of a file need their own test together.

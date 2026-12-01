@@ -10,6 +10,7 @@ use crate::scaffold::basics::Basics;
 use crate::scaffold::catalog::{self, Catalog};
 use crate::scaffold::create::{self, Workspace};
 use crate::scaffold::edits;
+use crate::scaffold::notes::{self, Note};
 use crate::scaffold::steps::{Download, Question, Tool};
 use crate::scaffold::templates::Choice;
 use crate::security::roots::RootsStore;
@@ -108,6 +109,8 @@ pub struct Plan {
     /// Basic files that DevLab adds, unless the tool creates them.
     adds: Vec<&'static str>,
     git: GitState,
+    /// Known problems and what is needed, to read before it's created.
+    notes: Vec<&'static Note>,
 }
 
 /// Something that a failed creation left in DevLab's own data.
@@ -205,6 +208,7 @@ pub async fn scaffold_plan(app: AppHandle, project: NewProject) -> AppResult<Pla
     };
     Ok(Plan {
         git,
+        notes: notes::for_choices(&project.choices),
         path: checked.target,
         tool: checked.tool.label(),
         download: checked.tool.download(),

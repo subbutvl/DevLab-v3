@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogProblems, type StackCatalog, type StackChoice } from "./catalog";
-import { choiceState, selectionProblems, toggleChoice } from "./selection";
+import { choiceState, chosenIn, clearCategory, selectionProblems, toggleChoice } from "./selection";
 
 // No real stacks: the rules have to work for any catalog.
 const choice = (id: string, category: string, rules: Partial<StackChoice> = {}): StackChoice => ({
@@ -230,5 +230,22 @@ describe("catalogProblems", () => {
 
   it("finds a required category without choices", () => {
     expect(problems([])).toEqual(["Category base is required, but has no choices."]);
+  });
+});
+
+describe("choosing nothing", () => {
+  it("finds what is chosen in a category", () => {
+    expect(chosenIn(CATALOG, ["web", "login", "checker"], "extras")).toEqual(["login", "checker"]);
+    expect(chosenIn(CATALOG, ["web", "login"], "store")).toEqual([]);
+    expect(chosenIn(CATALOG, ["unknown"], "extras")).toEqual([]);
+  });
+
+  it("removes only that category's choices, and adds nothing", () => {
+    const selected = ["web", "login", "table", "checker"];
+    expect(clearCategory(CATALOG, selected, "extras")).toEqual(["web", "table"]);
+    // A choice that needs it stays, and its problem is shown.
+    expect(clearCategory(CATALOG, selected, "store")).toEqual(["web", "login", "checker"]);
+    expect(clearCategory(CATALOG, selected, "access")).toEqual(selected);
+    expect(clearCategory(CATALOG, ["unknown", "login"], "extras")).toEqual(["unknown"]);
   });
 });

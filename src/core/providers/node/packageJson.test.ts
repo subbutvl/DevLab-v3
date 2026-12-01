@@ -1,7 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { dependenciesOf, detectFramework, hasWorkspaces, parsePackageJson } from "./packageJson";
+import {
+  declaredManager,
+  dependenciesOf,
+  detectFramework,
+  hasWorkspaces,
+  parsePackageJson,
+} from "./packageJson";
 
 const deps = (...names: string[]) => names.map((name) => ({ name, version: "1", dev: false }));
+
+describe("declaredManager", () => {
+  it.each([
+    ["pnpm@11.25.0", "pnpm"],
+    ["yarn@1.22.22+sha512.abc", "yarn"],
+    ["npm@11.19.0", "npm"],
+    ["pnpm", "pnpm"],
+    ["other@1.0.0", null],
+    ["", null],
+    ["@scope/pnpm@1", null],
+    [undefined, null],
+    [5, null],
+  ])("%j → %s", (value, manager) => {
+    const pkg = parsePackageJson(JSON.stringify({ name: "x", packageManager: value }));
+    expect(pkg && declaredManager(pkg)).toBe(manager);
+  });
+});
 
 describe("detectFramework (first match wins)", () => {
   it.each([

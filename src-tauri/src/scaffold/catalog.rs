@@ -4,6 +4,8 @@
 
 use super::basics::Basic;
 use super::code_tools::{self, CodeTool};
+use super::notes::{Note, NOTES};
+use super::package_managers::{self, PackageManager};
 use super::styles::{self, STYLES};
 use super::templates::{self, Choice as Template, TEMPLATES};
 use crate::error::{AppError, AppResult};
@@ -15,6 +17,7 @@ use std::sync::LazyLock;
 const BASE: &str = "base";
 const CSS: &str = "css";
 const TOOLS: &str = "code-tools";
+const MANAGER: &str = "package-manager";
 
 /// In the commands of a preview, instead of the project's name. It's no valid name.
 const NAME: &str = "{name}";
@@ -33,6 +36,16 @@ pub struct Category {
     pub label: &'static str,
     pub multiple: bool,
     pub required: bool,
+    /// How to show that nothing is chosen. It isn't a choice, so it has no id, and it never
+    /// changes a request.
+    pub none: Option<Nothing>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Nothing {
+    pub label: &'static str,
+    pub description: &'static str,
 }
 
 /// At least one of them has to be chosen.
@@ -105,6 +118,7 @@ pub struct Catalog {
     pub choices: Vec<Choice>,
     pub presets: Vec<Preset>,
     pub sets: Vec<TestedSet>,
+    pub notes: Vec<Note>,
 }
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(build);
@@ -120,18 +134,37 @@ fn build() -> Catalog {
             label: "Project",
             multiple: false,
             required: true,
+            none: None,
         },
         Category {
             id: CSS,
             label: "CSS framework",
             multiple: false,
             required: false,
+            none: Some(Nothing {
+                label: "No CSS framework",
+                description: "Only the template's own CSS",
+            }),
         },
         Category {
             id: TOOLS,
             label: "Code tools",
             multiple: true,
             required: false,
+            none: Some(Nothing {
+                label: "No code tools",
+                description: "Only the ones that the template has",
+            }),
+        },
+        Category {
+            id: MANAGER,
+            label: "Package manager",
+            multiple: false,
+            required: false,
+            none: Some(Nothing {
+                label: "npm",
+                description: "The default for projects that use Node.js",
+            }),
         },
     ];
     let bases = TEMPLATES.iter().map(|template| Choice {
@@ -180,11 +213,26 @@ fn build() -> Catalog {
             Vec::new()
         },
     });
+    let managers = package_managers::ALL.into_iter().map(|manager| Choice {
+        id: manager.id(),
+        category: MANAGER,
+        group: "",
+        label: manager.label(),
+        description: manager.description(),
+        icon: None,
+        basics: &[],
+        needs: vec![needs_base(manager.label(), "", |template| {
+            template.package_managers().is_some()
+        })],
+        conflicts: Vec::new(),
+    });
+    let choices = bases.chain(frameworks).chain(tools).chain(managers);
     Catalog {
         categories,
-        choices: bases.chain(frameworks).chain(tools).collect(),
+        choices: choices.collect(),
         presets: presets(),
         sets: tested_sets(),
+        notes: NOTES.to_vec(),
     }
 }
 
@@ -228,18 +276,23 @@ fn presets() -> Vec<Preset> {
 /// with DevLab's own code. Those with an npm tool were also built, but only the web part of
 /// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100. The ones for Expo were
 /// created and bundled in M28, and the ones with code tools were created and built in M29.
+/// In M30, those with pnpm or Yarn were created and built, or bundled for Expo.
 ///
 /// A set with an npm tool is only on the list if its files are in `PROJECT_FILES`. So a new
 /// choice isn't offered just because the rules allow it.
 fn tested_sets() -> Vec<TestedSet> {
     let mut sets = Vec::new();
+    let managers = package_managers::ALL.into_iter().map(Some);
+    let managers: Vec<_> = std::iter::once(None).chain(managers).collect();
     for template in TEMPLATES {
-        if template.styles.is_empty() {
-            sets.extend(tested_set(template.id, None, Vec::new()));
-        }
-        for style in template.styles {
-            for tools in combinations() {
-                sets.extend(tested_set(template.id, Some(style.id), tools));
+        for manager in &managers {
+            if template.styles.is_empty() {
+                sets.extend(tested_set(template.id, None, Vec::new(), *manager));
+            }
+            for style in template.styles {
+                for tools in combinations() {
+                    sets.extend(tested_set(template.id, Some(style.id), tools, *manager));
+                }
             }
         }
     }
@@ -263,11 +316,14 @@ fn tested_set(
     base: &'static str,
     style: Option<&'static str>,
     tools: Vec<CodeTool>,
+    manager: Option<PackageManager>,
 ) -> Option<TestedSet> {
     let mut choices = vec![base];
     choices.extend(style.filter(|style| *style != styles::NONE));
     choices.extend(tools.iter().map(|tool| tool.id()));
+    choices.extend(manager.map(PackageManager::id));
     let template = templates::find(base, style).ok()?.with_tools(tools).ok()?;
+    let template = template.with_manager(manager).ok()?;
     let files = PROJECT_FILES.get(&choices.join("+")).cloned();
     if template.package().is_some() && files.is_none() {
         return None;
@@ -387,7 +443,12 @@ fn resolve_in(catalog: &Catalog, selected: &[String]) -> AppResult<Template> {
         .into_iter()
         .filter(|tool| set.choices.contains(&tool.id()))
         .collect();
-    templates::find(base, style)?.with_tools(tools)
+    let manager = package_managers::ALL
+        .into_iter()
+        .find(|manager| set.choices.contains(&manager.id()));
+    templates::find(base, style)?
+        .with_tools(tools)?
+        .with_manager(manager)
 }
 
 #[cfg(test)]

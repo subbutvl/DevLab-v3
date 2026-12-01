@@ -5,8 +5,8 @@ fn ids(choices: &[&str]) -> Vec<String> {
     choices.iter().map(|id| (*id).to_string()).collect()
 }
 
-/// Every subset with up to six choices. A valid one has at most five: the project, its CSS
-/// framework, and three code tools, because Biome can't be combined with two of them.
+/// Every subset with up to six choices. A valid one has at most five. ESLint isn't possible
+/// in projects with another package manager, and Biome not together with Prettier.
 fn small_selections() -> Vec<Vec<String>> {
     let all: Vec<_> = catalog().choices.iter().map(|choice| choice.id).collect();
     let mut selections = vec![Vec::new()];
@@ -43,7 +43,11 @@ fn the_rules_allow_exactly_the_tested_sets() {
     assert_eq!(allowed, tested);
     // Three CSS choices each, with the code tools: 4 for React, 8 for Vue and Svelte, 4 for
     // Angular and 6 for Next.js. Then Tauri, two for Expo, and four for .NET.
-    assert_eq!(tested.len(), 3 * (4 + 8 + 8 + 4 + 6) + 1 + 2 + 4);
+    let with_npm = 3 * (4 + 8 + 8 + 4 + 6) + 1 + 2 + 4;
+    // pnpm and Yarn, for React, Next.js, Tauri and Expo.
+    let with_others = 2 * (3 * (4 + 6) + 1 + 2);
+    assert_eq!(tested.len(), with_npm + with_others);
+    assert_eq!((with_npm, with_others), (97, 66));
     assert_eq!(catalog().sets.len(), tested.len());
     assert_eq!(allowed.iter().map(BTreeSet::len).max(), Some(5));
 }
@@ -80,9 +84,49 @@ fn every_set_is_the_same_project_as_before() {
         let mut tools = code_tools::ALL.iter();
         tools.any(|tool| set.choices.contains(&tool.id()))
     };
-    let others = catalog().sets.iter().filter(with_tools).count();
-    assert_eq!(seen + others, catalog().sets.len());
-    assert_eq!((seen, others), (22, 75));
+    let with_manager = |set: &&TestedSet| {
+        let mut managers = package_managers::ALL.iter();
+        managers.any(|manager| set.choices.contains(&manager.id()))
+    };
+    let (managers, npm): (Vec<_>, Vec<_>) = catalog().sets.iter().partition(with_manager);
+    let others = npm.iter().filter(|set| with_tools(set)).count();
+    assert_eq!((seen, others, managers.len()), (22, 75, 66));
+    assert_eq!(seen + others + managers.len(), catalog().sets.len());
+}
+
+#[test]
+fn the_package_manager_comes_from_the_choices() {
+    for manager in package_managers::ALL {
+        let choice = resolve(&ids(&[manager.id(), "zod", "react"])).unwrap();
+        let plain = resolve(&ids(&["react", "zod"])).unwrap();
+        assert_eq!(choice.edits().len(), plain.edits().len() + 1);
+        assert_eq!(choice.args("my-app"), plain.args("my-app"));
+    }
+    let tauri = resolve(&ids(&["tauri-react", "pnpm"])).unwrap();
+    assert_eq!(
+        tauri.changed_files(),
+        ["package.json", "src-tauri/tauri.conf.json"]
+    );
+}
+
+/// The card for "nothing" is only shown. Rust doesn't know it as a choice.
+#[test]
+fn nothing_is_not_a_choice() {
+    let labels: Vec<_> = catalog()
+        .categories
+        .iter()
+        .filter_map(|category| category.none.as_ref().map(|none| none.label))
+        .collect();
+    assert_eq!(labels, ["No CSS framework", "No code tools", "npm"]);
+    for category in &catalog().categories {
+        // A required one always needs a real choice, and an empty one isn't shown.
+        assert!(!(category.required && category.none.is_some()));
+        let mut choices = catalog().choices.iter();
+        assert!(choices.any(|choice| choice.category == category.id));
+    }
+    for id in ["npm", "none", "No CSS framework"] {
+        assert!(resolve(&ids(&["react", id])).is_err(), "{id}");
+    }
 }
 
 #[test]
@@ -108,12 +152,15 @@ fn code_tools_come_from_the_choices() {
 fn an_npm_set_without_its_files_is_not_tested() {
     // Vue doesn't have Biome, and there are no files for it.
     let tools = vec![CodeTool::Biome];
-    assert!(tested_set("vue", Some(styles::NONE), tools).is_none());
+    assert!(tested_set("vue", Some(styles::NONE), tools, None).is_none());
     // Both work with Next.js alone, but there's no list for them together.
     let tools = vec![CodeTool::Prettier, CodeTool::Biome];
     let next = templates::find("nextjs", Some(styles::NONE)).unwrap();
     assert!(next.with_tools(tools.clone()).is_ok());
-    assert!(tested_set("nextjs", Some(styles::NONE), tools).is_none());
+    assert!(tested_set("nextjs", Some(styles::NONE), tools, None).is_none());
+    // Vue can only have npm.
+    let pnpm = Some(PackageManager::Pnpm);
+    assert!(tested_set("vue", Some(styles::NONE), Vec::new(), pnpm).is_none());
 }
 
 #[test]
@@ -129,6 +176,14 @@ fn refuses_everything_else() {
         &["react", "tailwind", "tailwind"],
         &["tauri-react", "tailwind"],
         &["dotnet-console", "bootstrap"],
+        &["react", "pnpm", "yarn"],
+        &["react", "pnpm", "pnpm"],
+        &["vue", "pnpm"],
+        &["svelte", "yarn"],
+        &["angular", "pnpm"],
+        &["dotnet-webapi", "pnpm"],
+        &["pnpm"],
+        &["react", "pnpm@11.25.0"],
         &["react", "eslint"],
         &["nextjs", "eslint"],
         &["angular", "prettier"],
@@ -184,6 +239,10 @@ fn says_why_a_choice_is_refused() {
         reason(&["expo", "zod"]),
         "Zod needs React, Vue, Svelte, Angular or Next.js."
     );
+    assert_eq!(
+        reason(&["vue", "pnpm"]),
+        "pnpm needs React, Next.js, Tauri with React, Expo or Expo (blank)."
+    );
 }
 
 fn choice(id: &'static str, category: &'static str) -> Choice {
@@ -207,6 +266,7 @@ fn example() -> Catalog {
         label: id,
         multiple,
         required,
+        none: None,
     };
     let needs = |any_of: &[&'static str], reason: &str| Needs {
         any_of: any_of.to_vec(),
@@ -248,6 +308,7 @@ fn example() -> Catalog {
         ],
         presets: Vec::new(),
         sets: Vec::new(),
+        notes: Vec::new(),
     }
 }
 

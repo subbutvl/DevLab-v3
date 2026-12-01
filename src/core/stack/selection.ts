@@ -67,6 +67,26 @@ export type ChoiceState =
   /** Every reason, each one once. */
   | { kind: "blocked"; reasons: string[] };
 
+/** The chosen ids of a category, in the order of the selection. */
+export function chosenIn(
+  { choices }: StackCatalog,
+  selected: readonly string[],
+  category: string,
+): string[] {
+  const own = choices.filter((choice) => choice.category === category).map(({ id }) => id);
+  return selected.filter((id) => own.includes(id));
+}
+
+/** For a card such as "No CSS framework", which isn't a choice itself. */
+export function clearCategory(
+  catalog: StackCatalog,
+  selected: readonly string[],
+  category: string,
+): string[] {
+  const removed = chosenIn(catalog, selected, category);
+  return selected.filter((id) => !removed.includes(id));
+}
+
 /** What stays if `choice` is added. Only its own category can be affected. */
 function keptWith(
   choice: StackChoice,

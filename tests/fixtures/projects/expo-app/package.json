@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "A small Expo app for testing.",
   "main": "index.ts",
+  "packageManager": "yarn@1.22.22",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android"

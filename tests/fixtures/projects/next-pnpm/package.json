@@ -2,6 +2,7 @@
   "name": "next-pnpm",
   "version": "1.2.3",
   "description": "A Next.js site",
+  "packageManager": "yarn@1.22.22",
   "scripts": {
     "dev": "next dev"
   },
