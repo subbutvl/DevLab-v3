@@ -49,6 +49,8 @@ const planSchema = z.object({
   changes: z.array(z.string()),
   /** Basic files that DevLab adds, unless the tool creates them. */
   adds: z.array(z.string()),
+  /** Whether it can get its own repository. */
+  git: z.enum(["available", "inRepository", "missing"]),
 });
 
 export type ProjectPlan = z.infer<typeof planSchema>;

@@ -1,11 +1,12 @@
 //! The Git tab (SPEC-phase-2.md §4). Reading needs no trust, because it runs nothing from
 //! the repository. Writing does: see `crate::git::write`.
 
-use super::work_dir;
+use super::{project_dir, work_dir};
 use crate::error::{AppError, AppResult};
 use crate::git::changes::{self, Changes, Diff};
 use crate::git::history::{self, CommitInfo, LogPage, Start};
 use crate::git::write::{self, WriteLocks};
+use crate::security::roots::RootsStore;
 use crate::security::trusted::{self, Trusted, TrustedRepos};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -95,6 +96,15 @@ pub async fn git_commit_diff(
 ) -> AppResult<Diff> {
     let dir = repo_dir(&app, &project)?;
     history::diff(&dir, &hash, &path, original.as_deref()).await
+}
+
+/// Turns a project that isn't in a repository into one. Confirm it first. It needs no
+/// trust, because nothing from the project runs. Not for the library.
+#[tauri::command]
+pub async fn git_init(app: AppHandle, project: String) -> AppResult<()> {
+    let roots = app.state::<RootsStore>().allowed_paths()?;
+    let dir = project_dir(&project, &roots)?;
+    crate::git::init_project(&dir, &roots).await
 }
 
 #[tauri::command]

@@ -158,8 +158,10 @@ export function installMockIpc(): void {
   const files = createMockFiles(MOCK_FILES);
   const git = createMockGit();
   const libraryGit = createMockGit({ library: true });
+  /** New projects, by their path. */
+  const freshGit = new Map<string, ReturnType<typeof createMockGit>>();
   const repo = (args: Record<string, unknown>) =>
-    args["project"] === LIBRARY_PROJECT ? libraryGit : git;
+    args["project"] === LIBRARY_PROJECT ? libraryGit : (freshGit.get(str(args, "project")) ?? git);
   const desktop = createMockDesktop();
   const library = createMockLibrary();
   const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
@@ -237,6 +239,18 @@ export function installMockIpc(): void {
             typeof original === "string" ? original : null,
             true,
           );
+        }
+        case "git_init": {
+          const path = str(args, "project");
+          if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
+          if (localStorage.getItem("devlab.mock.gitInitFails") !== null) {
+            rejectWith("GIT_FAILED", "Git couldn't set up the folder.");
+          }
+          if (freshGit.has(path))
+            rejectWith("CONFLICT", "This folder is already a git repository.");
+          freshGit.set(path, createMockGit({ fresh: true }));
+          sessionStorage.setItem("devlab.mock.gitInit", path);
+          return null;
         }
         case "git_stage":
           return repo(args).stage(str(args, "project"), strings(args, "paths"));

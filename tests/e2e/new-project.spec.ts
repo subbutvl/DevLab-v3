@@ -18,6 +18,9 @@ async function openForm(page: Page, switches: Record<string, string> = {}) {
   await page.getByRole("button", { name: "Import 2 projects" }).click();
   await page.getByRole("button", { name: "New project…" }).click();
   await expect(name(page)).toBeFocused();
+  // Tested in new-project-git.spec.ts.
+  await page.getByRole("checkbox", { name: "Create a Git repository" }).click();
+  await name(page).focus();
 }
 
 const name = (page: Page) => page.getByLabel("Name", { exact: true });
@@ -152,6 +155,16 @@ test("a long confirmation fits in the smallest window", async ({ page }) => {
   await expect(changes).toBeInViewport({ ratio: 1 });
 });
 
+test("only the form scrolls, not the window", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await openForm(page);
+  await next(page).scrollIntoViewIfNeeded();
+  await expect(next(page)).toBeInViewport({ ratio: 1 });
+  const extra = "document.documentElement.scrollHeight - document.documentElement.clientHeight";
+  expect(await page.evaluate(extra)).toBe(0);
+  expect(await page.evaluate("window.scrollY")).toBe(0);
+});
+
 test("shows problems with the name and the folder", async ({ page }) => {
   await openForm(page);
   for (const bad of ["My App", "--help", "a--b", "con", "../x", "a;b"]) {
@@ -268,7 +281,9 @@ test("needs a scan root", async ({ page }) => {
   await page.goto("/onboarding");
   await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
   await page.goto("/projects/new");
-  await expect(page.getByText("Add a scan root first")).toBeVisible();
+  // Like a click, this waits until the page has loaded. That can take more than the 5 s of
+  // `expect` on a busy computer. If it never loads, the test still fails.
+  await page.getByText("Add a scan root first").waitFor();
   await page.getByRole("button", { name: "Open scan roots" }).click();
   await expect(page.getByRole("link", { name: "Scan roots" })).toBeVisible();
 });

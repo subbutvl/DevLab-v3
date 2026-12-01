@@ -14,6 +14,9 @@ const NO_DOWNLOAD_KEY = "devlab.mock.scaffoldNoDownload";
 /** Set in localStorage: the tool unexpectedly creates a README. */
 const KEPT_KEY = "devlab.mock.scaffoldKept";
 
+/** Set in localStorage: "inRepository" or "missing", so there can't be a repository. */
+const GIT_KEY = "devlab.mock.scaffoldGit";
+
 const basicsSchema = z.object({
   readme: z.string().nullable(),
   gitignore: z.boolean(),
@@ -98,14 +101,16 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
 
     plan(value: unknown) {
       const { template, style, name, path, adds } = read(value);
+      const git = localStorage.getItem(GIT_KEY) ?? "available";
       const tool = "/mock/Program Files/tool";
       if (template !== "mock-web") {
         const commands = [[tool, "new", template, "--name", name]];
-        return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [], adds };
+        return { path, commands, tool: "Mock tool 1.2.3", download: null, changes: [], adds, git };
       }
       return {
         path,
         adds,
+        git,
         commands: [
           // As long as the real ones.
           [

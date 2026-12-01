@@ -158,10 +158,7 @@ pub fn check_new(folder: &Path, forbidden: &[PathBuf]) -> AppResult<PathBuf> {
             ));
         }
     }
-    let in_repository = folder
-        .ancestors()
-        .any(|parent| fs::symlink_metadata(parent.join(".git")).is_ok());
-    if in_repository {
+    if crate::git::in_repository(&folder) {
         return Err(AppError::invalid_input(
             "This folder is in a git repository. Choose one outside of it.",
         ));

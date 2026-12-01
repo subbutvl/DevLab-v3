@@ -5,12 +5,13 @@ import { ApplyView, LibraryLoading, useLibraryState, type ApplySource } from "@/
 export interface KitStepProps {
   project: Project;
   source: ApplySource;
-  /** Opens the project, also if nothing was applied. */
+  skipLabel: string;
+  /** The next step, also if nothing was applied. */
   onDone: () => void;
 }
 
 /** The project exists already. This shows the chosen files before any of them is written. */
-export function KitStep({ project, source, onDone }: KitStepProps) {
+export function KitStep({ project, source, skipLabel, onDone }: KitStepProps) {
   const library = useLibraryState();
 
   if (library.data && !library.data.problem) {
@@ -19,7 +20,7 @@ export function KitStep({ project, source, onDone }: KitStepProps) {
         source={source}
         library={library.data}
         project={project}
-        backLabel="Skip and open the project"
+        backLabel={skipLabel}
         onClose={onDone}
       />
     );
@@ -38,7 +39,7 @@ export function KitStep({ project, source, onDone }: KitStepProps) {
           Check again
         </Button>
         <Button variant="outline" size="sm" onClick={onDone}>
-          Open the project
+          Continue without it
         </Button>
       </div>
     </div>

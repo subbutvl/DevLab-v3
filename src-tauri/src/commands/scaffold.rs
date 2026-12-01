@@ -1,4 +1,4 @@
-//! Creating projects (SPEC-phase-4.md §3 to §5, ADR-0011). The webview sends ids, a name and a
+//! Creating projects (SPEC-phase-4.md §3 to §6, ADR-0011). The webview sends ids, a name and a
 //! folder in a scan root, but never a program, an argument or an absolute path.
 
 use super::blocking;
@@ -13,7 +13,7 @@ use crate::scaffold::templates::{self, Choice, Template, TEMPLATES};
 use crate::security::roots::RootsStore;
 use crate::trash::move_to_trash;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -79,6 +79,16 @@ pub struct NewProject {
     basics: Basics,
 }
 
+/// Whether the new project can get its own repository. It's only created if the user wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GitState {
+    Available,
+    /// The new folder would be in another repository.
+    InRepository,
+    Missing,
+}
+
 /// What would happen, for the confirmation.
 #[derive(Debug, Serialize)]
 pub struct Plan {
@@ -94,6 +104,7 @@ pub struct Plan {
     changes: Vec<&'static str>,
     /// Basic files that DevLab adds, unless the tool creates them.
     adds: Vec<&'static str>,
+    git: GitState,
 }
 
 /// Something that a failed creation left in DevLab's own data.
@@ -176,7 +187,18 @@ pub fn scaffold_templates() -> &'static [Template] {
 #[tauri::command]
 pub async fn scaffold_plan(app: AppHandle, project: NewProject) -> AppResult<Plan> {
     let checked = check(&app, &project).await?;
+    let parent = checked.target.parent().map(Path::to_path_buf);
+    let in_repository =
+        blocking(move || Ok(parent.is_none_or(|parent| crate::git::in_repository(&parent))));
+    let git = if in_repository.await? {
+        GitState::InRepository
+    } else if crate::git::version().await.is_none() {
+        GitState::Missing
+    } else {
+        GitState::Available
+    };
     Ok(Plan {
+        git,
         path: checked.target,
         tool: checked.tool.label(),
         download: checked.tool.download(),

@@ -30,7 +30,7 @@ function Sync({ library }: { library: LibraryState }) {
   const [view, setView] = useState<GitView>("changes");
   const refresh = useRefreshLibrary();
   const launcher = useLauncher({ remember: false });
-  const { check, question, answer } = useCommitCheck();
+  const { check, question, answer } = useCommitCheck(LIBRARY_PROJECT);
   const target = {
     id: LIBRARY_PROJECT,
     name: library.name,

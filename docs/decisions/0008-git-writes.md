@@ -39,6 +39,8 @@ But hooks and filters can do anything the user can do, and a repository may come
 11. **Stopping a write stops everything git started.** Stopping only `git.exe` let a cancelled push go through ([ARCHITECTURE.md](../ARCHITECTURE.md) → Stopping git). The `process-wrap` crate does this without `unsafe` code in DevLab.
 12. **Updating files can't be cancelled,** because stopping halfway would leave a mix of two versions. Only the network part of a pull can be.
 
+13. **`git init` needs no trust** (M25), because there are no hooks, filters or settings of the repository yet. It uses no templates, stages nothing and changes no file of the project. The user confirms it first. It's only for a folder in a scan root that isn't a scan root itself, doesn't contain one and isn't in a repository. Everything after that needs trust, as always.
+
 ## Consequences
 - The question is asked once for each repository, so people may stop reading it. It therefore only appears when they try to change something.
 - **Trust doesn't notice later changes.** After a pull, a hook folder inside the repository (such as `.husky/`) can contain different programs. Git in a terminal works the same way.

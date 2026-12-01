@@ -9,13 +9,25 @@ export interface ConfirmCreationProps {
   plan: ProjectPlan;
   /** What is shown afterwards, before it's applied. Null if nothing was chosen. */
   fromLibrary: string | null;
+  /** The user wants a repository. */
+  git: boolean;
+  /** The editor to open it in, or null. */
+  editor: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
 
+const GIT_TEXT = {
+  available:
+    "DevLab also creates a Git repository in it, without hooks, and shows the first commit. Nothing is committed before you confirm it there.",
+  inRepository:
+    "The folder is already in a Git repository, so DevLab doesn't create another one or commit anything.",
+  missing: "Git wasn't found, so DevLab doesn't create a Git repository.",
+};
+
 /** Everything that runs and is written. Rust asks again before a download. */
 export function ConfirmCreation(props: ConfirmCreationProps) {
-  const { project, template, plan, fromLibrary, onConfirm, onClose } = props;
+  const { project, template, plan, fromLibrary, git, editor, onConfirm, onClose } = props;
   const style = template.styles.find((item) => item.id === project.style);
   const { download } = plan;
 
@@ -58,6 +70,8 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
           written before you confirm it there.
         </p>
       ) : null}
+      {git ? <p>{GIT_TEXT[plan.git]}</p> : null}
+      {editor !== null ? <p>At the end, the project opens in {editor}.</p> : null}
       {plan.changes.length > 0 ? (
         <>
           <p>Before it&apos;s copied, DevLab changes these files in it, to add {style?.label}:</p>
