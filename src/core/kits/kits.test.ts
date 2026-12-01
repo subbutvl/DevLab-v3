@@ -185,7 +185,9 @@ describe("kits", () => {
     expect(validateKit({ ...fields, name: "ü".repeat(3) })).toBeNull(); // becomes "uuu"
     expect(validateKit({ ...fields, name: "日本" })).toContain("at least one letter");
     expect(validateKit({ ...fields, items: [] })).toBe("Add at least one file.");
-    expect(validateKit({ ...fields, items: [entry("package.json")] })).toBe("Some paths need to be fixed.");
+    expect(validateKit({ ...fields, items: [entry("package.json")] })).toBe(
+      "Some paths need to be fixed.",
+    );
   });
 
   it("doesn't allow the same path twice, or a file that is also a folder", () => {
