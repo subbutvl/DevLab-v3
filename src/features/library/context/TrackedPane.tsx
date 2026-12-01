@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { shortHash } from "@/core/git/history";
 import { canUpdate, type DriftFile, type TrackedTexts } from "@/core/kits/drift";
 import type { Project } from "@/core/types";
+import { TextFile } from "@/features/files";
 import { toastError } from "@/lib/utils/toast";
 import { SideBySide } from "../SideBySide";
 import { DRIFT_LABELS } from "./driftLabels";
@@ -162,19 +163,31 @@ function Versions({ path, texts }: { path: string; texts: TrackedTexts }) {
   if (problem !== null || local.kind === "problem" || library.kind === "problem") {
     return <EmptyState icon={CircleAlert} title="Can't be compared" hint={problem ?? "Refresh."} />;
   }
+  if (local.kind === "none") {
+    return (
+      <>
+        <p className="border-b px-3 py-1 text-caption text-muted-foreground">
+          In the library, with this project&apos;s details
+        </p>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <TextFile
+            file={path}
+            text={library.text}
+            view="source"
+            onChange={undefined}
+            onOpenFile={() => undefined} // only rendered Markdown has links
+          />
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="grid grid-cols-2 border-b text-caption text-muted-foreground">
-        <p className="border-r px-3 py-1">
-          {local.kind === "none" ? "Not in the project" : "Now in the project"}
-        </p>
+        <p className="border-r px-3 py-1">Now in the project</p>
         <p className="px-3 py-1">In the library, with this project&apos;s details</p>
       </div>
-      <SideBySide
-        left={local.kind === "none" ? "" : local.text}
-        right={library.text}
-        label={`Changes in ${path}`}
-      />
+      <SideBySide left={local.text} right={library.text} label={`Changes in ${path}`} />
     </>
   );
 }

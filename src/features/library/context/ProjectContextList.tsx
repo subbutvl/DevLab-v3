@@ -91,7 +91,7 @@ export function ProjectContextList({ rows, selected, onSelect }: ProjectContextL
                 role="gridcell"
                 className={cn(
                   "shrink-0 text-caption",
-                  state?.warn ? "text-amber-800 dark:text-amber-400" : "text-muted-foreground",
+                  state ? state.color : "text-muted-foreground",
                 )}
               >
                 {state
