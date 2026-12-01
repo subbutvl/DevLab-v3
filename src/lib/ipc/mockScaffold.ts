@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { z } from "zod";
+import { findSet } from "@/core/stack/preview";
 
 /** Creating projects in the browser build. New ones are like the mock project "web-app". */
 
@@ -25,10 +26,51 @@ const basicsSchema = z.object({
 });
 const ALL_BASICS = ["readme", "gitignore", "editorconfig", "license"];
 
-const STYLES = [
-  { id: "none", label: "No CSS framework" },
-  { id: "mock-css", label: "Mock CSS" },
-];
+const category = (id: string, label: string, required: boolean) => {
+  return { id, label, multiple: false, required };
+};
+const choice = (id: string, label: string, description: string, basics: string[], group = "") => {
+  const base = group !== "";
+  return {
+    id,
+    category: base ? "base" : "style",
+    group,
+    label,
+    description,
+    icon: id === "mock-web" ? "react" : null,
+    basics,
+    needs: base ? [] : [{ anyOf: ["mock-web"], reason: `${label} needs Mock web.` }],
+    conflicts: [],
+  };
+};
+const set = (choices: string[], files: string[] | null, changes: string[] = []) => {
+  const start = ["mock-tool", "new"];
+  return { choices, files, changes, commands: [[...start, "{name}", ...choices]] };
+};
+const WEB_FILES = ["README.md", "package.json", "src/app.ts", "src/mock.css"];
+
+const CATALOG = {
+  categories: [category("base", "Project", true), category("style", "Style", false)],
+  choices: [
+    choice("mock-api", "Mock API", "An API for tests", ALL_BASICS, "Servers"),
+    choice("mock-app", "Mock app", "An app for tests", [], "Apps"),
+    choice("mock-web", "Mock web", "Downloads its tool", ["license"], "Apps"),
+    choice("mock-css", "Mock CSS", "Styles for tests", []),
+    choice("mock-paint", "Mock paint", "Colors for tests", []),
+  ],
+  presets: [
+    { id: "styled", label: "Styled web", choices: ["mock-web", "mock-css"] },
+    { id: "server", label: "Server", choices: ["mock-api"] },
+    { id: "old", label: "Old preset", choices: ["mock-api", "mock-css"] },
+  ],
+  // "Mock paint" follows the rules, but wasn't tested.
+  sets: [
+    set(["mock-api"], null),
+    set(["mock-app"], ["app.txt"]),
+    set(["mock-web"], WEB_FILES),
+    set(["mock-web", "mock-css"], [...WEB_FILES, "mock.config"], ["mock.config", "src/mock.css"]),
+  ],
+};
 
 const LEFTOVER = {
   id: "6f1e2d3c-0000-4000-8000-000000000001",
@@ -56,13 +98,12 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       fail("CONFLICT", "There is already a file or folder with this name.");
     }
     const parent = folder === "" ? root : `${root}/${folder}`;
-    const style = z
-      .string()
-      .nullable()
-      .parse(fields.get("style") ?? null);
-    if ((text("template") === "mock-web") !== STYLES.some(({ id }) => id === style)) {
-      fail("INVALID_INPUT", "This template doesn't have this choice.");
+    const choices = z.array(z.string()).parse(fields.get("choices"));
+    if (findSet(CATALOG.sets, choices) === null) {
+      fail("INVALID_INPUT", "This combination wasn't tested, so DevLab doesn't create it.");
     }
+    const template = choices.find((id) => !["mock-css", "mock-paint"].includes(id)) ?? "";
+    const style = choices.includes("mock-css") ? "mock-css" : "none";
     const path = `${parent}/${text("name")}`;
     const basics = basicsSchema.parse(fields.get("basics"));
     const adds = [
@@ -71,33 +112,11 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
       ...(basics.editorconfig ? [".editorconfig"] : []),
       ...(basics.license === null ? [] : ["LICENSE"]),
     ];
-    return { template: text("template"), style, name: text("name"), path, basics, adds };
+    return { template, style, name: text("name"), path, basics, adds };
   };
 
   return {
-    templates: () => [
-      {
-        id: "mock-api",
-        label: "Mock API",
-        description: "An API for tests",
-        styles: [],
-        basics: ALL_BASICS,
-      },
-      {
-        id: "mock-app",
-        label: "Mock app",
-        description: "An app for tests",
-        styles: [],
-        basics: [],
-      },
-      {
-        id: "mock-web",
-        label: "Mock web",
-        description: "Downloads its tool",
-        styles: STYLES,
-        basics: ["license"],
-      },
-    ],
+    catalog: () => CATALOG,
 
     plan(value: unknown) {
       const { template, style, name, path, adds } = read(value);
@@ -134,7 +153,7 @@ export function createMockScaffold(rootPath: (id: string) => string | undefined)
         if (localStorage.getItem(NO_DOWNLOAD_KEY) !== null) {
           fail("CANCELLED", "Cancelled. Nothing was downloaded.");
         }
-        sessionStorage.setItem("devlab.mock.scaffoldStyle", String(style));
+        sessionStorage.setItem("devlab.mock.scaffoldStyle", style);
       }
       // Tests read what was asked for, and how often.
       const key = "devlab.mock.scaffoldCreated";

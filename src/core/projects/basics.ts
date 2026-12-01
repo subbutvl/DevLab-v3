@@ -66,6 +66,16 @@ export function basicsFor(
   };
 }
 
+/** The names of the chosen files, as Rust writes them. */
+export function chosenFiles({ readme, gitignore, editorconfig, license }: Basics): string[] {
+  return [
+    ...(readme === null ? [] : ["README.md"]),
+    ...(gitignore ? [".gitignore"] : []),
+    ...(editorconfig ? [".editorconfig"] : []),
+    ...(license === null ? [] : ["LICENSE"]),
+  ];
+}
+
 /** Returns an error message, or null. Text that isn't used doesn't count. */
 export function basicsProblem({ readme, license }: Basics): string | null {
   if (readme !== null && Array.from(readme).length > DESCRIPTION_MAX) {

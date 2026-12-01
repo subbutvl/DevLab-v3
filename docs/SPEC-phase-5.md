@@ -19,7 +19,7 @@ These apply to every milestone, with those of Phase 4. Each one needs tests that
 5. **Nothing changes silently.** If a choice isn't possible any more, DevLab says why, and the user decides.
 
 ## 2. Which choices work together (M26)
-`src/core/stack/` has the rules. It's pure TypeScript without specific stacks, and gets the catalog as data. Until M27, nothing in the app uses it.
+`src/core/stack/` has the rules. It's pure TypeScript without specific stacks, and gets the catalog as data. The new screen (M27) uses it.
 
 - **A catalog** has categories and choices. A category allows one choice or several, and can be required. A choice belongs to one category.
 - **"Needs":** at least one choice from a list, for example one of several databases. A choice can have several of these rules, and all of them have to be met.
@@ -30,14 +30,38 @@ These apply to every milestone, with those of Phase 4. Each one needs tests that
 - **If a change breaks another choice,** that choice stays and is shown as a problem with its reason. Nothing is removed or added for the user.
 - **A catalog can be wrong,** so it's checked too: ids that are there twice, choices in unknown categories, rules about unknown choices, rules that can never be met because all choices that are needed are in conflict, and a choice that conflicts with itself.
 
-The tested sets (ADR-0012 §4) and the check in Rust come with the catalog in M27. Both use the same examples in their tests.
+Rust checks a selection with the same rules, and then against the tested sets (§4). Its tests use the same example as those in TypeScript.
 
 ## 3. Also in M26
 - **The README is the last panel on a project's page.** Before, it moved Scripts and Dependencies down by 265 px when it had loaded, so a click at that moment missed them.
 - The phases have new numbers: GitHub is Phase 6, health Phase 7, and extras Phase 8.
 
 ## 4. The new screen (M27)
-Cards in categories, a summary of the choices that stays visible, presets, and a preview of the files and commands before anything is created. It replaces the template list, with all of today's templates and CSS frameworks. The catalog and the tested sets in Rust. No new stacks yet. Then a pause, so that the screen can be tried before more choices are added.
+It replaces the template list and the list of CSS frameworks. Everything else from Phase 4 works as before: basic files, the library, git and the editor. There are no new stacks yet. After M27 there is a pause, so that the screen can be tried before more choices are added.
+
+**The catalog** is in `src-tauri/src/scaffold/catalog.rs`, and the webview gets it with `scaffold_catalog`:
+
+| Category | Choices |
+|---|---|
+| Project (one) | Web: React, Vue, Svelte, Angular and Next.js. Desktop: Tauri with React. .NET: Web API, Blazor, console app and class library |
+| CSS framework (optional, one at most) | Tailwind CSS and Bootstrap. Both need one of the web projects |
+
+- **20 tested sets:** the five web projects with no CSS framework, Tailwind CSS or Bootstrap, and the other five projects. "No CSS framework" isn't a choice any more: it's what you get without one. The rules allow exactly these sets, and a Rust test checks that.
+  - All of them were created with DevLab's own code. The npm sets were built in M23 (for Tauri, only its web part), and the .NET sets in M27 with SDK 11.0.100.
+- **Presets:** web app (React and Tailwind CSS), website (Next.js and Tailwind CSS), desktop app (Tauri), and API with .NET. A preset replaces the choices. One that isn't valid can't be used, and says why.
+
+**The screen** has two columns that scroll on their own, so the window doesn't:
+- **On the left** are "Choose" and "Preview". "Choose" has the presets, the cards, and then the basic files, the library and "Afterwards". Nothing is chosen at first.
+- **On the right,** the name, the choices with their problems, and the location stay visible. "Continue…" is always at the bottom. It's dimmed if the project can't be created yet.
+- **A blocked card** shows every reason. It can have the focus, so that a screen reader can read them, but it can't be chosen. A choice that doesn't work any more stays, with its reason in the summary, and can be removed there. If only the tested sets are against a combination, the summary says that it wasn't tested.
+
+**The preview** comes with the catalog, so nothing runs or is created to show it:
+- **Commands** are in short: without paths, and with the exact version of npm tools and all options of the tool. A name that isn't valid is shown as `my-app`. The confirmation still shows exactly what runs.
+- **Files** are a tree of every file, and show what DevLab adds or changes. The lists for npm tools come from projects that were really created. The ignored test `creates_every_npm_project` compares them again. The files of .NET projects depend on the installed SDK, so only the ones that DevLab adds are listed. Files from the library and git aren't part of it.
+
+**In Rust,** `catalog::resolve` checks every request from the webview: unknown ids, ids that are there twice, the categories, the rules, and then the tested sets. `scaffold_plan` and `scaffold_create` only take ids (`choices`) instead of a template and a style. `scaffold_templates` is gone.
+
+**The same projects as before:** all 20 sets were created with the code before and after M27, and every file is the same. For each set, a Rust test also compares the tool's options, DevLab's edits and the basic files.
 
 ## 5. After M27
 These are added one by one. The order is decided after M27, and each one gets its own milestone or more.

@@ -18,6 +18,7 @@ Phase 4 creates projects from ten templates. Some have a choice of CSS framework
    - **Rust checks every request again** against the same rules, and refuses unknown ids, two choices in a category that allows one, and combinations that the rules don't allow.
 4. **Only tested combinations are offered.** Rules alone don't show that a combination works. Rust has the list of tested sets for each base. A set that isn't on the list can't be created, even if no rule is against it.
    - **Tested means:** created with DevLab's own code, its dependencies installed with install scripts off, and built, or type-checked if it has no build. What can't be built that way, such as the Rust part of a Tauri project, is listed as a limit.
+   - The sets of M27 were created before Phase 5. The npm ones were built in M23, and the .NET ones in M27, because they had only been created before.
    - If a package needs its install script to build, the add-on isn't offered until there is a safe and tested way.
    - Runtime behavior, such as using a real database, is only tested if the milestone says so.
 5. **Add-ons don't run programs.** Rust has the text of every new file. Changes to files that a tool created are exact edits, which have to match exactly once (ADR-0011, M23). All of them are checked before the first one is written. If one doesn't match, nothing is created.

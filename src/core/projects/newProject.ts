@@ -22,11 +22,6 @@ export function normalizeFolder(folder: string): string {
   return folder.trim().replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
-/** The wanted style if the template has it, or its first one. Null if it has none. */
-export function styleFor(styles: readonly { id: string }[], wanted: string | null): string | null {
-  return (styles.find(({ id }) => id === wanted) ?? styles[0])?.id ?? null;
-}
-
 /** A command as it's shown. It's never run from this text. */
 export function showCommand(command: readonly string[]): string {
   return command.map((part) => (/^[\w./:\\@=*-]+$/.test(part) ? part : `"${part}"`)).join(" ");

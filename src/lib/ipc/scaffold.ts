@@ -1,34 +1,68 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { z } from "zod";
 import { BASIC_FILES, type Basics } from "@/core/projects/basics";
+import { catalogProblems, type StackCatalog } from "@/core/stack/catalog";
+import type { StackSet } from "@/core/stack/preview";
 import { call } from "./call";
 import { appErrorSchema } from "./errors";
 
 /**
- * Creating projects (ADR-0011). Rust has the templates and decides what runs: only ids, a
- * name and a folder in a scan root can be sent.
+ * Creating projects (ADR-0011 and ADR-0012). Rust has the catalog and decides what runs:
+ * only ids, a name, a folder in a scan root, and the choice of basic files can be sent.
  */
 
-const templateSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  description: z.string(),
-  /** The CSS frameworks to choose from, with "none" first. Empty if there's no choice. */
-  styles: z.array(z.object({ id: z.string(), label: z.string() })),
-  /** The basic files that its tool doesn't create, so DevLab can add them. */
-  basics: z.array(z.enum(BASIC_FILES)),
-});
+const needsSchema = z.object({ anyOf: z.array(z.string()), reason: z.string() });
+const conflictSchema = z.object({ with: z.string(), reason: z.string() });
 
-export type ProjectTemplate = z.infer<typeof templateSchema>;
+const catalogSchema = z.object({
+  categories: z.array(
+    z.object({ id: z.string(), label: z.string(), multiple: z.boolean(), required: z.boolean() }),
+  ),
+  choices: z.array(
+    z.object({
+      id: z.string(),
+      category: z.string(),
+      /** A heading in its category, or "". */
+      group: z.string(),
+      label: z.string(),
+      description: z.string(),
+      /** The base name of a pair in public/stack-icons/. It becomes part of an address. */
+      icon: z
+        .string()
+        .regex(/^[a-z0-9-]+$/)
+        .nullable(),
+      /** The basic files that its tool doesn't create, so DevLab can add them. */
+      basics: z.array(z.enum(BASIC_FILES)),
+      needs: z.array(needsSchema),
+      conflicts: z.array(conflictSchema),
+    }),
+  ),
+  presets: z.array(z.object({ id: z.string(), label: z.string(), choices: z.array(z.string()) })),
+  /** Only these can be created. */
+  sets: z.array(
+    z.object({
+      choices: z.array(z.string()),
+      commands: z.array(z.array(z.string())),
+      files: z.array(z.string()).nullable(),
+      changes: z.array(z.string()),
+    }),
+  ),
+}) satisfies z.ZodType<StackCatalog & { sets: StackSet[] }>;
 
-export function listTemplates(): Promise<ProjectTemplate[]> {
-  return call("scaffold_templates", z.array(templateSchema));
+export type ProjectCatalog = z.infer<typeof catalogSchema>;
+export type CatalogChoice = ProjectCatalog["choices"][number];
+
+/** Everything that can be chosen. It's part of the program, so it never changes. */
+export async function getCatalog(): Promise<ProjectCatalog> {
+  const catalog = await call("scaffold_catalog", catalogSchema);
+  const [problem] = catalogProblems(catalog);
+  if (problem !== undefined) throw new Error(`The list of choices has a mistake: ${problem}`);
+  return catalog;
 }
 
 export interface NewProject {
-  template: string;
-  /** One of the template's styles, or null if it has none. */
-  style: string | null;
+  /** Ids from the catalog. Rust checks them again. */
+  choices: string[];
   rootId: string;
   /** In the scan root, with `/`. "" is the root itself. */
   folder: string;
@@ -45,7 +79,7 @@ const planSchema = z.object({
   tool: z.string(),
   /** What is downloaded first. Rust asks in a native dialog before that. */
   download: z.object({ name: z.string(), packages: z.number() }).nullable(),
-  /** Files that DevLab changes after the tool, to add the chosen style. */
+  /** Files that DevLab changes after the tool, for the choices. */
   changes: z.array(z.string()),
   /** Basic files that DevLab adds, unless the tool creates them. */
   adds: z.array(z.string()),

@@ -24,6 +24,7 @@ async function openForm(page: Page, switches: Record<string, string> = {}) {
   await page.getByRole("button", { name: "Scan 1 folder" }).click();
   await page.getByRole("button", { name: "Import 2 projects" }).click();
   await page.getByRole("button", { name: "New project…" }).click();
+  await button(page, "Mock API").click();
   await page.getByLabel("Name", { exact: true }).fill("my-app");
 }
 
@@ -203,6 +204,7 @@ test("the first commit also has the files from the library", async ({ page }) =>
   await expect(page.getByRole("grid", { name: "Kits" })).toBeVisible();
   await page.getByRole("link", { name: "Projects", exact: true }).click();
   await button(page, "New project…").click();
+  await button(page, "Mock API").click();
   await page.getByLabel("Name", { exact: true }).fill("my-app");
   await page.getByLabel("AI kit", { exact: true }).click();
   await page.getByRole("option", { name: "Small kit", exact: true }).click();

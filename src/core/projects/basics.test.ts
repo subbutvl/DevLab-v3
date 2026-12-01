@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BASIC_FILES, basicsFor, basicsProblem, DEFAULT_BASICS, type BasicFields } from "./basics";
+import {
+  BASIC_FILES,
+  basicsFor,
+  basicsProblem,
+  chosenFiles,
+  DEFAULT_BASICS,
+  type BasicFields,
+} from "./basics";
 
 const fields = (changes: Partial<BasicFields> = {}) => ({ ...DEFAULT_BASICS, ...changes });
 
@@ -26,6 +33,17 @@ describe("basicsFor", () => {
     const basics = basicsFor(chosen, BASIC_FILES, 2026);
     expect(basics.readme).toBeNull();
     expect(basics.license).toEqual({ kind: "apache" });
+  });
+});
+
+describe("chosenFiles", () => {
+  it("has the name of each chosen file", () => {
+    const all = basicsFor(fields({ license: "apache" }), BASIC_FILES, 2026);
+    expect(chosenFiles(all)).toEqual(["README.md", ".gitignore", ".editorconfig", "LICENSE"]);
+    expect(chosenFiles(basicsFor(fields(), ["editorconfig", "license"], 2026))).toEqual([
+      ".editorconfig",
+    ]);
+    expect(chosenFiles(basicsFor(fields(), [], 2026))).toEqual([]);
   });
 });
 
