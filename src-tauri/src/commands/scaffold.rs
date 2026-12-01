@@ -1,4 +1,4 @@
-//! Creating projects (SPEC-phase-4.md §3 to §6, ADR-0011). The webview sends ids, a name and a
+//! Creating projects (SPEC-phase-4.md §3 to §6, SPEC-phase-5.md, ADR-0011 and ADR-0012). The webview sends ids, a name and a
 //! folder in a scan root, but never a program, an argument or an absolute path.
 
 use super::blocking;
@@ -6,10 +6,11 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch;
 use crate::library::LibraryStore;
 use crate::scaffold::basics::Basics;
+use crate::scaffold::catalog::{self, Catalog};
 use crate::scaffold::create::{self, Workspace};
 use crate::scaffold::steps::{self, Download, Tool};
 use crate::scaffold::styles;
-use crate::scaffold::templates::{self, Choice, Template, TEMPLATES};
+use crate::scaffold::templates::Choice;
 use crate::security::roots::RootsStore;
 use crate::trash::move_to_trash;
 use serde::{Deserialize, Serialize};
@@ -69,9 +70,8 @@ impl Drop for CreatingGuard<'_> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewProject {
-    template: String,
-    /// The id of a CSS framework, or "none". Null if the template has no choice.
-    style: Option<String>,
+    /// Ids from the catalog.
+    choices: Vec<String>,
     root_id: String,
     /// In the scan root, with `/`. "" is the root itself.
     folder: String,
@@ -146,7 +146,7 @@ struct Checked {
 }
 
 async fn check(app: &AppHandle, project: &NewProject) -> AppResult<Checked> {
-    let choice = templates::find(&project.template, project.style.as_deref())?;
+    let choice = catalog::resolve(&project.choices)?;
     project.basics.check(choice.basics())?;
     let (handle, request) = (app.clone(), project.clone());
     let target = blocking(move || target(&handle, &request)).await?;
@@ -178,9 +178,10 @@ fn ask_to_download(app: &AppHandle, download: &Download, commands: &[Vec<String>
         .blocking_show()
 }
 
+/// Everything that can be chosen, and which choices work together.
 #[tauri::command]
-pub fn scaffold_templates() -> &'static [Template] {
-    TEMPLATES
+pub fn scaffold_catalog() -> &'static Catalog {
+    catalog::catalog()
 }
 
 /// Checks everything that `scaffold_create` checks before it starts. Changes nothing.
@@ -359,12 +360,12 @@ mod tests {
     #[test]
     fn the_request_has_no_program_or_arguments() {
         let request: NewProject = serde_json::from_str(
-            r#"{"template":"dotnet-console","rootId":"r","folder":"","name":"app",
+            r#"{"choices":["dotnet-console"],"template":"react","style":"tailwind","rootId":"r","folder":"","name":"app",
                 "basics":{"readme":null,"gitignore":false,"editorconfig":false,"license":null},
                 "program":"evil.exe","args":["-x"],"path":"C:\\evil"}"#,
         )
         .unwrap();
-        let choice = templates::find(&request.template, request.style.as_deref()).unwrap();
+        let choice = catalog::resolve(&request.choices).unwrap();
         assert_eq!(
             choice.args(&request.name),
             [

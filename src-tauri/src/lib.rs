@@ -147,7 +147,7 @@ pub fn run() {
             commands::library::library_trash,
             commands::library::library_history,
             commands::library::library_diff,
-            commands::scaffold::scaffold_templates,
+            commands::scaffold::scaffold_catalog,
             commands::scaffold::scaffold_plan,
             commands::scaffold::scaffold_create,
             commands::scaffold::scaffold_cancel,

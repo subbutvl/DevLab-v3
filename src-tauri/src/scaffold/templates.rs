@@ -1,22 +1,24 @@
-//! What DevLab can create (SPEC-phase-4.md §3 and §4). The webview only sends ids from
-//! these lists, so it can't choose a program or an argument.
+//! The templates that a project starts from (SPEC-phase-4.md §3 and §4). The webview can't
+//! choose a program or an argument: it only sends ids, which `catalog` checks.
 
 use super::basics::{self, Basic};
 use super::npm::{Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE};
 use super::styles::{self, Edit, Style, STYLES};
 use crate::error::{AppError, AppResult};
-use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy)]
 pub struct Template {
     pub id: &'static str,
+    /// What kind of project it is, as a heading.
+    pub group: &'static str,
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub icon: &'static str,
     pub label: &'static str,
     pub description: &'static str,
     /// The CSS frameworks to choose from, with "none" first. Empty if there's no choice.
     pub styles: &'static [Style],
     /// The basic files that its tool doesn't create, so DevLab can add them.
     pub basics: &'static [Basic],
-    #[serde(skip)]
     kind: Kind,
 }
 
@@ -51,6 +53,8 @@ const fn dotnet(
 ) -> Template {
     Template {
         id,
+        group: ".NET",
+        icon: "dotnet",
         label,
         description,
         styles: &[],
@@ -67,6 +71,8 @@ const fn web(
 ) -> Template {
     Template {
         id,
+        group: "Web",
+        icon: id,
         label,
         description,
         styles: STYLES,
@@ -112,6 +118,8 @@ pub const TEMPLATES: &[Template] = &[
     ),
     Template {
         id: "tauri-react",
+        group: "Desktop",
+        icon: "tauri",
         label: "Tauri with React",
         description: "A desktop app. Building it needs Rust",
         styles: &[],

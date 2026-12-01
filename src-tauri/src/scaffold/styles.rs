@@ -3,7 +3,6 @@
 //! once. If one doesn't, nothing is written, and the project isn't created.
 
 use crate::error::{AppError, AppResult, ErrorCode};
-use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
@@ -15,24 +14,28 @@ pub const NONE: &str = "none";
 pub const TAILWIND: &str = "tailwind";
 pub const BOOTSTRAP: &str = "bootstrap";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Style {
     pub id: &'static str,
     pub label: &'static str,
+    pub description: &'static str,
 }
 
 pub const STYLES: &[Style] = &[
     Style {
         id: NONE,
         label: "No CSS framework",
+        description: "Only the template's own CSS",
     },
     Style {
         id: TAILWIND,
         label: "Tailwind CSS",
+        description: "Styles with small classes in the markup",
     },
     Style {
         id: BOOTSTRAP,
-        label: "Bootstrap (only its CSS)",
+        label: "Bootstrap",
+        description: "Ready-made styles. Only its CSS, not its JavaScript",
     },
 ];
 

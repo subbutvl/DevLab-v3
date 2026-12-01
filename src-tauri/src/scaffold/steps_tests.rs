@@ -1,6 +1,6 @@
 use super::super::basics::{Basic, Basics, License};
 use super::super::templates::{find, TEMPLATES};
-use super::super::{create, styles};
+use super::super::{catalog, create, styles};
 use super::*;
 use tauri::async_runtime::block_on;
 
@@ -89,7 +89,9 @@ fn creates_every_npm_project() {
             template.styles.iter().map(|style| Some(style.id)).collect()
         };
         for style in styles {
-            let choice = find(template.id, style).unwrap();
+            let mut choices = vec![template.id.to_string()];
+            choices.extend(style.filter(|s| *s != styles::NONE).map(str::to_string));
+            let choice = catalog::resolve(&choices).unwrap();
             if choice.package().is_none() {
                 continue;
             }
@@ -103,6 +105,14 @@ fn creates_every_npm_project() {
             block_on(run).unwrap();
             create::check_result(&workspace, &name).unwrap();
             styles::apply(&workspace.dir.join(&name), choice.edits()).unwrap();
+            // The preview shows exactly these files.
+            let set = catalog::catalog()
+                .sets
+                .iter()
+                .find(|set| set.choices == choices);
+            let mut files = files_in(&workspace.dir.join(&name));
+            files.sort();
+            assert_eq!(set.unwrap().files.as_ref(), Some(&files), "{name}");
             // None of the files that this template offers come from its tool.
             let offered = |basic| choice.basics().contains(&basic);
             let basics = Basics {
@@ -138,4 +148,20 @@ fn creates_every_npm_project() {
             }
         }
     }
+}
+
+/// Every file in `dir`, relative to it, with `/`.
+fn files_in(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            let inner = files_in(&entry.path());
+            found.extend(inner.iter().map(|file| format!("{name}/{file}")));
+        } else {
+            found.push(name);
+        }
+    }
+    found
 }
