@@ -119,7 +119,7 @@ Details:
 ## 7. Stack detection rules (Phase 1 providers)
 **node**
 - The package manager comes from the lockfile: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lockb`/`bun.lock` → bun, `package-lock.json` → npm, otherwise npm.
-- Framework, first match wins: `electron` → Electron · `next` → Next.js · `nuxt` → Nuxt · `@angular/core` → Angular · `@sveltejs/kit` → SvelteKit · `svelte` → Svelte · `vue` → Vue · `react` → React · otherwise Node.js.
+- Framework, first match wins: `electron` → Electron · `next` → Next.js · `nuxt` → Nuxt · `@angular/core` → Angular · `@sveltejs/kit` → SvelteKit · `svelte` → Svelte · `vue` → Vue · `expo` → Expo (M28) · `react` → React · otherwise Node.js.
 - Language: TypeScript if `typescript` is a dependency or a `tsconfig.json` exists, otherwise JavaScript.
 - A `package.json` with a `workspaces` field, or a `pnpm-workspace.yaml`, counts as a monorepo: one project with the note "monorepo". Its packages are not separate projects.
 
