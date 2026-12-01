@@ -1,0 +1,96 @@
+use super::*;
+
+#[test]
+fn only_knows_its_own_ids() {
+    for id in ["", "console", "react ", "--help", "../x", "create-vite"] {
+        assert!(find(id, None).is_err(), "{id:?}");
+    }
+    for style in [None, Some(""), Some("sass"), Some("--tailwind")] {
+        assert!(find("react", style).is_err(), "{style:?}");
+    }
+    for id in ["dotnet-console", "tauri-react"] {
+        assert!(find(id, None).is_ok());
+        for style in ["none", "tailwind"] {
+            assert!(find(id, Some(style)).is_err(), "{id} {style}");
+        }
+    }
+}
+
+#[test]
+fn every_choice_can_be_made() {
+    let mut ids: Vec<_> = TEMPLATES.iter().map(|template| template.id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), TEMPLATES.len());
+
+    for template in TEMPLATES.iter().filter(|t| !t.styles.is_empty()) {
+        assert_eq!(template.styles[0].id, styles::NONE);
+        for style in template.styles {
+            let choice = find(template.id, Some(style.id)).unwrap();
+            let by_tool = choice.args("app").iter().any(|arg| {
+                let arg = arg.as_str();
+                arg == "--tailwind" || arg == "--style=tailwind"
+            });
+            let by_devlab = !choice.edits().is_empty();
+            // Exactly one of them adds it, or neither for "none".
+            let wanted = style.id != styles::NONE;
+            assert_eq!(by_tool ^ by_devlab, wanted, "{} {}", template.id, style.id);
+            assert!(!(by_tool && by_devlab), "{} {}", template.id, style.id);
+        }
+    }
+}
+
+#[test]
+fn npm_tools_never_install_ask_or_use_git() {
+    for (id, style, needed) in [
+        (
+            "react",
+            Some("none"),
+            &["--no-interactive", "--no-immediate"][..],
+        ),
+        (
+            "nextjs",
+            Some("tailwind"),
+            &["--skip-install", "--disable-git", "--yes", "--tailwind"],
+        ),
+        (
+            "angular",
+            Some("bootstrap"),
+            &[
+                "--skip-install",
+                "--skip-git",
+                "--interactive=false",
+                "--style=css",
+            ],
+        ),
+        (
+            "tauri-react",
+            None,
+            &["--yes", "--identifier", "com.example.my-app"],
+        ),
+    ] {
+        let choice = find(id, style).unwrap();
+        let args = choice.args("my-app");
+        for arg in needed {
+            assert!(args.iter().any(|found| found == arg), "{id} {arg}");
+        }
+        assert!(args.iter().any(|found| found == "my-app"), "{id}");
+        assert!(choice.package().is_some(), "{id}");
+    }
+    assert!(find("dotnet-console", None).unwrap().package().is_none());
+}
+
+#[test]
+fn lists_the_files_that_devlab_changes() {
+    let files = |id, style| find(id, style).unwrap().changed_files();
+    assert_eq!(
+        files("react", Some("tailwind")),
+        ["package.json", "src/index.css", "vite.config.ts"]
+    );
+    assert_eq!(
+        files("angular", Some("bootstrap")),
+        ["angular.json", "package.json"]
+    );
+    assert!(files("nextjs", Some("tailwind")).is_empty());
+    assert!(files("dotnet-console", None).is_empty());
+}

@@ -178,6 +178,59 @@ pub fn dotnet_command(program: &Path, args: &[String], dir: &Path, home: &Path) 
     command
 }
 
+/// Only the system's own programs: the npm tools don't need others, such as git.
+fn system_path() -> std::ffi::OsString {
+    if cfg!(windows) {
+        let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        Path::new(&windows).join("System32").into_os_string()
+    } else {
+        "/usr/bin:/bin".into()
+    }
+}
+
+/// Runs npm in `dir`, to install a tool. The user's own npm settings apply.
+pub fn npm_command(node: &Path, args: &[String], dir: &Path) -> Command {
+    let mut command = clean_command(node);
+    command
+        .args(args)
+        .env("PATH", system_path())
+        .current_dir(dir);
+    command
+}
+
+/// Runs a tool from npm in `dir`. It gets its own home folder, and none of the user's
+/// variables, which can contain secrets. It still runs with the user's rights.
+pub fn npm_tool_command(node: &Path, args: &[String], dir: &Path, home: &Path) -> Command {
+    let mut command = Command::new(node);
+    command.args(args).env_clear().current_dir(dir);
+    for name in ["SystemRoot", "ComSpec"] {
+        if let Some(value) = std::env::var_os(name).filter(|_| cfg!(windows)) {
+            command.env(name, value);
+        }
+    }
+    for name in [
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+    ] {
+        command.env(name, home);
+    }
+    command
+        .env("PATH", system_path())
+        .env("CI", "1")
+        .env("NO_COLOR", "1")
+        .env("NO_UPDATE_NOTIFIER", "1")
+        .env("NEXT_TELEMETRY_DISABLED", "1")
+        .env("NG_CLI_ANALYTICS", "false");
+    command
+}
+
 /// "v26.7.0" becomes "26.7.0". Anything else that a program prints is ignored.
 fn parse_version(text: &str) -> Option<String> {
     let version = text.lines().next()?.trim();
@@ -206,8 +259,12 @@ async fn read_version(mut command: Command, limit: Duration) -> Option<String> {
     parse_version(&String::from_utf8_lossy(&text))
 }
 
-/// The npm that belongs to this Node.js: its folder and version. Nothing runs. Without
-/// `npx-cli.js`, it can't be used without a script.
+/// Its own file, which `node` can run without a script.
+fn npm_cli(npm: &Path) -> PathBuf {
+    npm.join("bin").join("npm-cli.js")
+}
+
+/// The npm that belongs to this Node.js: its folder and version. Nothing runs.
 fn find_npm(node: &Program, forbidden: &[PathBuf]) -> Option<(PathBuf, Option<String>)> {
     let places: &[&str] = if cfg!(windows) {
         &["node_modules/npm"]
@@ -220,7 +277,7 @@ fn find_npm(node: &Program, forbidden: &[PathBuf]) -> Option<(PathBuf, Option<St
         .flat_map(|dir| places.iter().map(move |place| dir.join(place)))
         .find_map(|dir| {
             let dir = allowed(&dir, forbidden)?;
-            let script = allowed(&dir.join("bin").join("npx-cli.js"), forbidden)?;
+            let script = allowed(&npm_cli(&dir), forbidden)?;
             let package = allowed(&dir.join("package.json"), forbidden)?;
             let inside = is_within(&script, &dir) && is_within(&package, &dir);
             (inside && script.is_file()).then(|| (dir, package_version(&package)))
@@ -273,6 +330,41 @@ pub async fn dotnet(forbidden: &[PathBuf]) -> AppResult<(PathBuf, String)> {
         None => Err(AppError::new(
             ErrorCode::LaunchFailed,
             "The .NET SDK can't be used. See Settings → New projects.",
+        )),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Node {
+    pub program: PathBuf,
+    pub version: String,
+    /// npm's own file, which Node.js runs.
+    pub npm_cli: PathBuf,
+}
+
+/// Node.js and the npm that belongs to it. `forbidden` must be canonical.
+pub async fn node(forbidden: &[PathBuf]) -> AppResult<Node> {
+    let dirs = search_dirs(std::env::var_os("PATH").as_deref(), &usual_dirs());
+    let Some(program) = find("node", &dirs, forbidden) else {
+        return Err(AppError::not_found(
+            "Node.js wasn't found. See Settings → New projects.",
+        ));
+    };
+    let Some((npm, Some(_))) = find_npm(&program, forbidden) else {
+        return Err(AppError::not_found(
+            "The npm of this Node.js wasn't found, or can't be used. See Settings → New projects.",
+        )
+        .with_detail(program.found.display().to_string()));
+    };
+    match read_version(version_command(&program.real), VERSION_TIMEOUT).await {
+        Some(version) => Ok(Node {
+            program: program.real,
+            version,
+            npm_cli: npm_cli(&npm),
+        }),
+        None => Err(AppError::new(
+            ErrorCode::LaunchFailed,
+            "Node.js can't be used. See Settings → New projects.",
         )),
     }
 }

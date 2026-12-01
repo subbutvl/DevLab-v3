@@ -1,4 +1,4 @@
-//! Creating projects (SPEC-phase-4.md §3, ADR-0011). The webview sends ids, a name and a
+//! Creating projects (SPEC-phase-4.md §3 and §4, ADR-0011). The webview sends ids, a name and a
 //! folder in a scan root, but never a program, an argument or an absolute path.
 
 use super::blocking;
@@ -6,22 +6,20 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch;
 use crate::library::LibraryStore;
 use crate::scaffold::create::{self, Workspace};
-use crate::scaffold::templates::{self, Template, TEMPLATES};
-use crate::scaffold::{run, tools};
+use crate::scaffold::steps::{self, Download, Tool};
+use crate::scaffold::styles;
+use crate::scaffold::templates::{self, Choice, Template, TEMPLATES};
 use crate::security::roots::RootsStore;
 use crate::trash::move_to_trash;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::sync::Notify;
 
 pub const OUTPUT_EVENT: &str = "scaffold://output";
-const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const FOLDER: &str = "new-projects";
-/// Not an id, so it's never taken for a private folder of a tool.
-const DOTNET_HOME: &str = "dotnet-home";
 
 /// The project that is being created, and how to cancel it. Only one at a time.
 #[derive(Debug, Default)]
@@ -71,6 +69,8 @@ impl Drop for CreatingGuard<'_> {
 #[serde(rename_all = "camelCase")]
 pub struct NewProject {
     template: String,
+    /// The id of a CSS framework, or "none". Null if the template has no choice.
+    style: Option<String>,
     root_id: String,
     /// In the scan root, with `/`. "" is the root itself.
     folder: String,
@@ -82,9 +82,14 @@ pub struct NewProject {
 pub struct Plan {
     /// Where the project goes.
     path: PathBuf,
-    /// The tool and its arguments, each on its own.
-    command: Vec<String>,
-    version: String,
+    /// Everything that runs, in this order: each program and its arguments.
+    commands: Vec<Vec<String>>,
+    /// The tool and its version.
+    tool: String,
+    /// What is downloaded first. A native dialog asks before that.
+    download: Option<Download>,
+    /// Files that DevLab changes after the tool, to add a CSS framework.
+    changes: Vec<&'static str>,
 }
 
 /// Something that a failed creation left in DevLab's own data.
@@ -116,25 +121,43 @@ fn target(app: &AppHandle, project: &NewProject) -> AppResult<PathBuf> {
 }
 
 struct Checked {
-    template: Template,
+    choice: Choice,
     target: PathBuf,
-    program: PathBuf,
-    version: String,
+    base: PathBuf,
+    tool: Tool,
+    commands: Vec<Vec<String>>,
 }
 
 async fn check(app: &AppHandle, project: &NewProject) -> AppResult<Checked> {
-    let template = templates::find(&project.template)?;
+    let choice = templates::find(&project.template, project.style.as_deref())?;
     let (handle, request) = (app.clone(), project.clone());
     let target = blocking(move || target(&handle, &request)).await?;
     let mut forbidden = app.state::<RootsStore>().allowed_paths()?;
     forbidden.extend(app.state::<LibraryStore>().saved());
-    let (program, version) = tools::dotnet(&forbidden).await?;
+    let base = base_dir(app)?;
+    let tool = Tool::find(&choice, &base, &forbidden).await?;
+    let commands = tool.commands(&choice, &base, &project.name);
     Ok(Checked {
-        template,
+        choice,
         target,
-        program,
-        version,
+        base,
+        tool,
+        commands,
     })
+}
+
+/// Asks in a native dialog, which the webview can't answer. Async, so it doesn't block the
+/// main thread.
+fn ask_to_download(app: &AppHandle, download: &Download, commands: &[Vec<String>]) -> bool {
+    app.dialog()
+        .message(steps::confirmation(download, commands))
+        .title("Download and run this tool?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Download and run".to_string(),
+            "Cancel".to_string(),
+        ))
+        .blocking_show()
 }
 
 #[tauri::command]
@@ -146,16 +169,17 @@ pub fn scaffold_templates() -> &'static [Template] {
 #[tauri::command]
 pub async fn scaffold_plan(app: AppHandle, project: NewProject) -> AppResult<Plan> {
     let checked = check(&app, &project).await?;
-    let program = checked.program.display().to_string();
-    let args = checked.template.args(&project.name);
     Ok(Plan {
         path: checked.target,
-        command: std::iter::once(program).chain(args).collect(),
-        version: checked.version,
+        tool: checked.tool.label(),
+        download: checked.tool.download(),
+        changes: checked.choice.changed_files(),
+        commands: checked.commands,
     })
 }
 
-/// Creates a project, after the user confirmed the plan. Fails only if nothing was started.
+/// Creates a project, after the user confirmed the plan. Asks again in a native dialog if
+/// something is downloaded. Fails only if nothing was started.
 #[tauri::command]
 pub async fn scaffold_create(
     app: AppHandle,
@@ -163,21 +187,33 @@ pub async fn scaffold_create(
     project: NewProject,
 ) -> AppResult<Outcome> {
     let guard = creating.start()?;
-    let checked = check(&app, &project).await?;
-    let base = base_dir(&app)?;
-    let (workspace, home) = blocking(move || {
-        let workspace = create::create_workspace(&base)?;
-        let home = base.join(DOTNET_HOME);
-        std::fs::create_dir_all(&home).map_err(|error| {
-            create::discard_empty(&workspace);
-            AppError::io("Couldn't create a folder for the tool.", &error)
-        })?;
-        Ok((workspace, home))
+    let mut checked = check(&app, &project).await?;
+    if let Some(download) = checked.tool.download() {
+        if !ask_to_download(&app, &download, &checked.commands) {
+            return Err(AppError::new(
+                ErrorCode::Cancelled,
+                "Cancelled. Nothing was downloaded.",
+            ));
+        }
+        // Again: the question can have been open for a long time.
+        let confirmed = checked.commands;
+        checked = check(&app, &project).await?;
+        if checked.commands != confirmed {
+            return Err(AppError::new(
+                ErrorCode::Conflict,
+                "The tools changed in the meantime, so nothing was started. Try again.",
+            ));
+        }
+    }
+    let (tool, base) = (checked.tool.clone(), checked.base.clone());
+    let workspace = blocking(move || {
+        tool.prepare(&base)?;
+        create::create_workspace(&base, tool.refused())
     })
     .await?;
 
     let workspace = Arc::new(workspace);
-    let result = create_in(&app, &guard, &project, &checked, &workspace, &home).await;
+    let result = create_in(&app, &guard, &project, &checked, &workspace).await;
     let error = match result {
         Ok(path) => {
             return Ok(Outcome {
@@ -207,20 +243,26 @@ async fn create_in(
     project: &NewProject,
     checked: &Checked,
     workspace: &Arc<Workspace>,
-    home: &Path,
 ) -> AppResult<PathBuf> {
-    let args = checked.template.args(&project.name);
-    let command = tools::dotnet_command(&checked.program, &args, &workspace.dir, home);
+    let Checked {
+        choice, base, tool, ..
+    } = checked;
     let on_line = |line: String| {
         if let Err(error) = app.emit(OUTPUT_EVENT, line) {
             eprintln!("failed to emit the tool's output: {error}");
         }
     };
-    run::run(command, &guard.cancel, TIMEOUT, &on_line).await?;
+    let (work, cancel) = (&workspace.dir, &guard.cancel);
+    tool.run(choice, base, work, &project.name, cancel, &on_line)
+        .await?;
 
     let (handle, request) = (app.clone(), project.clone());
     let workspace = Arc::clone(workspace);
+    let edits = choice.edits();
     blocking(move || {
+        // First, so that no edit can follow a link. Then again, with the edits.
+        create::check_result(&workspace, &request.name)?;
+        styles::apply(&workspace.dir.join(&request.name), edits)?;
         let created = create::check_result(&workspace, &request.name)?;
         // Again: the tool can have taken minutes.
         let target = target(&handle, &request)?;
@@ -280,9 +322,9 @@ mod tests {
                 "program":"evil.exe","args":["-x"],"path":"C:\\evil"}"#,
         )
         .unwrap();
-        let template = templates::find(&request.template).unwrap();
+        let choice = templates::find(&request.template, request.style.as_deref()).unwrap();
         assert_eq!(
-            template.args(&request.name),
+            choice.args(&request.name),
             [
                 "new",
                 "console",
@@ -294,8 +336,5 @@ mod tests {
                 "--no-update-check"
             ]
         );
-        for id in ["", "console", "dotnet-console ", "--help", "../x"] {
-            assert!(templates::find(id).is_err(), "{id:?}");
-        }
     }
 }

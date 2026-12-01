@@ -1,69 +1,267 @@
-//! What DevLab can create (SPEC-phase-4.md §3). The webview only sends an id from this
-//! list, so it can't choose a program or an argument.
+//! What DevLab can create (SPEC-phase-4.md §3 and §4). The webview only sends ids from
+//! these lists, so it can't choose a program or an argument.
 
+use super::npm::{Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE};
+use super::styles::{self, Edit, Style, STYLES};
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize)]
 pub struct Template {
     pub id: &'static str,
     pub label: &'static str,
     pub description: &'static str,
-    /// The name of the template for `dotnet new`. They are part of the SDK.
+    /// The CSS frameworks to choose from, with "none" first. Empty if there's no choice.
+    pub styles: &'static [Style],
     #[serde(skip)]
+    kind: Kind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The name of the template for `dotnet new`. They are part of the SDK.
+    Dotnet(&'static str),
+    /// The name of the template for `create-vite`.
+    Vite(&'static str),
+    Next,
+    Angular,
+    Tauri,
+}
+
+const fn dotnet(
+    id: &'static str,
+    label: &'static str,
+    description: &'static str,
     short_name: &'static str,
+) -> Template {
+    Template {
+        id,
+        label,
+        description,
+        styles: &[],
+        kind: Kind::Dotnet(short_name),
+    }
+}
+
+const fn web(
+    id: &'static str,
+    label: &'static str,
+    description: &'static str,
+    kind: Kind,
+) -> Template {
+    Template {
+        id,
+        label,
+        description,
+        styles: STYLES,
+        kind,
+    }
 }
 
 pub const TEMPLATES: &[Template] = &[
+    web(
+        "react",
+        "React",
+        "A web app with TypeScript and Vite",
+        Kind::Vite("react-ts"),
+    ),
+    web(
+        "vue",
+        "Vue",
+        "A web app with TypeScript and Vite",
+        Kind::Vite("vue-ts"),
+    ),
+    web(
+        "svelte",
+        "Svelte",
+        "A web app with TypeScript and Vite",
+        Kind::Vite("svelte-ts"),
+    ),
+    web(
+        "angular",
+        "Angular",
+        "A web app with the Angular CLI",
+        Kind::Angular,
+    ),
+    web(
+        "nextjs",
+        "Next.js",
+        "A React app with pages from a server",
+        Kind::Next,
+    ),
     Template {
-        id: "dotnet-webapi",
-        label: ".NET Web API",
-        description: "An HTTP API with ASP.NET Core",
-        short_name: "webapi",
+        id: "tauri-react",
+        label: "Tauri with React",
+        description: "A desktop app. Building it needs Rust",
+        styles: &[],
+        kind: Kind::Tauri,
     },
-    Template {
-        id: "dotnet-blazor",
-        label: "Blazor",
-        description: "A web app in C#, with a few sample pages",
-        short_name: "blazor",
-    },
-    Template {
-        id: "dotnet-console",
-        label: ".NET console app",
-        description: "A program for the command line",
-        short_name: "console",
-    },
-    Template {
-        id: "dotnet-classlib",
-        label: ".NET class library",
-        description: "Code for other .NET projects to use",
-        short_name: "classlib",
-    },
+    dotnet(
+        "dotnet-webapi",
+        ".NET Web API",
+        "An HTTP API with ASP.NET Core",
+        "webapi",
+    ),
+    dotnet(
+        "dotnet-blazor",
+        "Blazor",
+        "A web app in C#, with a few sample pages",
+        "blazor",
+    ),
+    dotnet(
+        "dotnet-console",
+        ".NET console app",
+        "A program for the command line",
+        "console",
+    ),
+    dotnet(
+        "dotnet-classlib",
+        ".NET class library",
+        "Code for other .NET projects to use",
+        "classlib",
+    ),
 ];
 
-pub fn find(id: &str) -> AppResult<Template> {
-    let found = TEMPLATES.iter().find(|template| template.id == id);
-    found.copied().ok_or_else(|| {
-        AppError::invalid_input("DevLab doesn't know this template.").with_detail(id)
-    })
+/// A template and a CSS framework that it has, if it has a choice.
+#[derive(Debug, Clone, Copy)]
+pub struct Choice {
+    template: Template,
+    style: &'static str,
 }
 
-impl Template {
-    /// The arguments for `dotnet`. `name` passed `create::check_name`. The output is
-    /// relative to the private folder that the tool works in.
+pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
+    let template = TEMPLATES
+        .iter()
+        .find(|template| template.id == id)
+        .copied()
+        .ok_or_else(|| {
+            AppError::invalid_input("DevLab doesn't know this template.").with_detail(id)
+        })?;
+    let refused = || AppError::invalid_input("This template doesn't have this choice.");
+    let style = match style {
+        None if template.styles.is_empty() => styles::NONE,
+        None => return Err(refused()),
+        Some(wanted) => {
+            let found = template.styles.iter().find(|style| style.id == wanted);
+            found.ok_or_else(refused)?.id
+        }
+    };
+    Ok(Choice { template, style })
+}
+
+impl Choice {
+    /// None for `dotnet`.
+    pub fn package(&self) -> Option<&'static Package> {
+        match self.template.kind {
+            Kind::Dotnet(_) => None,
+            Kind::Vite(_) => Some(&CREATE_VITE),
+            Kind::Next => Some(&CREATE_NEXT_APP),
+            Kind::Angular => Some(&ANGULAR_CLI),
+            Kind::Tauri => Some(&CREATE_TAURI_APP),
+        }
+    }
+
+    /// The arguments for the tool. `name` passed `create::check_name`. The output is
+    /// relative to the private folder that the tool works in. No tool asks questions,
+    /// installs or restores packages, or creates a git repository. Every option is given,
+    /// so saved settings don't count.
     pub fn args(&self, name: &str) -> Vec<String> {
-        [
-            "new",
-            self.short_name,
-            "--name",
-            name,
-            "--output",
-            name,
-            // Nothing is downloaded.
-            "--no-restore",
-            "--no-update-check",
-        ]
-        .map(str::to_string)
-        .to_vec()
+        let tailwind = self.style == styles::TAILWIND;
+        let identifier = format!("com.example.{name}");
+        let args: Vec<&str> = match self.template.kind {
+            Kind::Dotnet(short_name) => vec![
+                "new",
+                short_name,
+                "--name",
+                name,
+                "--output",
+                name,
+                "--no-restore",
+                "--no-update-check",
+            ],
+            Kind::Vite(template) => vec![
+                name,
+                "--no-interactive",
+                "--no-immediate",
+                "--template",
+                template,
+            ],
+            Kind::Next => vec![
+                name,
+                "--ts",
+                "--app",
+                "--no-src-dir",
+                "--eslint",
+                if tailwind {
+                    "--tailwind"
+                } else {
+                    "--no-tailwind"
+                },
+                "--no-react-compiler",
+                "--no-cache-components",
+                "--no-agents-md",
+                "--no-agent-feedback",
+                "--import-alias",
+                "@/*",
+                "--use-npm",
+                "--skip-install",
+                "--disable-git",
+                "--yes",
+            ],
+            Kind::Angular => vec![
+                "new",
+                name,
+                "--defaults",
+                "--interactive=false",
+                "--skip-install",
+                "--skip-git",
+                "--package-manager=npm",
+                "--ssr=false",
+                "--ai-config=none",
+                if tailwind {
+                    "--style=tailwind"
+                } else {
+                    "--style=css"
+                },
+            ],
+            Kind::Tauri => vec![
+                name,
+                "--manager",
+                "npm",
+                "--template",
+                "react-ts",
+                "--identifier",
+                &identifier,
+                "--yes",
+            ],
+        };
+        args.into_iter().map(str::to_string).collect()
+    }
+
+    /// What DevLab changes after the tool, to add a CSS framework that the tool doesn't.
+    pub fn edits(&self) -> &'static [Edit] {
+        match (self.style, self.template.kind) {
+            (styles::TAILWIND, Kind::Vite("react-ts")) => styles::TAILWIND_REACT,
+            (styles::TAILWIND, Kind::Vite("vue-ts")) => styles::TAILWIND_VUE,
+            (styles::TAILWIND, Kind::Vite("svelte-ts")) => styles::TAILWIND_SVELTE,
+            (styles::BOOTSTRAP, Kind::Vite("react-ts")) => styles::BOOTSTRAP_REACT,
+            (styles::BOOTSTRAP, Kind::Vite("vue-ts")) => styles::BOOTSTRAP_VUE,
+            (styles::BOOTSTRAP, Kind::Vite("svelte-ts")) => styles::BOOTSTRAP_SVELTE,
+            (styles::BOOTSTRAP, Kind::Next) => styles::BOOTSTRAP_NEXT,
+            (styles::BOOTSTRAP, Kind::Angular) => styles::BOOTSTRAP_ANGULAR,
+            _ => &[],
+        }
+    }
+
+    /// Those files, for the confirmation.
+    pub fn changed_files(&self) -> Vec<&'static str> {
+        let mut files: Vec<_> = self.edits().iter().map(|edit| edit.file).collect();
+        files.sort_unstable();
+        files.dedup();
+        files
     }
 }
+
+#[cfg(test)]
+#[path = "templates_tests.rs"]
+mod tests;

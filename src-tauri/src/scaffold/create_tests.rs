@@ -27,7 +27,7 @@ impl Setup {
 
     /// As if a tool had created "my-app".
     fn created(&self) -> Workspace {
-        let workspace = create_workspace(&self.base).unwrap();
+        let workspace = create_workspace(&self.base, DOTNET_REFUSED).unwrap();
         let project = workspace.dir.join("my-app");
         fs::create_dir_all(project.join("src").join("deep")).unwrap();
         fs::create_dir(project.join("empty")).unwrap();
@@ -122,11 +122,11 @@ fn the_target_is_never_behind_a_link() {
 fn settings_above_the_private_folder_stop_everything() {
     let setup = Setup::new();
     let base = setup.root.join("profile").join("data");
-    assert!(create_workspace(&base).is_ok());
+    assert!(create_workspace(&base, DOTNET_REFUSED).is_ok());
     let before = names(&base);
     let settings = setup.root.join("global.json");
     fs::write(&settings, "{}").unwrap();
-    let error = create_workspace(&base).unwrap_err();
+    let error = create_workspace(&base, DOTNET_REFUSED).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidInput);
     assert_eq!(error.detail, Some(settings.display().to_string()));
     assert_eq!(names(&base), before);
@@ -151,7 +151,7 @@ fn finds_only_its_own_leftovers() {
 #[test]
 fn only_empty_folders_are_discarded() {
     let setup = Setup::new();
-    let empty = create_workspace(&setup.base).unwrap();
+    let empty = create_workspace(&setup.base, DOTNET_REFUSED).unwrap();
     assert!(!discard_empty(&empty));
     assert!(!empty.dir.exists());
     let full = setup.created();
@@ -272,7 +272,7 @@ fn refuses_unexpected_results() {
         assert_eq!(error.code, ErrorCode::LaunchFailed, "{name}");
     }
     let setup = Setup::new();
-    let workspace = create_workspace(&setup.base).unwrap();
+    let workspace = create_workspace(&setup.base, DOTNET_REFUSED).unwrap();
     fs::create_dir_all(workspace.dir.join("my-app/folder")).unwrap();
     assert!(check_result(&workspace, "my-app").is_err());
 }
@@ -285,4 +285,23 @@ fn refuses_too_many_files() {
         fs::write(workspace.dir.join(format!("my-app/{number}.txt")), "").unwrap();
     }
     assert!(check_result(&workspace, "my-app").is_err());
+}
+
+#[test]
+fn refuses_what_npm_tools_would_use_from_above() {
+    for name in ["node_modules", "angular.json", ".angular.json"] {
+        let setup = Setup::new();
+        let base = setup.root.join("data/new-projects");
+        let refused = crate::scaffold::npm::REFUSED;
+        // Normal in a user folder, and `npm ci` ignores them there.
+        fs::write(setup.root.join(".npmrc"), "").unwrap();
+        fs::write(setup.root.join("package.json"), "{}").unwrap();
+        assert!(check_above(&base, refused).is_ok());
+        assert!(create_workspace(&base, refused).is_ok());
+
+        fs::create_dir(setup.root.join(name)).unwrap();
+        let error = check_above(&base, refused).unwrap_err();
+        assert!(error.detail.unwrap().ends_with(name), "{name}");
+        assert!(create_workspace(&base, refused).is_err(), "{name}");
+    }
 }
