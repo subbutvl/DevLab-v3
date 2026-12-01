@@ -3,6 +3,7 @@
 //! has the list of tools.
 
 pub mod basics;
+pub mod catalog;
 pub mod create;
 pub mod npm;
 pub mod run;

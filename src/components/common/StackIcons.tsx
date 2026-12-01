@@ -15,7 +15,12 @@ function describe(stack: StackInfo): string {
     .join(" · ");
 }
 
-function StackIcon({ name }: { name: string }) {
+export interface StackIconProps {
+  /** The base name of a pair in public/stack-icons/. */
+  name: string;
+}
+
+export function StackIcon({ name }: StackIconProps) {
   return (
     <>
       <img src={`/stack-icons/${name}-light.svg`} alt="" className="size-4 dark:hidden" />

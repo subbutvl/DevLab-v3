@@ -464,16 +464,17 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
 
-**Creating them (M22 to M24).** The webview sends a template id, the id of a CSS framework, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
+**Creating them (M22 to M27).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
 
 | Command | Purpose |
 |---|---|
-| `scaffold_templates()` | Each template's id, name, description, CSS frameworks, and the basic files that DevLab can add |
+| `scaffold_catalog()` | Categories, choices with their rules and basic files, presets, and the tested sets with their short commands and files |
 | `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, the files that DevLab changes or adds, and if the project can have its own repository. Changes nothing |
 | `scaffold_create(project)` | Checks everything again. If a tool is downloaded, asks in a native dialog and then checks once more. Runs the tool and moves the result into place. Returns the path and which basic files came from the tool, or the error and what is left. Sends `scaffold://output` for each line |
 | `scaffold_cancel()` | Stops the tool and everything it started. `false` if nothing is being created |
 | `scaffold_reveal_leftover(id)` / `scaffold_trash_leftover(id)` | Shows what a failed creation left, or moves it to the Recycle Bin or Trash. Only takes ids of private folders |
 
+- `catalog.rs` has what can be chosen. `resolve` checks the ids from the webview against the rules and the tested sets, and returns the template. The preview's file lists are in `files/project-files.json`.
 - `templates.rs` has the templates and their arguments, `steps.rs` decides what runs in which order, and `run.rs` runs it.
 - `npm.rs` has the npm tools, and `npm/` their lockfiles, which are part of the program. It installs a tool with `npm ci` in `new-projects/npm-tools`. `npx` isn't used (see the ADR).
 - `styles.rs` adds a CSS framework with exact edits, if the tool can't.
@@ -484,7 +485,7 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Git and the editor (M25).** `git_init(project)` creates a repository in a project that isn't in one. It needs no trust, because nothing in the project runs or changes. It refuses scan roots, and folders that contain one. `core/git/firstCommit.ts` decides what the first commit has, and the page shows it before anything is staged. Staging and committing use the existing commands, which need a trusted repository. `useCommitCheck` checks for secrets, as in the library. `NewProjectSteps.tsx` has the order of the steps.
 
-**Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. Nothing in the app uses it before M27, which adds the catalog, the tested sets and the same checks in Rust.
+**Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. `preview.ts` finds the tested set of a selection, and turns its files into a tree. Rust has the catalog (`scaffold/catalog.rs`), and checks every selection again with the same rules, and then against the tested sets. The screen is in `features/new-project/`: `StackChoices`, `StackSummary` and `StackPreview`.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

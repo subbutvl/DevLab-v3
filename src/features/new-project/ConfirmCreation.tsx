@@ -1,11 +1,11 @@
 import { AffectedList } from "@/components/common/AffectedList";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { showCommand } from "@/core/projects/newProject";
-import type { NewProject, ProjectPlan, ProjectTemplate } from "@/lib/ipc/scaffold";
+import type { NewProject, ProjectCatalog, ProjectPlan } from "@/lib/ipc/scaffold";
 
 export interface ConfirmCreationProps {
   project: NewProject;
-  template: ProjectTemplate;
+  catalog: ProjectCatalog;
   plan: ProjectPlan;
   /** What is shown afterwards, before it's applied. Null if nothing was chosen. */
   fromLibrary: string | null;
@@ -27,8 +27,8 @@ const GIT_TEXT = {
 
 /** Everything that runs and is written. Rust asks again before a download. */
 export function ConfirmCreation(props: ConfirmCreationProps) {
-  const { project, template, plan, fromLibrary, git, editor, onConfirm, onClose } = props;
-  const style = template.styles.find((item) => item.id === project.style);
+  const { project, catalog, plan, fromLibrary, git, editor, onConfirm, onClose } = props;
+  const chosen = catalog.choices.filter(({ id }) => project.choices.includes(id));
   const { download } = plan;
 
   return (
@@ -39,7 +39,7 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
       onConfirm={onConfirm}
       onClose={onClose}
     >
-      <p>{style ? `${template.label}, ${style.label}` : template.label}, in this new folder:</p>
+      <p>{chosen.map(({ label }) => label).join(", ")}, in this new folder:</p>
       <AffectedList label="New folder" names={[plan.path]} wrap />
       <p>
         DevLab uses {plan.tool}, and runs {plan.commands.length === 1 ? "this" : "these, in order"}:
@@ -74,7 +74,7 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
       {editor !== null ? <p>At the end, the project opens in {editor}.</p> : null}
       {plan.changes.length > 0 ? (
         <>
-          <p>Before it&apos;s copied, DevLab changes these files in it, to add {style?.label}:</p>
+          <p>Before it&apos;s copied, DevLab changes these files in it, for your choices:</p>
           {/* Last, so that moving the focus here scrolls to the end. */}
           <AffectedList label="Changed files" names={plan.changes} wrap />
         </>

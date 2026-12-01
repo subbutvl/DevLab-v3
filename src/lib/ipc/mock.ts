@@ -396,8 +396,8 @@ export function installMockIpc(): void {
         case "link_open":
           return recordLaunch(`link ${str(args, "url")}`);
 
-        case "scaffold_templates":
-          return scaffold.templates();
+        case "scaffold_catalog":
+          return scaffold.catalog();
         case "scaffold_plan":
           return scaffold.plan(args["project"]);
         case "scaffold_create":

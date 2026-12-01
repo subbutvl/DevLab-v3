@@ -11,7 +11,7 @@ import { useLauncher } from "@/features/launch";
 import { NO_LIBRARY_CHOICES } from "@/features/library";
 import { useScanRoots } from "@/features/scan-import";
 import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
-import { listTemplates, type NewProject } from "@/lib/ipc/scaffold";
+import { getCatalog, type NewProject } from "@/lib/ipc/scaffold";
 import { queryKeys } from "@/lib/queryKeys";
 import { NewProjectForm, type NewProjectFields } from "./NewProjectForm";
 import { NewProjectSteps, type Afterwards } from "./NewProjectSteps";
@@ -22,13 +22,13 @@ interface Creating {
   afterwards: Afterwards;
 }
 
-/** Creates a project from a template (SPEC-phase-4.md §3 to §6). */
+/** The stack builder, and then the steps that create the project (SPEC-phase-5.md §4). */
 export function NewProjectPage() {
   const navigate = useNavigate();
-  const templates = useQuery({
-    queryKey: queryKeys.templates,
-    queryFn: listTemplates,
-    staleTime: Infinity, // they are part of the program
+  const catalog = useQuery({
+    queryKey: queryKeys.catalog,
+    queryFn: getCatalog,
+    staleTime: Infinity, // it's part of the program
   });
   const roots = useScanRoots();
   const workspaces = useWorkspaces();
@@ -40,7 +40,7 @@ export function NewProjectPage() {
   const [creating, setCreating] = useState<Creating | null>(null);
 
   let content: ReactNode;
-  const failed = [templates, roots, workspaces].find((query) => query.isError);
+  const failed = [catalog, roots, workspaces].find((query) => query.isError);
   const [firstRoot] = roots.data ?? [];
   const firstWorkspace = active ?? workspaces.data?.[0];
   if (creating) {
@@ -62,7 +62,7 @@ export function NewProjectPage() {
         onRetry={() => void failed.refetch()}
       />
     );
-  } else if (!templates.data || !roots.data || !workspaces.data || isPending) {
+  } else if (!catalog.data || !roots.data || !workspaces.data || isPending) {
     content = (
       <div role="status" aria-label="Loading the form" className="p-4">
         <div className="h-60 max-w-2xl animate-pulse rounded-lg bg-muted" />
@@ -88,7 +88,7 @@ export function NewProjectPage() {
   } else {
     content = (
       <NewProjectForm
-        templates={templates.data}
+        catalog={catalog.data}
         roots={roots.data}
         workspaces={workspaces.data}
         initial={
@@ -97,8 +97,7 @@ export function NewProjectPage() {
             rootId: firstRoot.id,
             folder: "",
             workspaceId: firstWorkspace.id,
-            template: templates.data[0]?.id ?? "",
-            style: null,
+            choices: [],
             basics: DEFAULT_BASICS,
             library: NO_LIBRARY_CHOICES,
             git: true,
@@ -130,8 +129,6 @@ export function NewProjectPage() {
           </Button>
         }
       />
-      {/* "relative", because check boxes and lists add hidden inputs to forms. Without it, they
-          make the whole window scroll too. */}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">{content}</div>
     </>
   );

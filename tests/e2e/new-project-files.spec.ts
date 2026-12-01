@@ -34,9 +34,11 @@ async function openForm(page: Page, { library = false, switches = {} }: Options 
   await page.getByRole("button", { name: "New project…" }).click();
   // Tested in new-project-git.spec.ts.
   await page.getByRole("checkbox", { name: "Create a Git repository" }).click();
+  await card(page, "Mock API").click();
   await page.getByLabel("Name", { exact: true }).fill("my-app");
 }
 
+const card = (page: Page, label: string) => page.getByRole("button", { name: label, exact: true });
 const question = (page: Page) => page.getByRole("alertdialog");
 const next = (page: Page) => page.getByRole("button", { name: "Continue…" });
 const create = (page: Page) => question(page).getByRole("button", { name: "Create" });
@@ -112,14 +114,14 @@ test("only offers what the template's tool doesn't create, and keeps the choices
   await openForm(page, { switches: { scaffoldKept: "1" } });
   await page.getByLabel("Description in the README (optional)").fill("Kept");
   const readme = page.getByRole("checkbox", { name: "README.md" });
-  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
+  await card(page, "Mock web").click();
   await expect(readme).toBeHidden();
   await expect(page.getByLabel("License", { exact: true })).toBeVisible();
   await expect(page.getByText("The template's own tool creates the others.")).toBeVisible();
-  await page.getByRole("radio", { name: "Mock app", exact: true }).check();
+  await card(page, "Mock app").click();
   await expect(page.getByRole("group", { name: "Basic files" })).toBeHidden();
 
-  await page.getByRole("radio", { name: "Mock API", exact: true }).check();
+  await card(page, "Mock API").click();
   await expect(readme).toBeChecked();
   await expect(page.getByLabel("Description in the README (optional)")).toHaveValue("Kept");
   await choose(page, "License", "Apache 2.0");

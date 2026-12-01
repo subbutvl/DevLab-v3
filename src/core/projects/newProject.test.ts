@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeFolder, projectNameProblem, showCommand, styleFor } from "./newProject";
+import { normalizeFolder, projectNameProblem, showCommand } from "./newProject";
 
 describe("projectNameProblem", () => {
   // The same names as in src-tauri/src/scaffold/create_tests.rs.
@@ -57,16 +57,6 @@ describe("normalizeFolder", () => {
     // Not hidden: Rust refuses these.
     expect(normalizeFolder("../x")).toBe("../x");
     expect(normalizeFolder("/x")).toBe("/x");
-  });
-});
-
-describe("styleFor", () => {
-  it("keeps a style only if the template has it", () => {
-    const styles = [{ id: "none" }, { id: "fancy" }];
-    expect(styleFor(styles, "fancy")).toBe("fancy");
-    expect(styleFor(styles, "other")).toBe("none");
-    expect(styleFor(styles, null)).toBe("none");
-    expect(styleFor([], "fancy")).toBeNull();
   });
 });
 

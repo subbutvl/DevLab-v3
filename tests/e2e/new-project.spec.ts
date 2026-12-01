@@ -20,9 +20,11 @@ async function openForm(page: Page, switches: Record<string, string> = {}) {
   await expect(name(page)).toBeFocused();
   // Tested in new-project-git.spec.ts.
   await page.getByRole("checkbox", { name: "Create a Git repository" }).click();
+  await card(page, "Mock API").click();
   await name(page).focus();
 }
 
+const card = (page: Page, label: string) => page.getByRole("button", { name: label, exact: true });
 const name = (page: Page) => page.getByLabel("Name", { exact: true });
 const folder = (page: Page) => page.getByLabel("Folder in it (optional)");
 const next = (page: Page) => page.getByRole("button", { name: "Continue…" });
@@ -42,9 +44,7 @@ test("creates a project after its plan is confirmed, and opens it", async ({ pag
   await openForm(page, { scaffoldSlow: "1500" });
   await name(page).fill("my-app");
   await folder(page).fill("apps\\web/");
-  const app = page.getByRole("radio", { name: "Mock app", exact: true });
-  await expect(app).toHaveAccessibleDescription("An app for tests");
-  await app.check();
+  await card(page, "Mock app").click();
   await next(page).click();
 
   await expect(question(page)).toContainText("Create my-app?");
@@ -78,23 +78,21 @@ test("creates a project after its plan is confirmed, and opens it", async ({ pag
 
 test("shows the download, every command and the changed files", async ({ page }) => {
   await openForm(page);
-  const style = page.getByLabel("CSS framework");
-  await expect(style).toBeHidden(); // the first template has no choice
-  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
-  await expect(style).toHaveText("No CSS framework");
+  const style = card(page, "Mock CSS");
+  await expect(style).toHaveAttribute("aria-disabled", "true"); // only for "Mock web"
+  await card(page, "Mock web").click();
+  await expect(style).toHaveAttribute("aria-pressed", "false");
   await name(page).fill("my-app");
   await next(page).click();
-  await expect(question(page)).toContainText("Mock web, No CSS framework, in this new folder:");
+  await expect(question(page)).toContainText("Mock web, in this new folder:");
   await expect(question(page).getByRole("list", { name: "Changed files" })).toHaveCount(0);
   await question(page).getByRole("button", { name: "Cancel" }).click();
 
   await style.click();
-  await page.getByRole("option", { name: "Mock CSS" }).click();
-  // Another template and back keeps the choice.
-  await page.getByRole("radio", { name: "Mock API", exact: true }).check();
-  await expect(style).toBeHidden();
-  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
-  await expect(style).toHaveText("Mock CSS");
+  // Another project and back keeps the choice.
+  await card(page, "Mock API").click();
+  await card(page, "Mock web").click();
+  await expect(style).toHaveAttribute("aria-pressed", "true");
   await next(page).click();
 
   await expect(question(page)).toContainText("create-mock 4.5.6 with Mock tool 1.2.3");
@@ -119,7 +117,7 @@ test("shows the download, every command and the changed files", async ({ page })
     localStorage.removeItem("devlab.mock.scaffoldNoDownload");
   });
   await page.getByRole("button", { name: "Back to the form" }).click();
-  await expect(style).toHaveText("Mock CSS");
+  await expect(style).toHaveAttribute("aria-pressed", "true");
   await next(page).click();
   await question(page).getByRole("button", { name: "Create…" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "my-app" })).toBeVisible();
@@ -129,9 +127,8 @@ test("shows the download, every command and the changed files", async ({ page })
 test("a long confirmation fits in the smallest window", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 600 });
   await openForm(page);
-  await page.getByRole("radio", { name: "Mock web", exact: true }).check();
-  await page.getByLabel("CSS framework").click();
-  await page.getByRole("option", { name: "Mock CSS" }).click();
+  await card(page, "Mock web").click();
+  await card(page, "Mock CSS").click();
   await name(page).fill("my-app");
   await folder(page).fill("long-folder/".repeat(20) + "web");
   await next(page).click();

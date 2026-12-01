@@ -22,7 +22,7 @@ export interface LocationFieldsProps {
 export function LocationFields(props: LocationFieldsProps) {
   const { id, value, roots, workspaces, disabled, onChange } = props;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+    <div className="flex flex-col gap-3">
       <Choice
         id={`${id}-root`}
         label="Scan root"

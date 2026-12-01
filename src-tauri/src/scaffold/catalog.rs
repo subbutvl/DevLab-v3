@@ -1,0 +1,315 @@
+//! What can be chosen for a new project, and which choices work together (SPEC-phase-5.md
+//! §2 and §4, ADR-0012). The webview only sends ids of choices. [`resolve`] checks them
+//! again, with the same rules as `src/core/stack/`, and then against [`tested_sets`].
+
+use super::basics::Basic;
+use super::styles::{self, STYLES};
+use super::templates::{self, Choice as Template, TEMPLATES};
+use crate::error::{AppError, AppResult};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+/// The template that a project starts from.
+const BASE: &str = "base";
+const CSS: &str = "css";
+
+/// In the commands of a preview, instead of the project's name. It's no valid name.
+const NAME: &str = "{name}";
+
+/// The files of each tested set with an npm tool, as that tool and DevLab really created
+/// them, without the basic files. Its key has the ids of the choices, in this order, with
+/// "+". The ignored test `creates_every_npm_project` checks them.
+static PROJECT_FILES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("files/project-files.json")).unwrap_or_default()
+});
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub multiple: bool,
+    pub required: bool,
+}
+
+/// At least one of them has to be chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Needs {
+    pub any_of: Vec<&'static str>,
+    pub reason: String,
+}
+
+/// Works in both directions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conflict {
+    pub with: &'static str,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub id: &'static str,
+    pub category: &'static str,
+    /// A heading in its category, only to show it.
+    pub group: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub icon: Option<&'static str>,
+    /// The basic files that DevLab can add. Only a base has them.
+    pub basics: &'static [Basic],
+    pub needs: Vec<Needs>,
+    pub conflicts: Vec<Conflict>,
+}
+
+/// Only ids. It's checked like any other selection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub choices: Vec<&'static str>,
+}
+
+/// A set of choices that was created and built, and what it creates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestedSet {
+    /// In the order of the catalog.
+    pub choices: Vec<&'static str>,
+    /// In short, without the paths of this computer, and with `{name}` for the project's
+    /// name. The confirmation shows exactly what runs.
+    pub commands: Vec<Vec<String>>,
+    /// Every file before the basic ones are added. None if they depend on the installed
+    /// version of the tool.
+    pub files: Option<Vec<String>>,
+    /// The files that DevLab changes after the tool.
+    pub changes: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalog {
+    pub categories: Vec<Category>,
+    pub choices: Vec<Choice>,
+    pub presets: Vec<Preset>,
+    pub sets: Vec<TestedSet>,
+}
+
+static CATALOG: LazyLock<Catalog> = LazyLock::new(build);
+
+pub fn catalog() -> &'static Catalog {
+    &CATALOG
+}
+
+fn build() -> Catalog {
+    let categories = vec![
+        Category {
+            id: BASE,
+            label: "Project",
+            multiple: false,
+            required: true,
+        },
+        Category {
+            id: CSS,
+            label: "CSS framework",
+            multiple: false,
+            required: false,
+        },
+    ];
+    let bases = TEMPLATES.iter().map(|template| Choice {
+        id: template.id,
+        category: BASE,
+        group: template.group,
+        label: template.label,
+        description: template.description,
+        icon: Some(template.icon),
+        basics: template.basics,
+        needs: Vec::new(),
+        conflicts: Vec::new(),
+    });
+    let frameworks = STYLES.iter().filter(|style| style.id != styles::NONE);
+    let frameworks = frameworks.map(|style| Choice {
+        id: style.id,
+        category: CSS,
+        group: "",
+        label: style.label,
+        description: style.description,
+        icon: None,
+        basics: &[],
+        needs: vec![needs_base(style.id, style.label)],
+        conflicts: Vec::new(),
+    });
+    Catalog {
+        categories,
+        choices: bases.chain(frameworks).collect(),
+        presets: presets(),
+        sets: tested_sets(),
+    }
+}
+
+/// A CSS framework works with the templates that list it.
+fn needs_base(style: &str, label: &str) -> Needs {
+    let bases: Vec<_> = TEMPLATES
+        .iter()
+        .filter(|template| template.styles.iter().any(|item| item.id == style))
+        .collect();
+    let labels: Vec<_> = bases.iter().map(|template| template.label).collect();
+    let names = match labels.as_slice() {
+        [most @ .., last] if !most.is_empty() => format!("{} or {last}", most.join(", ")),
+        _ => labels.join(""),
+    };
+    Needs {
+        any_of: bases.iter().map(|template| template.id).collect(),
+        reason: format!("{label} needs {names}."),
+    }
+}
+
+fn presets() -> Vec<Preset> {
+    let preset = |id, label, choices: &[&'static str]| Preset {
+        id,
+        label,
+        choices: choices.to_vec(),
+    };
+    vec![
+        preset("web-app", "Web app", &["react", styles::TAILWIND]),
+        preset("website", "Website", &["nextjs", styles::TAILWIND]),
+        preset("desktop-app", "Desktop app", &["tauri-react"]),
+        preset("dotnet-api", "API with .NET", &["dotnet-webapi"]),
+    ]
+}
+
+/// Every set that can be created (ADR-0012 §4). In M23 and M22, all of them were created
+/// with DevLab's own code. Those with an npm tool were also built, but only the web part of
+/// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100.
+fn tested_sets() -> Vec<TestedSet> {
+    let mut sets = Vec::new();
+    for template in TEMPLATES {
+        if template.styles.is_empty() {
+            sets.extend(tested_set(template.id, None));
+        }
+        for style in template.styles {
+            sets.extend(tested_set(template.id, Some(style.id)));
+        }
+    }
+    sets
+}
+
+fn tested_set(base: &'static str, style: Option<&'static str>) -> Option<TestedSet> {
+    let template = templates::find(base, style).ok()?;
+    let mut choices = vec![base];
+    choices.extend(style.filter(|style| *style != styles::NONE));
+    Some(TestedSet {
+        commands: short_commands(&template),
+        files: PROJECT_FILES.get(&choices.join("+")).cloned(),
+        changes: template.changed_files(),
+        choices,
+    })
+}
+
+/// Only to show them. Nothing is ever started from these texts.
+fn short_commands(template: &Template) -> Vec<Vec<String>> {
+    let args = template.args(NAME);
+    let command = |start: &[&str], rest: &[String]| -> Vec<String> {
+        let start = start.iter().map(|part| (*part).to_string());
+        start.chain(rest.iter().cloned()).collect()
+    };
+    match template.package() {
+        None => vec![command(&["dotnet"], &args)],
+        Some(package) => {
+            let tool = format!("{}@{}", package.name, package.version);
+            vec![
+                command(&["npm", "ci", "--ignore-scripts"], &[]),
+                command(&["node", &tool], &args),
+            ]
+        }
+    }
+}
+
+fn refused(message: impl Into<String>, detail: &str) -> AppError {
+    AppError::invalid_input(message).with_detail(detail)
+}
+
+/// The first rule that the choices don't meet. The same as `selectionProblems` in
+/// `src/core/stack/selection.ts`, but one is enough.
+fn check(catalog: &Catalog, selected: &[String]) -> AppResult<()> {
+    let mut found = Vec::new();
+    for (index, id) in selected.iter().enumerate() {
+        let Some(choice) = catalog.choices.iter().find(|choice| choice.id == id) else {
+            return Err(refused("DevLab doesn't know this choice.", id));
+        };
+        if selected[..index].contains(id) {
+            return Err(refused("This choice is there twice.", id));
+        }
+        found.push(choice);
+    }
+    for category in &catalog.categories {
+        let count = found.iter().filter(|c| c.category == category.id).count();
+        if category.required && count == 0 {
+            return Err(refused("A choice is missing.", category.label));
+        }
+        if !category.multiple && count > 1 {
+            return Err(refused("Only one choice is possible.", category.label));
+        }
+    }
+    let is_chosen = |id: &str| found.iter().any(|choice| choice.id == id);
+    for choice in &found {
+        for rule in &choice.needs {
+            if !rule.any_of.iter().any(|id| is_chosen(id)) {
+                return Err(refused(rule.reason.as_str(), choice.id));
+            }
+        }
+        // Checked for every choice, so it works in both directions.
+        if let Some(rule) = choice.conflicts.iter().find(|rule| is_chosen(rule.with)) {
+            return Err(refused(rule.reason.as_str(), choice.id));
+        }
+    }
+    Ok(())
+}
+
+/// The set of the catalog with exactly these choices, in any order.
+fn find_set<'a>(catalog: &'a Catalog, selected: &[String]) -> Option<&'a TestedSet> {
+    catalog.sets.iter().find(|set| {
+        set.choices.len() == selected.len()
+            && set
+                .choices
+                .iter()
+                .all(|id| selected.iter().any(|s| s == id))
+    })
+}
+
+/// Checks the ids from the webview. Only a tested set can be created, even if no rule is
+/// against another one.
+pub fn resolve(selected: &[String]) -> AppResult<Template> {
+    resolve_in(catalog(), selected)
+}
+
+fn resolve_in(catalog: &Catalog, selected: &[String]) -> AppResult<Template> {
+    check(catalog, selected)?;
+    let set = find_set(catalog, selected).ok_or_else(|| {
+        refused(
+            "This combination wasn't tested, so DevLab doesn't create it.",
+            &selected.join(", "),
+        )
+    })?;
+    let chosen = |category: &str| {
+        let mut choices = catalog.choices.iter();
+        choices
+            .find(|choice| choice.category == category && set.choices.contains(&choice.id))
+            .map(|choice| choice.id)
+    };
+    let base = chosen(BASE).ok_or_else(|| refused("A choice is missing.", BASE))?;
+    let has_styles = TEMPLATES
+        .iter()
+        .any(|template| template.id == base && !template.styles.is_empty());
+    let style = chosen(CSS).or(has_styles.then_some(styles::NONE));
+    templates::find(base, style)
+}
+
+#[cfg(test)]
+#[path = "catalog_tests.rs"]
+mod tests;

@@ -7,7 +7,7 @@ export const queryKeys = {
   },
   /** The tools that create projects. */
   tools: ["tools"] as const,
-  templates: ["templates"] as const,
+  catalog: ["catalog"] as const,
   context: {
     all: ["context"] as const,
     /** Tracked files of a project, compared with the library. */
