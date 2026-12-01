@@ -218,12 +218,16 @@ test("asks only once before a merge is lost", async ({ page }) => {
 });
 
 test("the project stays if the library step is skipped", async ({ page }) => {
-  await openForm(page, { library: true });
+  await openForm(page, { library: true, switches: { scaffoldKept: "1" } });
   await choose(page, "AI kit", "Small kit");
   await next(page).click();
   await create(page).click();
   await expect(plan(page)).toBeVisible();
+  // Not yet: it would cover "Apply…".
+  await expect(page.getByText("Created my-app")).toHaveCount(0);
   await page.getByRole("button", { name: "Skip and open the project" }).click();
+  await expect(page.getByText("Created my-app")).toBeVisible();
+  await expect(page.getByText("From its tool: README.md")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "my-app" })).toBeVisible();
   expect(await written(page, "docs/RULES.md")).toBeNull();
 });

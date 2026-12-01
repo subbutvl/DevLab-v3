@@ -24,6 +24,12 @@ interface Creating {
   source: ApplySource | null;
 }
 
+/** The new project, and the basic files that came from its tool. */
+interface Created {
+  project: Project;
+  kept: string[];
+}
+
 /** Creates a project from a template (SPEC-phase-4.md §3 to §5). */
 export function NewProjectPage() {
   const navigate = useNavigate();
@@ -38,11 +44,19 @@ export function NewProjectPage() {
   /** Kept, so that trying again doesn't start with an empty form. */
   const [fields, setFields] = useState<NewProjectFields | null>(null);
   const [creating, setCreating] = useState<Creating | null>(null);
-  /** The new project, and what to apply to it. */
-  const [applying, setApplying] = useState<{ project: Project; source: ApplySource } | null>(null);
-
+  /** What to apply to the new project. */
+  const [applying, setApplying] = useState<(Created & { source: ApplySource }) | null>(null);
   /** The project to open next. */
   const [opening, setOpening] = useState<string | null>(null);
+
+  // Not before the kit preview: there, the message would cover "Apply…".
+  const open = ({ project, kept }: Created) => {
+    toast.success(
+      `Created ${project.name}`,
+      kept.length > 0 ? { description: `From its tool: ${kept.join(", ")}` } : undefined,
+    );
+    setOpening(project.id);
+  };
 
   // Only after everything else is gone. The kit preview asks before its page is left, and
   // it would also ask right after the files were written.
@@ -63,7 +77,7 @@ export function NewProjectPage() {
         project={applying.project}
         source={applying.source}
         onDone={() => {
-          setOpening(applying.project.id);
+          open(applying);
         }}
       />
     );
@@ -73,12 +87,8 @@ export function NewProjectPage() {
         project={creating.project}
         workspaceId={creating.workspaceId}
         onCreated={(project, kept) => {
-          toast.success(
-            `Created ${project.name}`,
-            kept.length > 0 ? { description: `From its tool: ${kept.join(", ")}` } : undefined,
-          );
-          if (creating.source) setApplying({ project, source: creating.source });
-          else setOpening(project.id);
+          if (creating.source) setApplying({ project, kept, source: creating.source });
+          else open({ project, kept });
         }}
         onBack={() => {
           setCreating(null);
