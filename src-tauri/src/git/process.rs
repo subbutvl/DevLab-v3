@@ -1,4 +1,5 @@
-//! Starts git, reads its output, and can stop it with **everything it started**.
+//! Starts git, reads its output, and can stop it with **everything it started** (see
+//! [`crate::running`]).
 //!
 //! Stopping only `git` isn't enough. On Windows, `cmd\git.exe` is a wrapper that starts the
 //! real git: without the wrapper, the real one goes on, and a "cancelled" push still
@@ -8,11 +9,11 @@
 
 use super::{failed, Output};
 use crate::error::AppResult;
-use process_wrap::tokio::{ChildWrapper, CommandWrap};
+use crate::running::Running;
+pub(super) use crate::running::Stop;
 use std::collections::VecDeque;
 use std::io;
 use std::pin::pin;
-use std::process::ExitStatus;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -24,72 +25,11 @@ const OUTPUT_GRACE: Duration = Duration::from_secs(2);
 /// A longer line isn't progress.
 const MAX_LINE: usize = 300;
 
-/// What to stop when git has to stop early.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Stop {
-    /// For writes and network commands.
-    Everything,
-    /// Faster, for reads. On Windows, the real git may go on.
-    OnlyGit,
-}
-
 /// One line of git's progress, such as "Receiving objects" with 45 percent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Progress {
     pub step: String,
     pub percent: u8,
-}
-
-/// Stops git, and with [`Stop::Everything`] what it started, when dropped early, as a timeout does. After git
-/// has finished, nothing is stopped: a hook or signing may have started `gpg-agent`.
-struct Running {
-    child: Box<dyn ChildWrapper>,
-    running: bool,
-}
-
-impl Running {
-    fn start(mut command: CommandWrap) -> io::Result<Self> {
-        Ok(Self {
-            child: command.spawn()?,
-            running: true,
-        })
-    }
-
-    /// Only waits for git itself. The wrapper's own `wait` waits for every process.
-    async fn wait(&mut self) -> io::Result<ExitStatus> {
-        let status = self.child.inner_mut().wait().await?;
-        self.running = false;
-        Ok(status)
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        if self.running {
-            // It can only fail if they have all finished.
-            let _ = self.child.start_kill();
-        }
-    }
-}
-
-/// Puts the command in its own job or process group, if needed.
-fn wrapped(command: Command, stop: Stop) -> CommandWrap {
-    let mut command = CommandWrap::from(command);
-    #[cfg(windows)]
-    {
-        use process_wrap::tokio::{CreationFlags, JobObject};
-        // CREATE_NO_WINDOW: otherwise a console window flashes up for every call in release
-        // builds. It has to be set here, because `JobObject` replaces the command's flags.
-        command.wrap(CreationFlags(0x0800_0000));
-        if stop == Stop::Everything {
-            command.wrap(JobObject);
-        }
-    }
-    #[cfg(unix)]
-    if stop == Stop::Everything {
-        command.wrap(process_wrap::tokio::ProcessGroup::leader());
-    }
-    command
 }
 
 /// Runs the command and keeps the first `max_stdout` bytes of its output and the last 16 KB
@@ -102,11 +42,11 @@ pub(super) async fn run(
     max_stdout: u64,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> AppResult<Output> {
-    let mut command = wrapped(command, stop);
+    let mut command = command;
     if input.is_some() {
-        command.command_mut().stdin(std::process::Stdio::piped());
+        command.stdin(std::process::Stdio::piped());
     }
-    let mut git = Running::start(command).map_err(|error| {
+    let mut git = Running::start(command, stop).map_err(|error| {
         let message = if error.kind() == io::ErrorKind::NotFound {
             "Git isn't installed, or isn't on the PATH."
         } else {
@@ -114,9 +54,8 @@ pub(super) async fn run(
         };
         failed(message).with_detail(error.to_string())
     })?;
-    let stdin = git.child.stdin().take();
-    let (Some(stdout), Some(stderr)) = (git.child.stdout().take(), git.child.stderr().take())
-    else {
+    let stdin = git.stdin();
+    let (Some(stdout), Some(stderr)) = (git.stdout(), git.stderr()) else {
         return Err(failed("Couldn't read git's output."));
     };
 

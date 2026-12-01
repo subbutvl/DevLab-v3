@@ -13,6 +13,7 @@ mod git;
 mod launch;
 mod library;
 mod menu;
+mod running;
 mod scaffold;
 mod scanner;
 mod security;

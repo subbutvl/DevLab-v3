@@ -179,7 +179,7 @@ async fn run_with_input(command: Command, input: Option<&[u8]>) -> AppResult<Out
 
 /// For reads. Keeps up to `max_stdout` bytes and says if there was more.
 async fn run_limited(command: Command, input: Option<&[u8]>, max_stdout: u64) -> AppResult<Output> {
-    process::run(command, Stop::OnlyGit, input, max_stdout, &mut |_| {}).await
+    process::run(command, Stop::OnlyProgram, input, max_stdout, &mut |_| {}).await
 }
 
 /// Runs git in `repo`, which must be canonical and allowed.
