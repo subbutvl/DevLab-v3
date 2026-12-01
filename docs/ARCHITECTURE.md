@@ -385,7 +385,7 @@ devlab-library/
 ├── items/<type>/<slug>/
 │   ├── item.json                    # { id, type, name, description, tags, targets[], placeholders[] }
 │   └── <files…>                     # e.g. CLAUDE.md, rules/*.mdc
-└── kits/<slug>.json                 # { id, name, description, items: [{ itemId, targetPath }] }
+└── kits/<slug>.json                 # { id, name, description, items: [{ itemId, file, targetPath }] }
 ```
 
 **Manifest written into tracked projects** — `.devlab/kit.json`:
@@ -397,14 +397,18 @@ devlab-library/
   "files": [
     {
       "itemId": "rules/claude-react",
+      "file": "CLAUDE.md",
+      "kit": "react-tailwind",
       "targetPath": "CLAUDE.md",
       "mode": "track",
-      "sourceCommit": "a1b2c3d",
+      "sourceCommit": "a1b2c3d…",
       "appliedHash": "sha256:…"
     }
   ]
 }
 ```
+
+`sourceCommit` is the full hash, or `null` if the library's file wasn't exactly as committed. `appliedHash` is of the library's text with the project's placeholders, as it was applied ([ADR-0010](decisions/0010-applying-kits.md) §6).
 
 **Drift states.** Compare three hashes: the hash when applied, the current file's hash, and the current library item rendered with this project's placeholders.
 
@@ -438,6 +442,18 @@ devlab-library/
 **Syncing (M18).** The webview sends `library` as the `project` of the git commands, `files_open`, `launch_editor` and `launch_terminal`. Only their `work_dir` (`commands/mod.rs`) gives that name a meaning: the saved library folder, checked as always. Commands that write project files use `project_dir`, which refuses it. `GitRepository` is the part of the Git tab that works with any repository. `core/library/commitCheck.ts` checks what a commit would add. It runs inside the commit action, so nothing else in DevLab changes the repository meanwhile. Choosing another library removes everything that is cached under the name `library`.
 
 `core/library/item.ts` checks `item.json`. It keeps fields that it doesn't know. `core/library/secrets.ts` is the secret check. `ItemDialog` runs it on exactly the text and details that it then saves, and a confirmation only counts for that content. Unsaved changes in the dialog use the same question as the Files tab when the window closes (`files_set_unsaved`).
+
+**Kits (M19, [ADR-0010](decisions/0010-applying-kits.md)).** `core/kits/` has the rules: `kit.ts` (the format), `targets.ts` (where kits may write), `render.ts` (placeholders), `plan.ts` (what would happen), `apply.ts` (the steps, with all I/O passed in) and `manifest.ts`. Rust decides where files can be written (`apply.rs`) and reads the kits (`library/kits.rs`):
+
+| Command | Purpose |
+|---|---|
+| `kits_list()` | Each kit's name, content and version, at most 500 |
+| `kits_save(slug, json, expected)` / `kits_trash(slug)` | Saves a kit that is at `expected`, or creates a new one with `null`. Deleting uses the Recycle Bin or Trash |
+| `kits_sources(paths)` | The last commit of each library file, or `null` if it isn't exactly as committed. Runs nothing from the repository |
+| `kits_apply(project, files)` | Checks all files, then writes them one by one. Returns what was written, and the first one that failed |
+| `kits_save_manifest(project, text, expected)` | Saves `.devlab/kit.json`. With `null`, it must not exist yet |
+
+The last two only work in projects, never in the library. The preview isn't part of the library's query keys, so a refresh never changes what is being confirmed.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

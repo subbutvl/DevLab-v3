@@ -169,6 +169,8 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 - **Secret check:** with findings, a `destructive` box between the editor and the buttons, with a checkbox to confirm them. A long list scrolls inside it. Without findings, one muted line. It never says that a text is safe.
 - **Sync:** a bar with the remote (mono, cut off, with the full address as its tooltip) and its button, then the same layout as the Git tab.
 - **Commit check:** a confirmation with up to two lists: possible secrets, and files that weren't fully checked. Both wrap. It's destructive only if there are possible secrets.
+- **Kits:** the list looks like the list of items. The kit's pane lists its files as `item/file → path` in mono, with problems in amber below them. "Apply to a project…" is its primary button. The dialog has the kit's files with their paths, and below them a search with the files to add.
+- **Applying a kit** replaces the view, with "Back to kits" at the top. Files take up 40% of the width (at least 288 px), with 32 px rows: the path (mono), and what will happen on the right, in amber if it can't be applied or needs a choice. The chosen file shows its choices, then its text or both texts side by side. Merging adds an editor below them. The bottom bar has Track or Copy, what is missing, and "Apply…". Problems are shown above it and stay until everything is checked again.
 - Files that can contain keys show a key icon and a "Show" button instead of their contents, each time they are chosen.
 
 ### File tree and code

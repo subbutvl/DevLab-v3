@@ -27,6 +27,11 @@ const MAX_ENTRIES = 2_000;
 
 /** Set this in localStorage to make the folder "broken" work again. */
 const FIXED_KEY = "devlab.mock.folderFixed";
+/** Set in localStorage to a path: applying a kit can't write this file. */
+const KIT_FAILS_KEY = "devlab.mock.kitFails";
+/** Set in localStorage: the project's kit file can't be saved. */
+const MANIFEST_FAILS_KEY = "devlab.mock.manifestFails";
+const MANIFEST = ".devlab/kit.json";
 /** Set this in localStorage to make deleting fail, as if the Recycle Bin were off. */
 const NO_TRASH_KEY = "devlab.mock.noTrash";
 /**
@@ -128,6 +133,18 @@ export function createMockFiles(projectFiles: Readonly<Record<string, string>>) 
     texts.set(path, text);
   };
 
+  const checkVersion = (path: string, expected: unknown) => {
+    const text = texts.get(path);
+    if ((text === undefined ? null : versionOf(text)) !== (expected ?? null)) {
+      fail("CONFLICT", "This file was changed by another program.");
+    }
+  };
+  const writeKitFile = (path: string, text: string) => {
+    addFile(path, text);
+    // Tests read what was written.
+    sessionStorage.setItem(`devlab.mock.kitFile:${path}`, text);
+  };
+
   const applyExternalChange = () => {
     const change = localStorage.getItem(EXTERNAL_KEY);
     if (change === null) return;
@@ -147,6 +164,40 @@ export function createMockFiles(projectFiles: Readonly<Record<string, string>>) 
   };
 
   return {
+    applyKit(files: unknown) {
+      if (!Array.isArray(files)) return fail("INVALID_INPUT", "No files.");
+      const list = files.map((file: unknown) => {
+        const value = new Map<string, unknown>(
+          typeof file === "object" && file !== null ? Object.entries(file) : [],
+        );
+        return {
+          path: String(value.get("path")),
+          text: String(value.get("text")),
+          expected: value.get("expected"),
+        };
+      });
+      for (const { path, expected } of list) checkVersion(path, expected);
+      const written: string[] = [];
+      for (const { path, text } of list) {
+        if (localStorage.getItem(KIT_FAILS_KEY) === path) {
+          const error = { code: "IO", message: "It's open in another program." };
+          return { written, failed: { path, error } };
+        }
+        writeKitFile(path, text);
+        written.push(path);
+      }
+      return { written, failed: null };
+    },
+
+    saveManifest(text: string, expected: unknown) {
+      if (localStorage.getItem(MANIFEST_FAILS_KEY) !== null) {
+        fail("IO", "Couldn't save the file.");
+      }
+      checkVersion(MANIFEST, expected);
+      writeKitFile(MANIFEST, text);
+      return { version: versionOf(text), sizeBytes: text.length, modifiedMs: Date.now() };
+    },
+
     read: (path: string): string | undefined => texts.get(path),
 
     list(folder: string) {

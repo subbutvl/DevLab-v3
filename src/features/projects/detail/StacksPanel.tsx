@@ -2,7 +2,7 @@ import { StackIcons } from "@/components/common/StackIcons";
 import type { StackInfo } from "@/core/types";
 import { FlagBadge } from "../FlagBadge";
 import { Panel } from "./Panel";
-import { stackLabel } from "./stackLabel";
+import { stackLabel } from "../stackLabel";
 
 export interface StacksPanelProps {
   stacks: StackInfo[];

@@ -3,7 +3,7 @@ import { CopyButton } from "@/components/common/CopyButton";
 import { Input } from "@/components/ui/input";
 import type { Dependency, StackInfo } from "@/core/types";
 import { CollapsiblePanel } from "./Panel";
-import { stackTitle } from "./stackLabel";
+import { stackTitle } from "../stackLabel";
 
 export interface ManifestPanelProps {
   stacks: StackInfo[];

@@ -535,4 +535,4 @@ fn clean_words(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

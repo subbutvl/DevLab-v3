@@ -2,6 +2,8 @@
 //! again for every command. Its contents can come from anyone, so every path goes through
 //! [`files::in_project`]: never through links, and never in `.git`.
 
+pub mod kits;
+
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::file_edits::{self, check_name, Saved};
 use crate::files::{self, in_project, Content, OpenedFile, MAX_TEXT_BYTES};
