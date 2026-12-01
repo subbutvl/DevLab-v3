@@ -55,7 +55,8 @@ describe("app shell", () => {
     await user.click(screen.getByRole("link", { name: "Settings" }));
 
     expect(router.state.location.pathname).toBe("/settings/general");
-    await user.click(await screen.findByRole("link", { name: "About" }));
+    // Its code loads first too. On a busy macOS computer in CI, 1 s wasn't enough.
+    await user.click(await screen.findByRole("link", { name: "About" }, { timeout: 4_000 }));
     expect(await screen.findByText("0.1.0-mock")).toBeInTheDocument();
   });
 
