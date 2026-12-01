@@ -2,6 +2,7 @@
 //! nothing: only two version checks run, and `cargo` never does, because `rustup` can
 //! install a toolchain when it's started.
 
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::security::paths::is_within;
 use serde::Serialize;
 use std::ffi::OsStr;
@@ -125,14 +126,15 @@ fn is_program(path: &Path) -> bool {
 fn is_unsafe_variable(name: &str) -> bool {
     let name = name.to_uppercase();
     [
-        "NODE_", "NPM_", "DOTNET_", "COMPLUS_", "CORECLR_", "MSBUILD",
+        "NODE_", "NPM_", "DOTNET_", "COMPLUS_", "CORECLR_", "MSBUILD", "NUGET_",
     ]
     .iter()
     .any(|prefix| name.starts_with(prefix))
 }
 
-/// Runs in the program's own folder, so no settings from a project apply.
-fn version_command(program: &Path) -> Command {
+/// Without variables that can load other code, and without first-run steps, such as a
+/// certificate for HTTPS, or telemetry.
+fn clean_command(program: &Path) -> Command {
     let mut command = Command::new(program);
     for (name, _) in std::env::vars_os() {
         if is_unsafe_variable(&name.to_string_lossy()) {
@@ -140,14 +142,20 @@ fn version_command(program: &Path) -> Command {
         }
     }
     command
-        .arg("--version")
-        // No first-run steps, such as a certificate for HTTPS, and no telemetry.
         .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
         .env("DOTNET_NOLOGO", "1")
         .env("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")
         .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
         .env("DOTNET_ADD_GLOBAL_TOOLS_TO_PATH", "false")
-        .env("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1")
+        .env("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1");
+    command
+}
+
+/// Runs in the program's own folder, so no settings from a project apply.
+fn version_command(program: &Path) -> Command {
+    let mut command = clean_command(program);
+    command
+        .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -157,6 +165,16 @@ fn version_command(program: &Path) -> Command {
     }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command
+}
+
+/// Runs `dotnet` in `dir`. Its own settings and caches are in `home`, not in the user's.
+pub fn dotnet_command(program: &Path, args: &[String], dir: &Path, home: &Path) -> Command {
+    let mut command = clean_command(program);
+    command
+        .args(args)
+        .env("DOTNET_CLI_HOME", home)
+        .current_dir(dir);
     command
 }
 
@@ -239,6 +257,23 @@ fn with_version(
         path,
         version,
         problem: (status == Status::Problem).then(|| problem.to_string()),
+    }
+}
+
+/// The .NET SDK and its version. `forbidden` must be canonical.
+pub async fn dotnet(forbidden: &[PathBuf]) -> AppResult<(PathBuf, String)> {
+    let dirs = search_dirs(std::env::var_os("PATH").as_deref(), &usual_dirs());
+    let Some(program) = find("dotnet", &dirs, forbidden) else {
+        return Err(AppError::not_found(
+            "The .NET SDK wasn't found. See Settings → New projects.",
+        ));
+    };
+    match read_version(version_command(&program.real), VERSION_TIMEOUT).await {
+        Some(version) => Ok((program.real, version)),
+        None => Err(AppError::new(
+            ErrorCode::LaunchFailed,
+            "The .NET SDK can't be used. See Settings → New projects.",
+        )),
     }
 }
 
