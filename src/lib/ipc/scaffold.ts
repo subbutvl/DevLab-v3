@@ -45,6 +45,7 @@ const catalogSchema = z.object({
       commands: z.array(z.array(z.string())),
       files: z.array(z.string()).nullable(),
       changes: z.array(z.string()),
+      copies: z.string().nullable(),
     }),
   ),
 }) satisfies z.ZodType<StackCatalog & { sets: StackSet[] }>;
@@ -78,8 +79,15 @@ const planSchema = z.object({
   /** The tool and its version. */
   tool: z.string(),
   /** What is downloaded first. Rust asks in a native dialog before that. */
-  download: z.object({ name: z.string(), packages: z.number() }).nullable(),
-  /** Files that DevLab changes after the tool, for the choices. */
+  download: z
+    .object({
+      name: z.string(),
+      packages: z.number(),
+      /** Whether it's a tool that runs. If not, DevLab only copies its files. */
+      runs: z.boolean(),
+    })
+    .nullable(),
+  /** Files that DevLab changes after the tool, for the choices and the name. */
   changes: z.array(z.string()),
   /** Basic files that DevLab adds, unless the tool creates them. */
   adds: z.array(z.string()),
