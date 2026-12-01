@@ -1,11 +1,12 @@
-//! The npm tools that create projects (ADR-0011 §3 and §5). Each one has a lockfile in
-//! `npm/`, with the exact version and checksum of every package that it needs.
+//! The npm tools that create projects (ADR-0011 §3 and §5), and the templates whose files
+//! DevLab copies (ADR-0013). Each one has a lockfile in `npm/`, with the exact version and
+//! checksum of every package that it needs.
 //!
 //! DevLab installs a tool with `npm ci` in its own folder, then runs its file with `node`.
 //! It doesn't use `npx`: that starts tools through a shell, and runs a package with the
 //! right version from a `node_modules` in any folder above.
 
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,9 @@ pub const REFUSED: &[&str] = &["node_modules", "angular.json", ".angular.json"];
 
 const PACKAGE_JSON: &str = "package.json";
 const LOCKFILE: &str = "package-lock.json";
+const MODULES: &str = "node_modules";
+/// npm's own copy of the lockfile, in `node_modules`.
+const HIDDEN_LOCKFILE: &str = ".package-lock.json";
 
 /// The order is the one that `npm ci` needs, and all of them are fixed.
 const INSTALL: &[&str] = &[
@@ -45,8 +49,8 @@ pub struct Package {
     pub name: &'static str,
     pub version: &'static str,
     folder: &'static str,
-    /// Its own file, in its folder.
-    script: &'static str,
+    /// Its own file, in its folder. None for a template: no code from it runs.
+    script: Option<&'static str>,
     package_json: &'static str,
     lockfile: &'static str,
     /// The oldest versions of Node.js that it supports, oldest first: one for each major
@@ -55,7 +59,7 @@ pub struct Package {
 }
 
 macro_rules! package {
-    ($name:literal, $version:literal, $folder:literal, $script:literal, $node:expr) => {
+    ($name:literal, $version:literal, $folder:literal, $script:expr, $node:expr) => {
         Package {
             name: $name,
             version: $version,
@@ -72,21 +76,21 @@ pub static CREATE_VITE: Package = package!(
     "create-vite",
     "9.3.4",
     "create-vite",
-    "index.js",
+    Some("index.js"),
     &[(20, 19, 0), (22, 12, 0)]
 );
 pub static CREATE_NEXT_APP: Package = package!(
     "create-next-app",
     "16.4.6",
     "create-next-app",
-    "dist/index.js",
+    Some("dist/index.js"),
     &[(20, 9, 0)]
 );
 pub static ANGULAR_CLI: Package = package!(
     "@angular/cli",
     "22.3.0",
     "angular-cli",
-    "bin/ng.js",
+    Some("bin/ng.js"),
     &[(22, 22, 3), (24, 15, 0), (26, 0, 0)]
 );
 /// Itself it supports much older versions, but their npm may not support the lockfile.
@@ -94,8 +98,28 @@ pub static CREATE_TAURI_APP: Package = package!(
     "create-tauri-app",
     "4.7.5",
     "create-tauri-app",
-    "create-tauri-app.js",
+    Some("create-tauri-app.js"),
     &[(20, 0, 0)]
+);
+
+/// What Expo SDK 58 and its React Native need. npm alone could work with older ones.
+const EXPO_NODE: &[(u64, u64, u64)] = &[(22, 13, 0), (24, 3, 0), (26, 0, 0)];
+
+// Their lockfiles leave out the dependencies in their `package.json`: those are the ones of
+// the new project, such as React Native. `check_template` makes sure that npm did too.
+pub static EXPO_DEFAULT: Package = package!(
+    "expo-template-default",
+    "58.0.36",
+    "expo-template-default",
+    None,
+    EXPO_NODE
+);
+pub static EXPO_BLANK: Package = package!(
+    "expo-template-blank-typescript",
+    "58.0.36",
+    "expo-template-blank",
+    None,
+    EXPO_NODE
 );
 
 pub fn home(base: &Path) -> PathBuf {
@@ -115,12 +139,23 @@ impl Package {
         std::iter::once(script).chain(args).collect()
     }
 
-    /// The file that `node` runs.
-    pub fn script(&self, base: &Path) -> PathBuf {
-        let parts = self.name.split('/').chain(self.script.split('/'));
-        let mut path = self.dir(base).join("node_modules");
-        path.extend(parts);
+    /// Whether it's a tool. If not, it's a template, and DevLab only copies its files.
+    pub fn runs(&self) -> bool {
+        self.script.is_some()
+    }
+
+    /// Where npm installs it.
+    fn installed(&self, base: &Path) -> PathBuf {
+        let mut path = self.dir(base).join(MODULES);
+        path.extend(self.name.split('/'));
         path
+    }
+
+    /// The file that `node` runs, or None for a template.
+    pub fn script(&self, base: &Path) -> Option<PathBuf> {
+        let mut path = self.installed(base);
+        path.extend(self.script?.split('/'));
+        Some(path)
     }
 
     /// Packages in the lockfile, with the tool itself. Some are only for other systems.
@@ -184,7 +219,7 @@ impl Package {
             let entry = entry.map_err(failed)?;
             let kind = entry.file_type().map_err(failed)?;
             let name = entry.file_name();
-            let expected = if name == "node_modules" {
+            let expected = if name == MODULES {
                 let real = dunce::canonicalize(entry.path()).map_err(failed)?;
                 kind.is_dir() && real == dunce::canonicalize(&dir).map_err(failed)?.join(&name)
             } else {
@@ -200,9 +235,44 @@ impl Package {
         Ok(())
     }
 
-    /// After `npm ci`: the file that will run has to be the installed one.
+    /// After `npm ci`, for a template: its folder. npm must not have installed anything
+    /// else, such as the packages that the new project needs.
+    pub fn check_template(&self, base: &Path) -> AppResult<PathBuf> {
+        let refuse = |path: &Path| {
+            AppError::new(
+                ErrorCode::LaunchFailed,
+                "npm didn't install exactly the template, so DevLab doesn't use it.",
+            )
+            .with_detail(path.display().to_string())
+        };
+        let modules = self.dir(base).join(MODULES);
+        let installed = self.installed(base);
+        for entry in fs::read_dir(&modules).map_err(|_| refuse(&modules))? {
+            let path = entry.map_err(|_| refuse(&modules))?.path();
+            if path != installed && path != modules.join(HIDDEN_LOCKFILE) {
+                return Err(refuse(&path));
+            }
+        }
+        let is_dir = fs::symlink_metadata(&installed).is_ok_and(|found| found.is_dir());
+        let expected = dunce::canonicalize(self.dir(base)).map(|dir| dir.join(MODULES));
+        let real = dunce::canonicalize(&installed);
+        let in_place = match (expected, &real) {
+            (Ok(modules), Ok(real)) => *real == modules.join(self.name),
+            _ => false,
+        };
+        let nested = installed.join(MODULES);
+        if !is_dir || !in_place {
+            return Err(refuse(&installed));
+        }
+        if fs::symlink_metadata(&nested).is_ok() {
+            return Err(refuse(&nested));
+        }
+        Ok(installed)
+    }
+
+    /// After `npm ci`, for a tool: the file that will run has to be the installed one.
     pub fn check_installed(&self, base: &Path) -> AppResult<PathBuf> {
-        let script = self.script(base);
+        let script = self.script(base).unwrap_or_else(|| self.installed(base));
         let dir = dunce::canonicalize(self.dir(base));
         let real = dunce::canonicalize(&script);
         match (dir, real) {
@@ -233,4 +303,4 @@ fn replace(path: &Path, text: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 #[path = "npm_tests.rs"]
-mod tests;
+pub mod tests;

@@ -89,6 +89,9 @@ pub struct TestedSet {
     pub files: Option<Vec<String>>,
     /// The files that DevLab changes after the tool.
     pub changes: Vec<&'static str>,
+    /// A template package and its exact version, if DevLab copies its files and no tool
+    /// runs.
+    pub copies: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -178,6 +181,7 @@ fn presets() -> Vec<Preset> {
     vec![
         preset("web-app", "Web app", &["react", styles::TAILWIND]),
         preset("website", "Website", &["nextjs", styles::TAILWIND]),
+        preset("mobile-app", "Mobile app", &["expo"]),
         preset("desktop-app", "Desktop app", &["tauri-react"]),
         preset("dotnet-api", "API with .NET", &["dotnet-webapi"]),
     ]
@@ -207,6 +211,10 @@ fn tested_set(base: &'static str, style: Option<&'static str>) -> Option<TestedS
         commands: short_commands(&template),
         files: PROJECT_FILES.get(&choices.join("+")).cloned(),
         changes: template.changed_files(),
+        copies: template
+            .package()
+            .filter(|package| !package.runs())
+            .map(|package| format!("{}@{}", package.name, package.version)),
         choices,
     })
 }
@@ -222,10 +230,12 @@ fn short_commands(template: &Template) -> Vec<Vec<String>> {
         None => vec![command(&["dotnet"], &args)],
         Some(package) => {
             let tool = format!("{}@{}", package.name, package.version);
-            vec![
-                command(&["npm", "ci", "--ignore-scripts"], &[]),
-                command(&["node", &tool], &args),
-            ]
+            let install = command(&["npm", "ci", "--ignore-scripts"], &[]);
+            if package.runs() {
+                vec![install, command(&["node", &tool], &args)]
+            } else {
+                vec![install]
+            }
         }
     }
 }

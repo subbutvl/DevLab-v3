@@ -81,13 +81,29 @@ fn npm_tools_never_install_ask_or_use_git() {
 }
 
 #[test]
+fn expo_runs_nothing_and_has_its_own_names() {
+    for id in ["expo", "expo-blank"] {
+        let choice = find(id, None).unwrap();
+        assert!(choice.args("my-app").is_empty(), "{id}");
+        assert!(!choice.package().unwrap().runs(), "{id}");
+        assert_eq!(choice.changed_files(), ["app.json", "package.json"]);
+        assert!(choice.check_name("react-native").is_err(), "{id}");
+        assert!(choice.check_name("my-app").is_ok(), "{id}");
+    }
+    let react = find("react", Some("none")).unwrap();
+    assert!(react.check_name("react-native").is_ok());
+}
+
+#[test]
 fn a_gitignore_has_a_text_wherever_it_can_be_added() {
     for template in TEMPLATES {
         let style = template.styles.first().map(|style| style.id);
         let choice = find(template.id, style).unwrap();
         let offered = choice.basics().contains(&Basic::Gitignore);
         assert_eq!(offered, !choice.gitignore().is_empty(), "{}", template.id);
-        assert!(choice.basics().contains(&Basic::License), "{}", template.id);
+        // Expo's templates already have one.
+        let license = choice.basics().contains(&Basic::License);
+        assert_eq!(license, template.icon != "expo", "{}", template.id);
     }
 }
 

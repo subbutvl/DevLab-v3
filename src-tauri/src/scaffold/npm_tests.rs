@@ -1,12 +1,15 @@
 use super::*;
 use serde_json::Value;
 
-const ALL: [&Package; 4] = [
+const ALL: [&Package; 6] = [
     &CREATE_VITE,
     &CREATE_NEXT_APP,
     &ANGULAR_CLI,
     &CREATE_TAURI_APP,
+    &EXPO_DEFAULT,
+    &EXPO_BLANK,
 ];
+const TEMPLATES: [&Package; 2] = [&EXPO_DEFAULT, &EXPO_BLANK];
 
 #[test]
 fn every_package_has_an_exact_version_and_a_checksum() {
@@ -34,6 +37,76 @@ fn every_package_has_an_exact_version_and_a_checksum() {
         }
         assert_eq!(tool.package_count(), packages.len() - 1, "{}", tool.name);
     }
+}
+
+#[test]
+fn a_template_is_its_only_package_and_never_runs() {
+    for package in ALL {
+        let is_template = TEMPLATES.iter().any(|other| other.name == package.name);
+        assert_eq!(package.runs(), !is_template, "{}", package.name);
+        assert_eq!(package.script(Path::new("base")).is_none(), is_template);
+    }
+    for package in TEMPLATES {
+        assert_eq!(package.package_count(), 1, "{}", package.name);
+        let lock: Value = serde_json::from_str(package.lockfile).unwrap();
+        let installed = &lock["packages"][&format!("node_modules/{}", package.name)];
+        for key in [
+            "dependencies",
+            "optionalDependencies",
+            "peerDependencies",
+            "bin",
+        ] {
+            assert!(installed.get(key).is_none(), "{} {key}", package.name);
+        }
+    }
+}
+
+/// Like after `npm ci`.
+fn install(package: &Package, base: &Path) -> PathBuf {
+    package.prepare(base).unwrap();
+    let installed = package.installed(base);
+    fs::create_dir_all(&installed).unwrap();
+    fs::write(installed.join(PACKAGE_JSON), "{}").unwrap();
+    let modules = installed.parent().unwrap();
+    fs::write(modules.join(HIDDEN_LOCKFILE), "{}").unwrap();
+    installed
+}
+
+#[test]
+fn a_template_is_only_used_if_nothing_else_was_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
+    // Nothing was installed at all.
+    EXPO_DEFAULT.prepare(&base).unwrap();
+    assert!(EXPO_DEFAULT.check_template(&base).is_err());
+    let installed = install(&EXPO_DEFAULT, &base);
+    assert_eq!(EXPO_DEFAULT.check_template(&base).unwrap(), installed);
+
+    let modules = installed.parent().unwrap();
+    for extra in [
+        modules.join("react-native"),
+        modules.join(".bin"),
+        modules.join("@expo"),
+        installed.join(MODULES),
+    ] {
+        fs::create_dir(&extra).unwrap();
+        let error = EXPO_DEFAULT.check_template(&base).unwrap_err();
+        assert_eq!(error.code, ErrorCode::LaunchFailed);
+        assert_eq!(error.detail, Some(extra.display().to_string()));
+        fs::remove_dir(&extra).unwrap();
+    }
+    assert!(EXPO_DEFAULT.check_template(&base).is_ok());
+}
+
+#[test]
+fn a_template_is_never_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dunce::canonicalize(dir.path()).unwrap();
+    let (base, outside) = (top.join("base"), top.join("outside"));
+    let installed = install(&EXPO_BLANK, &base);
+    fs::rename(&installed, &outside).unwrap();
+    link_dir(&outside, &installed);
+    assert!(EXPO_BLANK.check_template(&base).is_err());
 }
 
 #[test]
@@ -70,6 +143,11 @@ fn checks_the_version_of_node() {
                 "27.0.0-rc.1",
             ],
         ),
+        (
+            &EXPO_DEFAULT,
+            &["22.13.0", "24.3.0", "26.7.0", "27.0.0"],
+            &["20.19.0", "22.12.9", "23.9.0", "24.2.9", "25.9.0"],
+        ),
     ] {
         for version in good {
             assert!(tool.check_node(version).is_ok(), "{} {version}", tool.name);
@@ -88,7 +166,7 @@ fn prepares_its_folder_again_and_again() {
     let folder = ANGULAR_CLI.dir(&base);
     assert!(ANGULAR_CLI.check_installed(&base).is_err());
 
-    let script = ANGULAR_CLI.script(&base);
+    let script = ANGULAR_CLI.script(&base).unwrap();
     assert!(script.ends_with("angular-cli/node_modules/@angular/cli/bin/ng.js"));
     fs::create_dir_all(script.parent().unwrap()).unwrap();
     fs::write(&script, "").unwrap();
@@ -147,7 +225,7 @@ fn refuses_links() {
     }
 }
 
-fn link_dir(target: &Path, link: &Path) {
+pub fn link_dir(target: &Path, link: &Path) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
     #[cfg(windows)]

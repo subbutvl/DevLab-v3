@@ -1,5 +1,6 @@
-//! Creating projects (SPEC-phase-4.md §3 to §6, SPEC-phase-5.md, ADR-0011 and ADR-0012). The webview sends ids, a name and a
-//! folder in a scan root, but never a program, an argument or an absolute path.
+//! Creating projects (SPEC-phase-4.md §3 to §6, SPEC-phase-5.md, and ADR-0011 to
+//! ADR-0013). The webview sends ids, a name and a folder in a scan root, but never a
+//! program, an argument or an absolute path.
 
 use super::blocking;
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -8,8 +9,8 @@ use crate::library::LibraryStore;
 use crate::scaffold::basics::Basics;
 use crate::scaffold::catalog::{self, Catalog};
 use crate::scaffold::create::{self, Workspace};
-use crate::scaffold::steps::{self, Download, Tool};
-use crate::scaffold::styles;
+use crate::scaffold::edits;
+use crate::scaffold::steps::{Download, Question, Tool};
 use crate::scaffold::templates::Choice;
 use crate::security::roots::RootsStore;
 use crate::trash::move_to_trash;
@@ -100,7 +101,7 @@ pub struct Plan {
     tool: String,
     /// What is downloaded first. A native dialog asks before that.
     download: Option<Download>,
-    /// Files that DevLab changes after the tool, to add a CSS framework.
+    /// Files that DevLab changes after the tool, for the choices and the name.
     changes: Vec<&'static str>,
     /// Basic files that DevLab adds, unless the tool creates them.
     adds: Vec<&'static str>,
@@ -147,6 +148,7 @@ struct Checked {
 
 async fn check(app: &AppHandle, project: &NewProject) -> AppResult<Checked> {
     let choice = catalog::resolve(&project.choices)?;
+    choice.check_name(&project.name)?;
     project.basics.check(choice.basics())?;
     let (handle, request) = (app.clone(), project.clone());
     let target = blocking(move || target(&handle, &request)).await?;
@@ -167,12 +169,13 @@ async fn check(app: &AppHandle, project: &NewProject) -> AppResult<Checked> {
 /// Asks in a native dialog, which the webview can't answer. Async, so it doesn't block the
 /// main thread.
 fn ask_to_download(app: &AppHandle, download: &Download, commands: &[Vec<String>]) -> bool {
+    let question = Question::new(download, commands);
     app.dialog()
-        .message(steps::confirmation(download, commands))
-        .title("Download and run this tool?")
+        .message(question.text)
+        .title(question.title)
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Download and run".to_string(),
+            question.accept.to_string(),
             "Cancel".to_string(),
         ))
         .blocking_show()
@@ -296,12 +299,13 @@ async fn create_in(
 
     let (handle, request) = (app.clone(), project.clone());
     let workspace = Arc::clone(workspace);
-    let choice = *choice;
+    let (choice, tool, base) = (*choice, tool.clone(), base.clone());
     blocking(move || {
+        tool.copy_template(&base, &workspace.dir, &request.name)?;
         // First, so that nothing below can follow a link. Then again, with the changes.
         create::check_result(&workspace, &request.name)?;
         let dir = workspace.dir.join(&request.name);
-        styles::apply(&dir, choice.edits())?;
+        edits::apply(&dir, choice.edits(), &request.name)?;
         let kept = request
             .basics
             .write(&dir, &request.name, choice.gitignore())?;

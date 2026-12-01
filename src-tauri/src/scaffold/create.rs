@@ -162,12 +162,19 @@ pub fn check_result(workspace: &Workspace, name: &str) -> AppResult<Created> {
     if !is_dir || dunce::canonicalize(&project).ok().as_ref() != Some(&project) {
         return Err(unexpected("The project isn't a real folder.", name));
     }
-    let mut created = Created::default();
-    let mut bytes = 0;
-    list(&project, Path::new(""), 0, &mut created, &mut bytes)?;
+    let created = list_all(&project)?;
     if created.files.is_empty() {
         return Err(unexpected("The project is empty.", name));
     }
+    Ok(created)
+}
+
+/// Everything in `dir`, which has to be a real folder. Fails for links, special files and
+/// git's own files, and if there's too much.
+pub(super) fn list_all(dir: &Path) -> AppResult<Created> {
+    let mut created = Created::default();
+    let mut bytes = 0;
+    list(dir, Path::new(""), 0, &mut created, &mut bytes)?;
     Ok(created)
 }
 
@@ -239,7 +246,7 @@ pub fn place(workspace: &Workspace, name: &str, created: &Created, target: &Path
             .with_detail(format!("{}: {error}", parent.display()))
     };
     fs::create_dir(&copy).map_err(|error| failed(&error))?;
-    let result = copy_all(&source, &copy, created)
+    let result = copy_all(&source, &copy, created, Path::to_path_buf)
         .map_err(|error| failed(&error))
         .and_then(|()| {
             if fs::symlink_metadata(target).is_ok() {
@@ -263,12 +270,18 @@ pub fn place(workspace: &Workspace, name: &str, created: &Created, target: &Path
     result
 }
 
-fn copy_all(source: &Path, copy: &Path, created: &Created) -> io::Result<()> {
+/// Copies what was listed to `copy`, with new relative paths from `rename`.
+pub(super) fn copy_all(
+    source: &Path,
+    copy: &Path,
+    created: &Created,
+    rename: impl Fn(&Path) -> PathBuf,
+) -> io::Result<()> {
     for folder in &created.folders {
-        fs::create_dir(copy.join(folder))?;
+        fs::create_dir(copy.join(rename(folder)))?;
     }
     for file in &created.files {
-        let (from, to) = (source.join(file), copy.join(file));
+        let (from, to) = (source.join(file), copy.join(rename(file)));
         // Never through a link, and never over another file.
         if !fs::symlink_metadata(&from)?.is_file() {
             return Err(io::Error::other("A file was replaced."));
