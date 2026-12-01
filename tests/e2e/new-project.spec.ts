@@ -155,6 +155,16 @@ test("a long confirmation fits in the smallest window", async ({ page }) => {
   await expect(changes).toBeInViewport({ ratio: 1 });
 });
 
+test("only the form scrolls, not the window", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await openForm(page);
+  await next(page).scrollIntoViewIfNeeded();
+  await expect(next(page)).toBeInViewport({ ratio: 1 });
+  const extra = "document.documentElement.scrollHeight - document.documentElement.clientHeight";
+  expect(await page.evaluate(extra)).toBe(0);
+  expect(await page.evaluate("window.scrollY")).toBe(0);
+});
+
 test("shows problems with the name and the folder", async ({ page }) => {
   await openForm(page);
   for (const bad of ["My App", "--help", "a--b", "con", "../x", "a;b"]) {

@@ -130,7 +130,9 @@ export function NewProjectPage() {
           </Button>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{content}</div>
+      {/* "relative", because check boxes and lists add hidden inputs to forms. Without it, they
+          make the whole window scroll too. */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">{content}</div>
     </>
   );
 }
