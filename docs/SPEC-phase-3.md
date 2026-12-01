@@ -5,7 +5,7 @@
 Covers PRD items 3.1–3.12. Read [ADR-0005](decisions/0005-ai-library-git-repo.md), [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0009](decisions/0009-library-folder.md) and [ADR-0010](decisions/0010-applying-kits.md) first. Each section was completed at the start of its milestone.
 
 ## Out of scope for Phase 3
-GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 5), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
+GitHub sign-in, creating remote repositories, pushing project changes back to the library, converting rules between formats (all Phase 6), creating projects from templates (Phase 4), running or checking agents, skills or MCP servers, and AI-written content.
 
 ---
 

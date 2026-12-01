@@ -5,7 +5,7 @@
 Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first.
 
 ## Out of scope for Phase 4
-GitHub sign-in, and creating a GitHub repository or pushing to it (part of step 5 in the PRD, but it needs the sign-in from Phase 5). Installing tools, SDKs or dependencies, the user's own templates or commands, and running or building the new project.
+GitHub sign-in, and creating a GitHub repository or pushing to it (part of step 5 in the PRD, but it needs the sign-in from Phase 6). Installing tools, SDKs or dependencies, the user's own templates or commands, and running or building the new project.
 
 ---
 
@@ -120,7 +120,7 @@ These apply to every milestone. Each one needs tests that try to break it.
 | 3 | Real Windows app: one pass through the form for a .NET project with all basic files, a kit, a design system and a spec (M24), and with its repository (M25). Both need no terminal. The first commit needs a name and email in git, which DevLab doesn't set up |
 | 4 | Cancelling: a real `dotnet` (M22) and a real npm download (M25). Failed tools: tests with test programs. Missing network: real npm with a proxy that refuses connections. It failed after 71 s, and its output said why (M25). **Full disk: not tested.** Rust tests cover a copy that fails partway, which is removed again. In the cancelled and offline tests, nothing was left in the chosen folder, and no process was left |
 | 5 | e2e tests with the keyboard, such as Enter, focus and lists, but not for every step. axe (WCAG A and AA) on the new screens in both themes. It found no problems |
-| 6 | Checked for each milestone before its PR was merged |
+| 6 | CI passed on Windows and macOS before the PRs of M21 to M24 were merged. M25 was merged while its CI was still running. It then passed on both systems, for the PR and on `main`, and no browser test needed a retry. Locally, M25 never passed every check in one run. One Chromium test was fixed before the merge. A WebKit failure happened because a README that loads moved the panels below it (fixed in M26). Clicks that sometimes wait too long in WebKit, also in M24, are still unexplained |
 
 Some checks still have to be done by hand:
 - **Answer "Download and run" with yes,** for at least one npm template. The automated tests only cancel this question, so the download, the creation and adding the project to DevLab were never tested together in the real app.
