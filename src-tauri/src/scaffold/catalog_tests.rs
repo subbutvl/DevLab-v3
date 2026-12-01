@@ -5,21 +5,25 @@ fn ids(choices: &[&str]) -> Vec<String> {
     choices.iter().map(|id| (*id).to_string()).collect()
 }
 
-/// Every subset with up to three choices. With two categories that allow one choice each,
-/// no larger one can be valid.
+/// Every subset with up to six choices. A valid one has at most five: the project, its CSS
+/// framework, and three code tools, because Biome can't be combined with two of them.
 fn small_selections() -> Vec<Vec<String>> {
     let all: Vec<_> = catalog().choices.iter().map(|choice| choice.id).collect();
     let mut selections = vec![Vec::new()];
-    for (i, a) in all.iter().enumerate() {
-        selections.push(ids(&[a]));
-        for (j, b) in all.iter().enumerate().skip(i + 1) {
-            selections.push(ids(&[a, b]));
-            for c in all.iter().skip(j + 1) {
-                selections.push(ids(&[a, b, c]));
+    let mut start = 0;
+    for _ in 0..6 {
+        let end = selections.len();
+        for index in start..end {
+            let selected: Vec<&str> = selections[index].clone();
+            let last = selected.last().map(|id| all.iter().position(|a| a == id));
+            let next = last.flatten().map_or(0, |position| position + 1);
+            for id in &all[next..] {
+                selections.push(selected.iter().copied().chain([*id]).collect());
             }
         }
+        start = end;
     }
-    selections
+    selections.iter().map(|selected| ids(selected)).collect()
 }
 
 /// Not only by the rules, and not only by the list: both have to allow it.
@@ -37,10 +41,11 @@ fn the_rules_allow_exactly_the_tested_sets() {
         .map(|set| key(&ids(&set.choices)))
         .collect();
     assert_eq!(allowed, tested);
-    // Five web templates with three CSS choices each, Tauri, two for Expo, and four for
-    // .NET.
-    assert_eq!(tested.len(), 22);
-    assert_eq!(catalog().sets.len(), 22);
+    // Three CSS choices each, with the code tools: 4 for React, 8 for Vue and Svelte, 4 for
+    // Angular and 6 for Next.js. Then Tauri, two for Expo, and four for .NET.
+    assert_eq!(tested.len(), 3 * (4 + 8 + 8 + 4 + 6) + 1 + 2 + 4);
+    assert_eq!(catalog().sets.len(), tested.len());
+    assert_eq!(allowed.iter().map(BTreeSet::len).max(), Some(5));
 }
 
 #[test]
@@ -70,7 +75,45 @@ fn every_set_is_the_same_project_as_before() {
             seen += 1;
         }
     }
-    assert_eq!(seen, catalog().sets.len());
+    // The others have code tools.
+    let with_tools = |set: &&TestedSet| {
+        let mut tools = code_tools::ALL.iter();
+        tools.any(|tool| set.choices.contains(&tool.id()))
+    };
+    let others = catalog().sets.iter().filter(with_tools).count();
+    assert_eq!(seen + others, catalog().sets.len());
+    assert_eq!((seen, others), (22, 75));
+}
+
+#[test]
+fn code_tools_come_from_the_choices() {
+    let selected = ids(&["zod", "vue", "prettier", "bootstrap", "eslint"]);
+    let choice = resolve(&selected).unwrap();
+    let files: Vec<_> = choice.new_files().iter().map(|new| new.file).collect();
+    assert_eq!(
+        files,
+        [".prettierignore", ".prettierrc", "eslint.config.js"]
+    );
+    assert_eq!(choice.changed_files(), ["package.json", "src/main.ts"]);
+    let set = find_set(catalog(), &selected).unwrap();
+    assert_eq!(set.adds, files);
+
+    let plain = resolve(&ids(&["vue", "bootstrap"])).unwrap();
+    assert!(plain.new_files().is_empty());
+    let biome = resolve(&ids(&["nextjs", "biome"])).unwrap();
+    assert!(biome.args("my-app").contains(&"--biome".to_string()));
+}
+
+#[test]
+fn an_npm_set_without_its_files_is_not_tested() {
+    // Vue doesn't have Biome, and there are no files for it.
+    let tools = vec![CodeTool::Biome];
+    assert!(tested_set("vue", Some(styles::NONE), tools).is_none());
+    // Both work with Next.js alone, but there's no list for them together.
+    let tools = vec![CodeTool::Prettier, CodeTool::Biome];
+    let next = templates::find("nextjs", Some(styles::NONE)).unwrap();
+    assert!(next.with_tools(tools.clone()).is_ok());
+    assert!(tested_set("nextjs", Some(styles::NONE), tools).is_none());
 }
 
 #[test]
@@ -86,6 +129,16 @@ fn refuses_everything_else() {
         &["react", "tailwind", "tailwind"],
         &["tauri-react", "tailwind"],
         &["dotnet-console", "bootstrap"],
+        &["react", "eslint"],
+        &["nextjs", "eslint"],
+        &["angular", "prettier"],
+        &["vue", "biome"],
+        &["nextjs", "prettier", "biome"],
+        &["nextjs", "biome", "biome"],
+        &["tauri-react", "zod"],
+        &["expo", "zod"],
+        &["dotnet-webapi", "prettier"],
+        &["zod"],
         &["expo", "tailwind"],
         &["expo-blank", "bootstrap"],
         &["expo", "expo-blank"],
@@ -113,6 +166,24 @@ fn says_why_a_choice_is_refused() {
         "Tailwind CSS needs React, Vue, Svelte, Angular or Next.js."
     );
     assert_eq!(error.detail.as_deref(), Some("tailwind"));
+
+    let reason = |selected: &[&str]| resolve(&ids(selected)).unwrap_err().message;
+    assert!(reason(&["react", "eslint"]).starts_with(
+        "ESLint needs Vue, Svelte or Angular. Next.js already has it. React has Oxlint,"
+    ));
+    assert_eq!(
+        reason(&["angular", "prettier"]),
+        "Prettier needs React, Vue, Svelte or Next.js. Angular already has it."
+    );
+    assert_eq!(
+        reason(&["nextjs", "prettier", "biome"]),
+        "Biome already formats the code, so it can't be combined with Prettier."
+    );
+    assert!(reason(&["svelte", "biome"]).starts_with("Biome needs Next.js. It doesn't fully"));
+    assert_eq!(
+        reason(&["expo", "zod"]),
+        "Zod needs React, Vue, Svelte, Angular or Next.js."
+    );
 }
 
 fn choice(id: &'static str, category: &'static str) -> Choice {
@@ -291,7 +362,7 @@ fn the_preview_shows_every_set() {
         let Some(files) = files else { continue };
         assert!(files.iter().any(|file| file == "package.json"));
         assert!(files.iter().all(|file| !file.starts_with(".git/")));
-        for changed in &set.changes {
+        for changed in set.changes.iter().chain(&set.adds) {
             assert!(files.iter().any(|file| file == changed), "{changed}");
         }
         // Otherwise, the preview would show a basic file twice.

@@ -33,7 +33,7 @@ fn package_json_stays_valid() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join(PACKAGE), package).unwrap();
         for edit in edits.iter().filter(|edit| edit.file == PACKAGE) {
-            apply(dir.path(), std::slice::from_ref(edit), "my-app").unwrap();
+            apply(dir.path(), std::slice::from_ref(edit), &[], "my-app").unwrap();
         }
         let text = fs::read_to_string(dir.path().join(PACKAGE)).unwrap();
         let json: serde_json::Value = serde_json::from_str(&text).unwrap();

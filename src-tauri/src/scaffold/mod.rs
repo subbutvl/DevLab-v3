@@ -4,6 +4,7 @@
 
 pub mod basics;
 pub mod catalog;
+pub mod code_tools;
 pub mod create;
 pub mod edits;
 pub mod expo;
