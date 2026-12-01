@@ -1,5 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { choiceState, selectionProblems, toggleChoice } from "@/core/stack/selection";
+import {
+  choiceState,
+  chosenIn,
+  clearCategory,
+  selectionProblems,
+  toggleChoice,
+} from "@/core/stack/selection";
 import type { CatalogChoice, ProjectCatalog } from "@/lib/ipc/scaffold";
 import { ChoiceCard } from "./ChoiceCard";
 
@@ -61,6 +67,9 @@ export function StackChoices({ id, catalog, selected, disabled, onChange }: Stac
       {catalog.categories.map((category) => {
         const choices = catalog.choices.filter((choice) => choice.category === category.id);
         const groups = [...new Set(choices.map(({ group }) => group))];
+        const { none } = category;
+        const empty = chosenIn(catalog, selected, category.id).length === 0;
+        if (choices.length === 0) return null;
         return (
           <section
             key={category.id}
@@ -81,8 +90,20 @@ export function StackChoices({ id, catalog, selected, disabled, onChange }: Stac
                     : "Optional, one at most"}
               </span>
             </div>
-            {groups.map((group) => (
+            {groups.map((group, index) => (
               <Group key={group} label={group}>
+                {none !== null && index === 0 ? (
+                  <ChoiceCard
+                    id={`${id}-none-${category.id}`}
+                    choice={{ ...none, icon: null }}
+                    state={{ kind: empty ? "chosen" : "available" }}
+                    disabled={disabled}
+                    onToggle={() => {
+                      // Clicking it again changes nothing, because something has to be shown.
+                      if (!empty) onChange(clearCategory(catalog, selected, category.id));
+                    }}
+                  />
+                ) : null}
                 {choices
                   .filter((choice) => choice.group === group)
                   .map((choice: CatalogChoice) => (

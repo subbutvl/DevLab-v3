@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export interface ChoiceCardProps {
   id: string;
-  choice: CatalogChoice;
+  choice: Pick<CatalogChoice, "label" | "description" | "icon">;
   state: ChoiceState;
   /** Something is being checked, so nothing can be changed. */
   disabled: boolean;

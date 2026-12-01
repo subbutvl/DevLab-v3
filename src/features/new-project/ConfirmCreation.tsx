@@ -2,6 +2,7 @@ import { AffectedList } from "@/components/common/AffectedList";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { showCommand } from "@/core/projects/newProject";
 import type { NewProject, ProjectCatalog, ProjectPlan } from "@/lib/ipc/scaffold";
+import { StackNotes } from "./StackNotes";
 
 export interface ConfirmCreationProps {
   project: NewProject;
@@ -42,6 +43,7 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
     >
       <p>{chosen.map(({ label }) => label).join(", ")}, in this new folder:</p>
       <AffectedList label="New folder" names={[plan.path]} wrap />
+      <StackNotes notes={plan.notes} />
       <p>
         DevLab uses {plan.tool}, and runs {plan.commands.length === 1 ? "this" : "these, in order"}:
       </p>

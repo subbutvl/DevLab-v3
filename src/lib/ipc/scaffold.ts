@@ -2,6 +2,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { z } from "zod";
 import { BASIC_FILES, type Basics } from "@/core/projects/basics";
 import { catalogProblems, type StackCatalog } from "@/core/stack/catalog";
+import type { StackNote } from "@/core/stack/notes";
 import type { StackSet } from "@/core/stack/preview";
 import { call } from "./call";
 import { appErrorSchema } from "./errors";
@@ -14,9 +15,23 @@ import { appErrorSchema } from "./errors";
 const needsSchema = z.object({ anyOf: z.array(z.string()), reason: z.string() });
 const conflictSchema = z.object({ with: z.string(), reason: z.string() });
 
+const noteSchema = z.object({
+  choices: z.array(z.string()),
+  title: z.string(),
+  text: z.string(),
+  fix: z.array(z.string()),
+});
+
 const catalogSchema = z.object({
   categories: z.array(
-    z.object({ id: z.string(), label: z.string(), multiple: z.boolean(), required: z.boolean() }),
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      multiple: z.boolean(),
+      required: z.boolean(),
+      /** How to show that nothing is chosen. It isn't a choice, and is never sent. */
+      none: z.object({ label: z.string(), description: z.string() }).nullable(),
+    }),
   ),
   choices: z.array(
     z.object({
@@ -49,7 +64,8 @@ const catalogSchema = z.object({
       copies: z.string().nullable(),
     }),
   ),
-}) satisfies z.ZodType<StackCatalog & { sets: StackSet[] }>;
+  notes: z.array(noteSchema),
+}) satisfies z.ZodType<StackCatalog & { sets: StackSet[]; notes: StackNote[] }>;
 
 export type ProjectCatalog = z.infer<typeof catalogSchema>;
 export type CatalogChoice = ProjectCatalog["choices"][number];
@@ -96,6 +112,8 @@ const planSchema = z.object({
   adds: z.array(z.string()),
   /** Whether it can get its own repository. */
   git: z.enum(["available", "inRepository", "missing"]),
+  /** From Rust, so the confirmation doesn't depend on what the page showed before. */
+  notes: z.array(noteSchema),
 });
 
 export type ProjectPlan = z.infer<typeof planSchema>;

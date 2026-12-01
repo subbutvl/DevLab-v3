@@ -10,6 +10,7 @@ import {
   type BasicFields as Basics,
 } from "@/core/projects/basics";
 import { normalizeFolder, projectNameProblem } from "@/core/projects/newProject";
+import { notesFor } from "@/core/stack/notes";
 import { findSet } from "@/core/stack/preview";
 import { selectionProblems, toggleChoice } from "@/core/stack/selection";
 import type { ScanRoot } from "@/core/types";
@@ -29,6 +30,7 @@ import { LocationFields } from "./LocationFields";
 import { NameField } from "./NameField";
 import type { Afterwards } from "./NewProjectSteps";
 import { StackChoices } from "./StackChoices";
+import { StackNotes } from "./StackNotes";
 import { StackPreview } from "./StackPreview";
 import { StackSummary } from "./StackSummary";
 
@@ -82,6 +84,7 @@ export function NewProjectForm(props: NewProjectFormProps) {
   const available = catalog.choices
     .filter((choice) => choices.includes(choice.id))
     .flatMap((choice) => choice.basics);
+  const notes = notesFor(catalog.notes, choices);
   const basics = basicsFor(fields.basics, available, new Date().getFullYear());
   const library = useNewProjectLibrary(fields.library);
   const problems = [nameProblem, basicsProblem(basics), library.problem];
@@ -140,6 +143,7 @@ export function NewProjectForm(props: NewProjectFormProps) {
             set={set}
             name={nameProblem === null ? fields.name : "my-app"}
             adds={chosenFiles(basics)}
+            notes={notes}
           />
         ) : (
           <>
@@ -206,6 +210,7 @@ export function NewProjectForm(props: NewProjectFormProps) {
               change({ choices: toggleChoice(catalog, choices, choice) });
             }}
           />
+          {view === "choices" ? <StackNotes notes={notes} /> : null}
           <LocationFields
             id={id}
             value={fields}

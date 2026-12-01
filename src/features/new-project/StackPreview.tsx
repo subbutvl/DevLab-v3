@@ -1,7 +1,10 @@
 import { FileText, Folder, Layers } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { showCommand } from "@/core/projects/newProject";
+import type { StackNote } from "@/core/stack/notes";
 import { previewCommands, previewTree, type StackSet, type TreeRow } from "@/core/stack/preview";
+
+import { StackNotes } from "./StackNotes";
 
 const BY = { adds: "added by DevLab", changes: "changed by DevLab" };
 
@@ -11,10 +14,11 @@ export interface StackPreviewProps {
   name: string;
   /** The chosen basic files. */
   adds: readonly string[];
+  notes: readonly StackNote[];
 }
 
 /** The files and commands. Nothing has been created, and nothing is run to show this. */
-export function StackPreview({ set, name, adds }: StackPreviewProps) {
+export function StackPreview({ set, name, adds, notes }: StackPreviewProps) {
   if (set === null) {
     return (
       <EmptyState
@@ -30,6 +34,7 @@ export function StackPreview({ set, name, adds }: StackPreviewProps) {
   });
   return (
     <div className="flex flex-col gap-5">
+      <StackNotes notes={notes} />
       <section aria-labelledby="preview-commands" className="flex flex-col gap-2">
         <h2 id="preview-commands" className="text-title">
           Commands
