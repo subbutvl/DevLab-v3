@@ -10,3 +10,4 @@ docs
 *.md
 tests/fixtures
 src-tauri/src/scaffold/npm
+src-tauri/src/scaffold/files/project-files.json

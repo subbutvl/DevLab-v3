@@ -1,12 +1,13 @@
-//! Exact changes to the files of a new project, such as for a CSS framework (ADR-0011 and
-//! ADR-0012 §5). Tools and templates have exact versions, so their files are known. Each
-//! edit has to match exactly once. If one doesn't, nothing is written, and the project
-//! isn't created.
+//! Exact changes to the files of a new project, such as for a CSS framework, and new files
+//! (ADR-0011 and ADR-0012 §5). Tools and templates have exact versions, so their files are
+//! known. Each edit has to match exactly once, and a new file never replaces one. If one
+//! doesn't fit, nothing is written, and the project isn't created.
 
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::file_edits::create_file;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 const MAX_FILE: u64 = 256 * 1024;
@@ -27,10 +28,22 @@ pub const fn edit(file: &'static str, find: &'static str, replace: &'static str)
     }
 }
 
+/// A file that DevLab adds, directly in the project's folder.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NewFile {
+    pub file: &'static str,
+    pub text: &'static str,
+}
+
 /// Changes files in `project`, which `create::check_result` checked: it has no links. All
-/// edits are checked before the first file is written. `name` passed `create::check_name`,
-/// so it's safe in JSON too.
-pub fn apply(project: &Path, edits: &[Edit], name: &str) -> AppResult<()> {
+/// edits and new files are checked before the first one is written. `name` passed
+/// `create::check_name`, so it's safe in JSON too.
+pub fn apply<'a>(
+    project: &Path,
+    edits: impl IntoIterator<Item = &'a Edit>,
+    files: &[&NewFile],
+    name: &str,
+) -> AppResult<()> {
     let mut texts = BTreeMap::new();
     for edit in edits {
         let text = match texts.remove(edit.file) {
@@ -45,6 +58,21 @@ pub fn apply(project: &Path, edits: &[Edit], name: &str) -> AppResult<()> {
             .replace("{name}", name)
             .replace("{scheme}", &name.replace('-', ""));
         texts.insert(edit.file, text.replacen(edit.find, &replace, 1));
+    }
+    for new in files {
+        // Anything that isn't clearly missing counts.
+        let missing = fs::symlink_metadata(project.join(new.file))
+            .is_err_and(|error| error.kind() == ErrorKind::NotFound);
+        if !missing {
+            return Err(AppError::new(
+                ErrorCode::Conflict,
+                "A file that DevLab adds is already there, so nothing was changed.",
+            )
+            .with_detail(new.file));
+        }
+    }
+    for new in files {
+        create_file(&project.join(new.file), new.text.as_bytes())?;
     }
     for (file, text) in texts {
         fs::write(project.join(file), text)

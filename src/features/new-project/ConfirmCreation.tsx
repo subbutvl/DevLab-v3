@@ -61,6 +61,12 @@ export function ConfirmCreation(props: ConfirmCreationProps) {
           : "The tool works in a private folder. Then DevLab copies the new project into place."}{" "}
         Nothing is replaced, and the project&apos;s dependencies aren&apos;t installed.
       </p>
+      {plan.creates.length > 0 ? (
+        <>
+          <p>For your choices, DevLab creates these files in it:</p>
+          <AffectedList label="Created files" names={plan.creates} wrap />
+        </>
+      ) : null}
       {plan.adds.length > 0 ? (
         <p>
           DevLab also adds <span className="font-mono">{plan.adds.join(", ")}</span>, except the

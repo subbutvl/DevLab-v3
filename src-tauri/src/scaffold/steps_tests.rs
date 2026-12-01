@@ -1,5 +1,5 @@
 use super::super::basics::{Basic, Basics, License};
-use super::super::templates::{find, TEMPLATES};
+use super::super::templates::find;
 use super::super::{catalog, create, edits, styles};
 use super::*;
 use tauri::async_runtime::block_on;
@@ -134,71 +134,73 @@ fn creates_every_npm_project() {
         Some(keep) => dunce::canonicalize(keep).unwrap(),
         None => top.clone(),
     };
-    for template in TEMPLATES {
-        let styles: Vec<_> = if template.styles.is_empty() {
-            vec![None]
-        } else {
-            template.styles.iter().map(|style| Some(style.id)).collect()
+    for set in &catalog::catalog().sets {
+        let choices: Vec<_> = set.choices.iter().map(|id| (*id).to_string()).collect();
+        let choice = catalog::resolve(&choices).unwrap();
+        if choice.package().is_none() {
+            continue;
+        }
+        let has = |id: &str| set.choices.contains(&id);
+        let style = [styles::TAILWIND, styles::BOOTSTRAP]
+            .into_iter()
+            .find(|id| has(id));
+        // Names such as "react-none" and "vue-tailwind-eslint-zod".
+        let tools = set.choices.iter().skip(1).filter(|id| Some(**id) != style);
+        let name = [set.choices[0], style.unwrap_or(styles::NONE)]
+            .into_iter()
+            .chain(tools.copied())
+            .collect::<Vec<_>>()
+            .join("-");
+        let tool = block_on(Tool::find(&choice, &base, &[])).unwrap();
+        tool.prepare(&base).unwrap();
+        let workspace = create::create_workspace(&base, tool.refused()).unwrap();
+        let cancel = Notify::new();
+        let on_line = |line: String| println!("{name}: {line}");
+        let run = tool.run(&choice, &base, &workspace.dir, &name, &cancel, &on_line);
+        block_on(run).unwrap();
+        tool.copy_template(&base, &workspace.dir, &name).unwrap();
+        create::check_result(&workspace, &name).unwrap();
+        edits::apply(
+            &workspace.dir.join(&name),
+            choice.edits(),
+            &choice.new_files(),
+            &name,
+        )
+        .unwrap();
+        // The preview shows exactly these files.
+        let mut files = files_in(&workspace.dir.join(&name));
+        files.sort();
+        assert_eq!(set.files.as_ref(), Some(&files), "{name}");
+        // None of the files that this template offers come from its tool.
+        let offered = |basic| choice.basics().contains(&basic);
+        let basics = Basics {
+            readme: offered(Basic::Readme).then(String::new),
+            gitignore: offered(Basic::Gitignore),
+            editorconfig: offered(Basic::Editorconfig),
+            license: offered(Basic::License).then_some(License::Apache),
         };
-        for style in styles {
-            let mut choices = vec![template.id.to_string()];
-            choices.extend(style.filter(|s| *s != styles::NONE).map(str::to_string));
-            let choice = catalog::resolve(&choices).unwrap();
-            if choice.package().is_none() {
-                continue;
-            }
-            let name = format!("{}-{}", template.id, style.unwrap_or(styles::NONE));
-            let tool = block_on(Tool::find(&choice, &base, &[])).unwrap();
-            tool.prepare(&base).unwrap();
-            let workspace = create::create_workspace(&base, tool.refused()).unwrap();
-            let cancel = Notify::new();
-            let on_line = |line: String| println!("{name}: {line}");
-            let run = tool.run(&choice, &base, &workspace.dir, &name, &cancel, &on_line);
-            block_on(run).unwrap();
-            tool.copy_template(&base, &workspace.dir, &name).unwrap();
-            create::check_result(&workspace, &name).unwrap();
-            edits::apply(&workspace.dir.join(&name), choice.edits(), &name).unwrap();
-            // The preview shows exactly these files.
-            let set = catalog::catalog()
-                .sets
-                .iter()
-                .find(|set| set.choices == choices);
-            let mut files = files_in(&workspace.dir.join(&name));
-            files.sort();
-            assert_eq!(set.unwrap().files.as_ref(), Some(&files), "{name}");
-            // None of the files that this template offers come from its tool.
-            let offered = |basic| choice.basics().contains(&basic);
-            let basics = Basics {
-                readme: offered(Basic::Readme).then(String::new),
-                gitignore: offered(Basic::Gitignore),
-                editorconfig: offered(Basic::Editorconfig),
-                license: offered(Basic::License).then_some(License::Apache),
-            };
-            basics.check(choice.basics()).unwrap();
-            let dir = workspace.dir.join(&name);
-            let kept = basics.write(&dir, &name, choice.gitignore()).unwrap();
-            assert!(kept.is_empty(), "{name}: {kept:?}");
-            for file in ["README.md", ".gitignore", ".editorconfig", "LICENSE"] {
-                assert!(dir.join(file).is_file(), "{name}: {file}");
-            }
-            let created = create::check_result(&workspace, &name).unwrap();
-            let target = create::check_target(&root, "", &name).unwrap();
-            create::place(&workspace, &name, &created, &target).unwrap();
+        basics.check(choice.basics()).unwrap();
+        let dir = workspace.dir.join(&name);
+        let kept = basics.write(&dir, &name, choice.gitignore()).unwrap();
+        assert!(kept.is_empty(), "{name}: {kept:?}");
+        for file in ["README.md", ".gitignore", ".editorconfig", "LICENSE"] {
+            assert!(dir.join(file).is_file(), "{name}: {file}");
+        }
+        let created = create::check_result(&workspace, &name).unwrap();
+        let target = create::check_target(&root, "", &name).unwrap();
+        create::place(&workspace, &name, &created, &target).unwrap();
 
-            assert!(target.join("package.json").is_file(), "{name}");
-            assert!(!target.join("node_modules").exists(), "{name}");
-            assert!(!target.join(".git").exists(), "{name}");
-            let text = std::fs::read_to_string(target.join("package.json")).unwrap();
-            for (id, package) in [
-                (styles::TAILWIND, "\"tailwindcss\""),
-                (styles::BOOTSTRAP, "\"bootstrap\""),
-            ] {
-                assert_eq!(
-                    text.contains(package),
-                    style == Some(id),
-                    "{name} {package}"
-                );
-            }
+        assert!(target.join("package.json").is_file(), "{name}");
+        assert!(!target.join("node_modules").exists(), "{name}");
+        assert!(!target.join(".git").exists(), "{name}");
+        let text = std::fs::read_to_string(target.join("package.json")).unwrap();
+        for (id, package) in [
+            (styles::TAILWIND, "\"tailwindcss\""),
+            (styles::BOOTSTRAP, "\"bootstrap\""),
+            ("zod", "\"zod\""),
+            ("biome", "\"@biomejs/biome\""),
+        ] {
+            assert_eq!(text.contains(package), has(id), "{name} {package}");
         }
     }
 }

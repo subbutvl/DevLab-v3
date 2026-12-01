@@ -103,6 +103,8 @@ pub struct Plan {
     download: Option<Download>,
     /// Files that DevLab changes after the tool, for the choices and the name.
     changes: Vec<&'static str>,
+    /// Files that DevLab creates for the choices. They never replace one.
+    creates: Vec<&'static str>,
     /// Basic files that DevLab adds, unless the tool creates them.
     adds: Vec<&'static str>,
     git: GitState,
@@ -207,6 +209,12 @@ pub async fn scaffold_plan(app: AppHandle, project: NewProject) -> AppResult<Pla
         tool: checked.tool.label(),
         download: checked.tool.download(),
         changes: checked.choice.changed_files(),
+        creates: checked
+            .choice
+            .new_files()
+            .iter()
+            .map(|new| new.file)
+            .collect(),
         adds: project
             .basics
             .chosen()
@@ -299,13 +307,13 @@ async fn create_in(
 
     let (handle, request) = (app.clone(), project.clone());
     let workspace = Arc::clone(workspace);
-    let (choice, tool, base) = (*choice, tool.clone(), base.clone());
+    let (choice, tool, base) = (choice.clone(), tool.clone(), base.clone());
     blocking(move || {
         tool.copy_template(&base, &workspace.dir, &request.name)?;
         // First, so that nothing below can follow a link. Then again, with the changes.
         create::check_result(&workspace, &request.name)?;
         let dir = workspace.dir.join(&request.name);
-        edits::apply(&dir, choice.edits(), &request.name)?;
+        edits::apply(&dir, choice.edits(), &choice.new_files(), &request.name)?;
         let kept = request
             .basics
             .write(&dir, &request.name, choice.gitignore())?;

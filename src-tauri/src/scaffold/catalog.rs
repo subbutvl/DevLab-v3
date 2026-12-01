@@ -3,6 +3,7 @@
 //! again, with the same rules as `src/core/stack/`, and then against [`tested_sets`].
 
 use super::basics::Basic;
+use super::code_tools::{self, CodeTool};
 use super::styles::{self, STYLES};
 use super::templates::{self, Choice as Template, TEMPLATES};
 use crate::error::{AppError, AppResult};
@@ -13,6 +14,7 @@ use std::sync::LazyLock;
 /// The template that a project starts from.
 const BASE: &str = "base";
 const CSS: &str = "css";
+const TOOLS: &str = "code-tools";
 
 /// In the commands of a preview, instead of the project's name. It's no valid name.
 const NAME: &str = "{name}";
@@ -89,6 +91,8 @@ pub struct TestedSet {
     pub files: Option<Vec<String>>,
     /// The files that DevLab changes after the tool.
     pub changes: Vec<&'static str>,
+    /// The files that DevLab creates for the choices. They're also in `files`.
+    pub adds: Vec<&'static str>,
     /// A template package and its exact version, if DevLab copies its files and no tool
     /// runs.
     pub copies: Option<String>,
@@ -123,6 +127,12 @@ fn build() -> Catalog {
             multiple: false,
             required: false,
         },
+        Category {
+            id: TOOLS,
+            label: "Code tools",
+            multiple: true,
+            required: false,
+        },
     ];
     let bases = TEMPLATES.iter().map(|template| Choice {
         id: template.id,
@@ -144,22 +154,49 @@ fn build() -> Catalog {
         description: style.description,
         icon: None,
         basics: &[],
-        needs: vec![needs_base(style.id, style.label)],
+        needs: vec![needs_base(style.label, "", |template| {
+            template.styles.iter().any(|item| item.id == style.id)
+        })],
         conflicts: Vec::new(),
+    });
+    let tools = code_tools::ALL.into_iter().map(|tool| Choice {
+        id: tool.id(),
+        category: TOOLS,
+        group: "",
+        label: tool.label(),
+        description: tool.description(),
+        icon: None,
+        basics: &[],
+        needs: vec![needs_base(tool.label(), tool.limits(), |template| {
+            template.web().is_some_and(|web| tool.works_with(web))
+        })],
+        conflicts: if tool == CodeTool::Biome {
+            vec![Conflict {
+                with: CodeTool::Prettier.id(),
+                reason: "Biome already formats the code, so it can't be combined with Prettier."
+                    .to_string(),
+            }]
+        } else {
+            Vec::new()
+        },
     });
     Catalog {
         categories,
-        choices: bases.chain(frameworks).collect(),
+        choices: bases.chain(frameworks).chain(tools).collect(),
         presets: presets(),
         sets: tested_sets(),
     }
 }
 
-/// A CSS framework works with the templates that list it.
-fn needs_base(style: &str, label: &str) -> Needs {
+/// For a choice that only works with some templates. `limits` comes after the reason.
+fn needs_base(
+    label: &str,
+    limits: &str,
+    works_with: impl Fn(&templates::Template) -> bool,
+) -> Needs {
     let bases: Vec<_> = TEMPLATES
         .iter()
-        .filter(|template| template.styles.iter().any(|item| item.id == style))
+        .filter(|template| works_with(template))
         .collect();
     let labels: Vec<_> = bases.iter().map(|template| template.label).collect();
     let names = match labels.as_slice() {
@@ -168,7 +205,7 @@ fn needs_base(style: &str, label: &str) -> Needs {
     };
     Needs {
         any_of: bases.iter().map(|template| template.id).collect(),
-        reason: format!("{label} needs {names}."),
+        reason: format!("{label} needs {names}.{limits}"),
     }
 }
 
@@ -189,28 +226,57 @@ fn presets() -> Vec<Preset> {
 
 /// Every set that can be created (ADR-0012 §4). In M23 and M22, all of them were created
 /// with DevLab's own code. Those with an npm tool were also built, but only the web part of
-/// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100.
+/// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100. The ones for Expo were
+/// created and bundled in M28, and the ones with code tools were created and built in M29.
+///
+/// A set with an npm tool is only on the list if its files are in `PROJECT_FILES`. So a new
+/// choice isn't offered just because the rules allow it.
 fn tested_sets() -> Vec<TestedSet> {
     let mut sets = Vec::new();
     for template in TEMPLATES {
         if template.styles.is_empty() {
-            sets.extend(tested_set(template.id, None));
+            sets.extend(tested_set(template.id, None, Vec::new()));
         }
         for style in template.styles {
-            sets.extend(tested_set(template.id, Some(style.id)));
+            for tools in combinations() {
+                sets.extend(tested_set(template.id, Some(style.id), tools));
+            }
         }
     }
     sets
 }
 
-fn tested_set(base: &'static str, style: Option<&'static str>) -> Option<TestedSet> {
-    let template = templates::find(base, style).ok()?;
+/// Every combination of the code tools, also those that don't work. The first one is empty.
+fn combinations() -> Vec<Vec<CodeTool>> {
+    let mut all = vec![Vec::new()];
+    for tool in code_tools::ALL {
+        let with: Vec<Vec<_>> = all
+            .iter()
+            .map(|tools| tools.iter().copied().chain([tool]).collect())
+            .collect();
+        all.extend(with);
+    }
+    all
+}
+
+fn tested_set(
+    base: &'static str,
+    style: Option<&'static str>,
+    tools: Vec<CodeTool>,
+) -> Option<TestedSet> {
     let mut choices = vec![base];
     choices.extend(style.filter(|style| *style != styles::NONE));
+    choices.extend(tools.iter().map(|tool| tool.id()));
+    let template = templates::find(base, style).ok()?.with_tools(tools).ok()?;
+    let files = PROJECT_FILES.get(&choices.join("+")).cloned();
+    if template.package().is_some() && files.is_none() {
+        return None;
+    }
     Some(TestedSet {
         commands: short_commands(&template),
-        files: PROJECT_FILES.get(&choices.join("+")).cloned(),
+        files,
         changes: template.changed_files(),
+        adds: template.new_files().iter().map(|new| new.file).collect(),
         copies: template
             .package()
             .filter(|package| !package.runs())
@@ -317,7 +383,11 @@ fn resolve_in(catalog: &Catalog, selected: &[String]) -> AppResult<Template> {
         .iter()
         .any(|template| template.id == base && !template.styles.is_empty());
     let style = chosen(CSS).or(has_styles.then_some(styles::NONE));
-    templates::find(base, style)
+    let tools = code_tools::ALL
+        .into_iter()
+        .filter(|tool| set.choices.contains(&tool.id()))
+        .collect();
+    templates::find(base, style)?.with_tools(tools)
 }
 
 #[cfg(test)]

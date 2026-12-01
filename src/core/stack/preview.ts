@@ -9,6 +9,8 @@ export interface StackSet {
   files: readonly string[] | null;
   /** Files that DevLab changes after the tool. */
   changes: readonly string[];
+  /** Files that DevLab creates for the choices. They're also in `files`. */
+  adds: readonly string[];
   /** A template and its version, if DevLab only copies its files. Null if a tool runs. */
   copies: string | null;
 }

@@ -65,7 +65,7 @@ fn changed(app: &str, package: &str, edits: &[Edit]) -> AppResult<(String, Strin
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join(APP), app).unwrap();
     fs::write(dir.path().join(PACKAGE), package).unwrap();
-    apply(dir.path(), edits, "my-2nd-app")?;
+    apply(dir.path(), edits, &[], "my-2nd-app")?;
     let read = |file| fs::read_to_string(dir.path().join(file)).unwrap();
     Ok((read(APP), read(PACKAGE)))
 }

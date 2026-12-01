@@ -2,7 +2,8 @@
 //! choose a program or an argument: it only sends ids, which `catalog` checks.
 
 use super::basics::{self, Basic};
-use super::edits::Edit;
+use super::code_tools::{CodeTool, Web};
+use super::edits::{Edit, NewFile};
 use super::expo;
 use super::npm::{
     Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE, EXPO_BLANK, EXPO_DEFAULT,
@@ -195,11 +196,12 @@ pub const TEMPLATES: &[Template] = &[
     ),
 ];
 
-/// A template and a CSS framework that it has, if it has a choice.
-#[derive(Debug, Clone, Copy)]
+/// A template, a CSS framework that it has, if it has a choice, and its add-ons.
+#[derive(Debug, Clone)]
 pub struct Choice {
     template: Template,
     style: &'static str,
+    tools: Vec<CodeTool>,
 }
 
 pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
@@ -219,10 +221,41 @@ pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
             found.ok_or_else(refused)?.id
         }
     };
-    Ok(Choice { template, style })
+    Ok(Choice {
+        template,
+        style,
+        tools: Vec::new(),
+    })
+}
+
+impl Template {
+    /// The web project that code tools can be added to, or None.
+    pub fn web(&self) -> Option<Web> {
+        match self.kind {
+            Kind::Vite("react-ts") => Some(Web::React),
+            Kind::Vite("vue-ts") => Some(Web::Vue),
+            Kind::Vite("svelte-ts") => Some(Web::Svelte),
+            Kind::Angular => Some(Web::Angular),
+            Kind::Next => Some(Web::Next),
+            _ => None,
+        }
+    }
 }
 
 impl Choice {
+    /// With these add-ons. `catalog` checks which ones work together.
+    pub fn with_tools(mut self, tools: Vec<CodeTool>) -> AppResult<Self> {
+        let web = self.template.web();
+        let fits = |tool: &CodeTool| web.is_some_and(|web| tool.works_with(web));
+        if !tools.iter().all(fits) {
+            return Err(AppError::invalid_input(
+                "This template doesn't have this choice.",
+            ));
+        }
+        self.tools = tools;
+        Ok(self)
+    }
+
     /// None for `dotnet`.
     pub fn package(&self) -> Option<&'static Package> {
         match self.template.kind {
@@ -274,7 +307,11 @@ impl Choice {
                 "--ts",
                 "--app",
                 "--no-src-dir",
-                "--eslint",
+                if self.tools.contains(&CodeTool::Biome) {
+                    "--biome"
+                } else {
+                    "--eslint"
+                },
                 if tailwind {
                     "--tailwind"
                 } else {
@@ -336,9 +373,33 @@ impl Choice {
         }
     }
 
-    /// What DevLab changes after the tool, such as a CSS framework that the tool doesn't
-    /// add, or the name in a template.
-    pub fn edits(&self) -> &'static [Edit] {
+    /// What DevLab changes after the tool, in this order: a CSS framework that the tool
+    /// doesn't add, or the name in a template, and then the add-ons.
+    pub fn edits(&self) -> Vec<&'static Edit> {
+        let bootstrap = self.style == styles::BOOTSTRAP;
+        let tools = self.template.web().into_iter().flat_map(|web| {
+            let edits = self
+                .tools
+                .iter()
+                .map(move |tool| tool.edits(web, bootstrap));
+            edits.flatten()
+        });
+        self.template_edits().iter().chain(tools).collect()
+    }
+
+    /// The files that DevLab creates for the add-ons, by name. They never replace one.
+    pub fn new_files(&self) -> Vec<&'static NewFile> {
+        let mut files: Vec<_> = self
+            .template
+            .web()
+            .into_iter()
+            .flat_map(|web| self.tools.iter().flat_map(move |tool| tool.files(web)))
+            .collect();
+        files.sort_unstable_by_key(|new| new.file);
+        files
+    }
+
+    fn template_edits(&self) -> &'static [Edit] {
         match (self.style, self.template.kind) {
             (styles::TAILWIND, Kind::Vite("react-ts")) => styles::TAILWIND_REACT,
             (styles::TAILWIND, Kind::Vite("vue-ts")) => styles::TAILWIND_VUE,

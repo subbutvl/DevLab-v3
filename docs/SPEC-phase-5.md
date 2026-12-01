@@ -80,12 +80,34 @@ Two new projects in the group "Mobile", and the preset "Mobile app" (Expo):
 - **Projects with `expo` as a dependency** are shown as "Expo", with its icon, also if DevLab didn't create them. Before, they were "React".
 - **Limits:** the default template doesn't pass its type check, because of a mistake in Expo's own code, and before Expo creates `expo-env.d.ts`. Its Android, iOS and web bundles work, but no app was built or started. Only npm 11.19 on Windows was tested.
 
-### 5.2 Later
+### 5.2 Code tools (M29)
+A new category, "Code tools". It's optional, and several can be chosen. They're the first add-ons (ADR-0012 §5), in `scaffold/code_tools.rs`, and only for web projects. What each one works with depends on what the templates already have:
+
+| Choice | Projects | Why not the other web projects |
+|---|---|---|
+| ESLint | Vue, Svelte and Angular | Next.js already has it. React has Oxlint. It also has TypeScript 7.0, and `typescript-eslint` 8.74 needs a version below 6.1 |
+| Prettier | React, Vue, Svelte and Next.js | Angular already has it |
+| Biome | Next.js, instead of ESLint. Not with Prettier | React already has Oxlint, and Angular has Prettier. For Vue and Svelte, see below |
+| Zod | All five | |
+
+- **97 sets:** each web project with each CSS choice (none, Tailwind CSS or Bootstrap), and every mix of code tools that it can have. That's 4 mixes for React and Angular, 8 for Vue and Svelte, and 6 for Next.js. The other seven are as before. A set with an npm tool is only on the list if `project-files.json` has its files. So a rule alone can't offer something new.
+- **New files:** `eslint.config.js` (Angular: `eslint.config.mjs`), or `.prettierrc` and `.prettierignore`. They never replace a file. If one is already there, nothing is written. The preview shows them as added, and the confirmation lists them. A tested set has `adds`, and a plan has `creates`.
+- **`package.json`** gets the packages, and the scripts `lint` (ESLint) and `format` (Prettier). Zod only adds a package. Each edit puts text before a line that all the others keep, so every mix works. A Rust test tries each mix on the parts of `package.json` that the edits use.
+- **Biome is set up by `create-next-app`** (`--biome` instead of `--eslint`), which also chooses its exact version. On Windows, the tool ends `package.json` with a Windows line end, and Biome reports that as an error in the new project. So DevLab makes an edit that keeps the text, but changes the line ends. It also makes sure that the tool set up Biome. If not, the project isn't created.
+- **Nothing is installed,** as for all projects. The project's first `npm install` gets the packages.
+- **Prettier's settings** match the style of each template's code. New projects aren't formatted. `npm run format` does that.
+- **Biome isn't offered for Vue and Svelte.** Biome 2.6.9 was tried on new projects. By default, it only checks the scripts in their files. So it said that code used only in a template is unused, with fixes that could remove it. With its experimental support for the whole file, a new project didn't pass its check, because of the template's links. These rules weren't turned off to hide that.
+- **Versions are ranges,** except for Biome's. They're the ones that were tested together, but a later install can bring newer versions (ADR-0012 §8). The ESLint 9 that Next.js comes with is out of support. DevLab doesn't change that.
+- **What was tested (2026-12-01 and 2026-12-02, Windows, Node.js 26.7.0, npm 11.19):** all 97 sets were created with DevLab's own code, and each one with an npm tool has exactly the files on its list. The 22 sets from M28 create the same files as before. For each of the 75 new sets, the packages were installed with install scripts off, and the project was built as it was created. Then its `lint` and `format` scripts ran if it has them, Prettier's result was checked, `lint` ran again after formatting, and a small script used Zod. In the end, all 357 steps passed.
+  - **The first run had three failures:** for two sets with Biome, `npm run lint` failed because of the line ends. After that was fixed, all sets were created again. Only `package.json` in these two was different, and both passed. One build couldn't reach Google Fonts, and passed when it was built again.
+- **Limits:** new Next.js projects need the internet to build, because the template uses fonts from Google. That isn't new. No project was started in a browser. The code tools were only tested with the code of the templates.
+
+### 5.3 Later
 These are added one by one. The order is decided together with the user, and each one gets its own milestone or more.
 
 | Choices | What has to be solved first |
 |---|---|
-| Code tools and UI: ESLint, Prettier, Biome, Zod, shadcn/ui | Which tools each template already has. shadcn/ui normally uses its own command, which isn't allowed (ADR-0012 §5) |
+| UI: shadcn/ui | It normally uses its own command, which isn't allowed (ADR-0012 §5) |
 | Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file | How projects with a backend and a frontend are laid out, and packages that need install scripts or generated code |
 | Better Auth, and more options for .NET | It needs a database, and a secret that DevLab never creates |
 | The user's own presets | Where they are stored, and what happens when a choice changes |
@@ -104,4 +126,5 @@ These are added one by one. The order is decided together with the user, and eac
 | M26 | This spec, ADR-0012, and the rules for which choices work together. The README panel |
 | M27 | The new screen with today's templates, the catalog, and the check in Rust. Then a pause |
 | M28 | Expo with two templates, ADR-0013, and recognizing Expo projects |
-| M29+ | The choices in §5.2, one by one |
+| M29 | Code tools: ESLint, Prettier, Biome and Zod |
+| M30+ | The choices in §5.3, one by one |
