@@ -234,6 +234,33 @@ test("the project stays if the library step is skipped", async ({ page }) => {
   expect(await written(page, "docs/RULES.md")).toBeNull();
 });
 
+test("clearing the choices doesn't also continue", async ({ page }) => {
+  // Without its type, the button would submit the form. It's gone too soon for that, so only
+  // this warning would show the mistake.
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Form submission canceled")) warnings.push(message.text());
+  });
+  await openForm(page, { library: true, switches: { scaffold: "empty" } });
+  await choose(page, "AI kit", "Small kit");
+  await next(page).click();
+  await create(page).click();
+  await set(page, { libraryProblem: "The library's folder is gone." });
+  // The form still has the choice, but the library can't be read any more.
+  await page.getByRole("button", { name: "Back to the form" }).click();
+  await expect(page.getByText("The library can't be read.", { exact: true })).toBeVisible();
+  const clear = page.getByRole("button", { name: "Use nothing from the library" });
+  await expect(clear).toHaveAttribute("type", "button");
+  await clear.click();
+  await expect(clear).toBeHidden();
+  // It would open after the plan was checked, so wait long enough to see it.
+  await page.waitForTimeout(1000);
+  await expect(question(page)).toBeHidden();
+  expect(warnings).toEqual([]);
+  await next(page).click();
+  await expect(question(page)).toBeVisible();
+});
+
 test("finds choices that use the same path before anything is created", async ({ page }) => {
   await openForm(page, { library: true });
   await choose(page, "AI kit", "Small kit");

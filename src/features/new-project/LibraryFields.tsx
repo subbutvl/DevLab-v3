@@ -73,6 +73,7 @@ export function LibraryFields({ id, library, choices, disabled, onChange }: Libr
       {library.problem !== null && library.status !== "ready" ? (
         <div>
           <Button
+            type="button" // it's in a form
             variant="outline"
             size="sm"
             onClick={() => {

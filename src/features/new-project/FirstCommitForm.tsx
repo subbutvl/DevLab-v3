@@ -95,7 +95,7 @@ export function FirstCommitForm(props: FirstCommitFormProps) {
       {shown.problem === null ? null : (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-small wrap-anywhere text-destructive">{shown.problem}</p>
-          <Button variant="outline" size="sm" onClick={onRefresh}>
+          <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
             Check again
           </Button>
         </div>
@@ -121,7 +121,7 @@ export function FirstCommitForm(props: FirstCommitFormProps) {
         <Button type="submit" aria-disabled={!canCommit}>
           Commit…
         </Button>
-        <Button variant="outline" disabled={commit.isPending} onClick={onDone}>
+        <Button type="button" variant="outline" disabled={commit.isPending} onClick={onDone}>
           Open the project without a commit
         </Button>
       </div>

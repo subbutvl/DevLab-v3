@@ -85,6 +85,24 @@ test("stages and commits nothing without trust, or if it's skipped", async ({ pa
   expect(await stored(page, "freshCommitted")).toBeNull();
 });
 
+test("only the Commit button submits the form", async ({ page }) => {
+  // A button without a type also submits its form. Here, that could commit. The form was
+  // already gone, and only this warning showed the mistake.
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Form submission canceled")) warnings.push(message.text());
+  });
+  await showCommit(page, { gitState: "identity" });
+  for (const name of ["Check again", "Open the project without a commit"]) {
+    await expect(button(page, name)).toHaveAttribute("type", "button");
+  }
+  await expect(button(page, "Commit…")).toHaveAttribute("type", "submit");
+  await button(page, "Open the project without a commit").click();
+  await opened(page);
+  expect(warnings).toEqual([]);
+  expect(await stored(page, "freshStaged")).toBeNull();
+});
+
 test("asks before it commits a possible secret", async ({ page }) => {
   await showCommit(page, { libraryDiffLine: `key = "${token}"` });
   await button(page, "Commit…").click();
