@@ -95,7 +95,7 @@ A visual way to choose the stack of a new project. It replaces the template list
 2. Choices that don't work together can't be chosen together, and DevLab says why. It only offers combinations that were really created and built.
 3. Presets, and later the user's own.
 4. More choices, added one by one:
-   - Code tools and UI: ESLint, Prettier, Biome, Zod and shadcn/ui.
+   - Code tools: ESLint, Prettier, Biome and Zod (M29). Later shadcn/ui.
    - Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file.
    - Sign-in for the new project with Better Auth, and more options for .NET.
    - Mobile apps with Expo (M28).

@@ -464,12 +464,12 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
 
-**Creating them (M22 to M28).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
+**Creating them (M22 to M29).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
 
 | Command | Purpose |
 |---|---|
 | `scaffold_catalog()` | Categories, choices with their rules and basic files, presets, and the tested sets with their short commands and files |
-| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, the files that DevLab changes or adds, and if the project can have its own repository. Changes nothing |
+| `scaffold_plan(project)` | Checks everything and returns the new folder, the tool, every command, what is downloaded, the files that DevLab changes, creates or adds, and if the project can have its own repository. Changes nothing |
 | `scaffold_create(project)` | Checks everything again. If a tool or template is downloaded, asks in a native dialog and then checks once more. Runs the tool or copies the template, and moves the result into place. Returns the path and which basic files came from the tool, or the error and what is left. Sends `scaffold://output` for each line |
 | `scaffold_cancel()` | Stops the tool and everything it started. `false` if nothing is being created |
 | `scaffold_reveal_leftover(id)` / `scaffold_trash_leftover(id)` | Shows what a failed creation left, or moves it to the Recycle Bin or Trash. Only takes ids of private folders |
@@ -478,7 +478,8 @@ The last two only work in projects, never in the library. The preview isn't part
 - `templates.rs` has the templates and their arguments, `steps.rs` decides what runs in which order, and `run.rs` runs it.
 - `npm.rs` has the npm tools and template packages, and `npm/` their lockfiles, which are part of the program. It installs them with `npm ci` in `new-projects/npm-tools`. `npx` isn't used (see the ADR).
 - `expo.rs` copies a template package ([ADR-0013](decisions/0013-template-packages.md)). No code from it runs. Before that, `check_template` in `npm.rs` makes sure that npm installed nothing else.
-- `edits.rs` makes exact edits, and can put in the project's name. `styles.rs` has the ones that add a CSS framework if the tool can't, and `expo.rs` the ones for Expo.
+- `code_tools.rs` has the add-ons for web projects: ESLint, Prettier and Zod. Their new files are in `files/code-tools/`. It also says which projects can have Biome, which `create-next-app` sets up.
+- `edits.rs` makes exact edits, can put in the project's name, and creates the add-ons' new files. It checks everything before it writes anything, and never replaces a file. `styles.rs` has the ones that add a CSS framework if the tool can't, and `expo.rs` the ones for Expo.
 - `basics.rs` adds the README, `.gitignore`, `.editorconfig` and license. Their texts are in `files/`.
 - `create.rs` checks names and folders, creates the private folder in `new-projects` in DevLab's local data, checks the result, and moves it into place.
 - `running.rs` starts a program and stops everything it started. Git uses it too.

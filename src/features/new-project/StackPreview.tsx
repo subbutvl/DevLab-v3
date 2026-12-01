@@ -24,7 +24,10 @@ export function StackPreview({ set, name, adds }: StackPreviewProps) {
       />
     );
   }
-  const rows = previewTree(set.files ?? [], { adds, changes: set.changes });
+  const rows = previewTree(set.files ?? [], {
+    adds: [...set.adds, ...adds],
+    changes: set.changes,
+  });
   return (
     <div className="flex flex-col gap-5">
       <section aria-labelledby="preview-commands" className="flex flex-col gap-2">

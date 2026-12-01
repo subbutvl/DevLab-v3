@@ -45,6 +45,7 @@ const catalogSchema = z.object({
       commands: z.array(z.array(z.string())),
       files: z.array(z.string()).nullable(),
       changes: z.array(z.string()),
+      adds: z.array(z.string()),
       copies: z.string().nullable(),
     }),
   ),
@@ -89,6 +90,8 @@ const planSchema = z.object({
     .nullable(),
   /** Files that DevLab changes after the tool, for the choices and the name. */
   changes: z.array(z.string()),
+  /** Files that DevLab creates for the choices. They never replace one. */
+  creates: z.array(z.string()),
   /** Basic files that DevLab adds, unless the tool creates them. */
   adds: z.array(z.string()),
   /** Whether it can get its own repository. */

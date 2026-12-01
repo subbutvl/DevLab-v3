@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findSet, previewCommands, previewTree, type StackSet } from "./preview";
 
 const set = (...choices: string[]): StackSet => {
-  return { choices, commands: [], files: null, changes: [], copies: null };
+  return { choices, commands: [], files: null, changes: [], adds: [], copies: null };
 };
 
 describe("findSet", () => {

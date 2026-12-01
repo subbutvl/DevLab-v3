@@ -248,3 +248,53 @@ test("what a tool does is still described as before", async ({ page }) => {
   await expect(question(page)).not.toContainText("No code from it runs");
   await expect(question(page)).toContainText("for your choices:");
 });
+
+test("several tools can be chosen, and their files are shown before creating", async ({ page }) => {
+  await openForm(page);
+  await page.getByLabel("Name", { exact: true }).fill("my-app");
+  const all = card(page, "Mock all");
+  await card(page, "Mock API").click();
+  await expect(all).toHaveAccessibleDescription(/Mock all needs Mock web\.$/);
+
+  await card(page, "Mock web").click();
+  await card(page, "Mock check").click();
+  await card(page, "Mock format").click();
+  await expect(chosen(page)).toHaveText(["Mock web", "Mock check", "Mock format"]);
+  // A conflict works in both directions, and nothing is replaced.
+  await expect(all).toHaveAttribute("aria-disabled", "true");
+  await expect(all).toHaveAccessibleDescription(/Mock all already formats the code\.$/);
+  await all.click({ force: true });
+  await expect(chosen(page)).toHaveCount(3);
+  await expect(next(page)).toHaveAttribute("aria-disabled", "false");
+
+  await view(page, "Preview");
+  const files = page.getByRole("list", { name: "Files of my-app" }).getByRole("listitem");
+  await expect(files.filter({ hasText: "check.config" })).toContainText("added by DevLab");
+  await expect(files.filter({ hasText: ".mockformat" })).toContainText("added by DevLab");
+  await expect(files.filter({ hasText: "package.json" })).toContainText("changed by DevLab");
+  await expect(files.filter({ hasText: "app.ts" })).not.toContainText("DevLab");
+
+  await next(page).click();
+  const created = question(page).getByRole("list", { name: "Created files" });
+  await expect(created.getByRole("listitem")).toHaveText([".mockformat", "check.config"]);
+  const changes = question(page).getByRole("list", { name: "Changed files" });
+  await expect(changes.getByRole("listitem")).toHaveText(["package.json"]);
+  await question(page).getByRole("button", { name: "Cancel" }).click();
+
+  // Another project keeps the tools, and says why they don't fit.
+  await view(page, "Choose");
+  await card(page, "Mock API").click();
+  await expect(chosen(page)).toHaveCount(3);
+  await expect(summary(page)).toContainText("Mock check needs Mock web.");
+  await expect(summary(page)).toContainText("Mock format needs Mock web.");
+  await expect(next(page)).toHaveAttribute("aria-disabled", "true");
+});
+
+test("without code tools, no created files are listed", async ({ page }) => {
+  await openForm(page);
+  await page.getByLabel("Name", { exact: true }).fill("my-app");
+  await card(page, "Mock web").click();
+  await next(page).click();
+  await expect(question(page)).toContainText("create-mock 4.5.6");
+  await expect(question(page).getByRole("list", { name: "Created files" })).toHaveCount(0);
+});
