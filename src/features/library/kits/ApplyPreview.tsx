@@ -10,7 +10,7 @@ import { defaultChoice, type Choice } from "@/core/kits/plan";
 import type { Project } from "@/core/types";
 import { getLibraryRemote, type LibraryState } from "@/lib/ipc/library";
 import { pluralize } from "@/lib/utils/format";
-import { useUnsavedWork } from "../useUnsavedWork";
+import { useUnsavedWork } from "@/lib/hooks/useUnsavedWork";
 import { ApplyConfirm } from "./ApplyConfirm";
 import { PlanFilePane } from "./PlanFilePane";
 import { PlanList } from "./PlanList";

@@ -170,6 +170,7 @@ fn version_checks_drop_variables_that_load_code() {
         "CORECLR_ENABLE_PROFILING",
         "COMPlus_EnableDiagnostics",
         "MSBuildSDKsPath",
+        "NUGET_PACKAGES",
     ] {
         assert!(is_unsafe_variable(name), "{name}");
     }
@@ -191,6 +192,25 @@ fn version_checks_drop_variables_that_load_code() {
         set("DOTNET_GENERATE_ASPNET_CERTIFICATE"),
         Some(OsStr::new("false"))
     );
+    assert_eq!(set("DOTNET_CLI_TELEMETRY_OPTOUT"), Some(OsStr::new("1")));
+}
+
+#[test]
+fn tools_run_in_their_folder_with_their_own_home() {
+    let setup = Setup::new();
+    let (program, dir) = (setup.program("bin", "dotnet"), setup.dir("work"));
+    let home = setup.dir("home");
+    let args = ["new", "console"].map(str::to_string);
+    let command = dotnet_command(&program, &args, &dir, &home);
+    let command = command.as_std();
+    assert_eq!(command.get_program(), program.as_os_str());
+    assert_eq!(command.get_args().collect::<Vec<_>>(), ["new", "console"]);
+    assert_eq!(command.get_current_dir(), Some(dir.as_path()));
+    let set = |name: &str| {
+        let found = command.get_envs().find(|(key, _)| *key == OsStr::new(name));
+        found.and_then(|(_, value)| value)
+    };
+    assert_eq!(set("DOTNET_CLI_HOME"), Some(home.as_os_str()));
     assert_eq!(set("DOTNET_CLI_TELEMETRY_OPTOUT"), Some(OsStr::new("1")));
 }
 

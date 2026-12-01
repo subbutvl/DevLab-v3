@@ -13,6 +13,7 @@ mod git;
 mod launch;
 mod library;
 mod menu;
+mod running;
 mod scaffold;
 mod scanner;
 mod security;
@@ -60,6 +61,7 @@ pub fn run() {
             app.manage(LibraryStore::load(data_dir.join("library.json")));
             app.manage(Desktop::load(data_dir.join("desktop.json")));
             app.manage(watch::Watching::default());
+            app.manage(commands::scaffold::Creating::default());
             app.manage(git::write::WriteLocks::default());
             app.manage(unsaved::Unsaved::default());
             app.manage(commands::scan::ScanRegistry::default());
@@ -144,6 +146,12 @@ pub fn run() {
             commands::library::library_trash,
             commands::library::library_history,
             commands::library::library_diff,
+            commands::scaffold::scaffold_templates,
+            commands::scaffold::scaffold_plan,
+            commands::scaffold::scaffold_create,
+            commands::scaffold::scaffold_cancel,
+            commands::scaffold::scaffold_reveal_leftover,
+            commands::scaffold::scaffold_trash_leftover,
             commands::tools::tools_list,
             commands::kits::kits_list,
             commands::kits::kits_save,

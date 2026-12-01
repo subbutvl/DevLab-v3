@@ -15,6 +15,7 @@ pub mod library;
 pub mod links;
 pub mod project;
 pub mod roots;
+pub mod scaffold;
 pub mod scan;
 pub mod tools;
 

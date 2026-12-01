@@ -15,6 +15,7 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ShellLibraryRouteImport } from './routes/_shell/library'
 import { Route as ShellProjectsIndexRouteImport } from './routes/_shell/projects/index'
 import { Route as ShellProjectsProjectIdRouteImport } from './routes/_shell/projects/$projectId'
+import { Route as ShellProjectsNewRouteImport } from './routes/_shell/projects/new'
 import { Route as ShellSettingsIndexRouteImport } from './routes/_shell/settings/index'
 import { Route as ShellSettingsSectionRouteImport } from './routes/_shell/settings/$section'
 
@@ -47,6 +48,11 @@ const ShellProjectsProjectIdRoute = ShellProjectsProjectIdRouteImport.update({
   path: '/projects/$projectId',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellProjectsNewRoute = ShellProjectsNewRouteImport.update({
+  id: '/projects/new',
+  path: '/projects/new',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellSettingsIndexRoute = ShellSettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
@@ -63,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRoute
   '/library': typeof ShellLibraryRoute
   '/projects/$projectId': typeof ShellProjectsProjectIdRoute
+  '/projects/new': typeof ShellProjectsNewRoute
   '/settings/$section': typeof ShellSettingsSectionRoute
   '/projects/': typeof ShellProjectsIndexRoute
   '/settings/': typeof ShellSettingsIndexRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/library': typeof ShellLibraryRoute
   '/projects/$projectId': typeof ShellProjectsProjectIdRoute
+  '/projects/new': typeof ShellProjectsNewRoute
   '/settings/$section': typeof ShellSettingsSectionRoute
   '/projects': typeof ShellProjectsIndexRoute
   '/settings': typeof ShellSettingsIndexRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRoute
   '/_shell/library': typeof ShellLibraryRoute
   '/_shell/projects/$projectId': typeof ShellProjectsProjectIdRoute
+  '/_shell/projects/new': typeof ShellProjectsNewRoute
   '/_shell/settings/$section': typeof ShellSettingsSectionRoute
   '/_shell/projects/': typeof ShellProjectsIndexRoute
   '/_shell/settings/': typeof ShellSettingsIndexRoute
@@ -94,6 +103,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/library'
     | '/projects/$projectId'
+    | '/projects/new'
     | '/settings/$section'
     | '/projects/'
     | '/settings/'
@@ -103,6 +113,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/library'
     | '/projects/$projectId'
+    | '/projects/new'
     | '/settings/$section'
     | '/projects'
     | '/settings'
@@ -113,6 +124,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/_shell/library'
     | '/_shell/projects/$projectId'
+    | '/_shell/projects/new'
     | '/_shell/settings/$section'
     | '/_shell/projects/'
     | '/_shell/settings/'
@@ -168,6 +180,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellProjectsProjectIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/projects/new': {
+      id: '/_shell/projects/new'
+      path: '/projects/new'
+      fullPath: '/projects/new'
+      preLoaderRoute: typeof ShellProjectsNewRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/settings/': {
       id: '/_shell/settings/'
       path: '/settings'
@@ -188,6 +207,7 @@ declare module '@tanstack/react-router' {
 interface ShellRouteChildren {
   ShellLibraryRoute: typeof ShellLibraryRoute
   ShellProjectsProjectIdRoute: typeof ShellProjectsProjectIdRoute
+  ShellProjectsNewRoute: typeof ShellProjectsNewRoute
   ShellSettingsSectionRoute: typeof ShellSettingsSectionRoute
   ShellProjectsIndexRoute: typeof ShellProjectsIndexRoute
   ShellSettingsIndexRoute: typeof ShellSettingsIndexRoute
@@ -196,6 +216,7 @@ interface ShellRouteChildren {
 const ShellRouteChildren: ShellRouteChildren = {
   ShellLibraryRoute: ShellLibraryRoute,
   ShellProjectsProjectIdRoute: ShellProjectsProjectIdRoute,
+  ShellProjectsNewRoute: ShellProjectsNewRoute,
   ShellSettingsSectionRoute: ShellSettingsSectionRoute,
   ShellProjectsIndexRoute: ShellProjectsIndexRoute,
   ShellSettingsIndexRoute: ShellSettingsIndexRoute,

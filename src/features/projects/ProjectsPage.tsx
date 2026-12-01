@@ -1,4 +1,5 @@
-import { FolderPlus, FolderSearch, Layers, RotateCcw } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { FolderPlus, FolderSearch, Layers, Plus, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
@@ -17,6 +18,7 @@ import { useProjects, useProjectView } from "./queries";
 
 /** The projects dashboard (SPEC-phase-1.md §4). */
 export function ProjectsPage() {
+  const navigate = useNavigate();
   const { active, workspace, isPending: scopePending } = useActiveWorkspace();
   const workspaces = useWorkspaces();
   const projects = useProjects();
@@ -123,6 +125,15 @@ export function ProjectsPage() {
         }
         actions={
           <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void navigate({ to: "/projects/new" });
+              }}
+            >
+              <Plus aria-hidden />
+              New project…
+            </Button>
             <Button variant="outline" disabled={scanRunning} onClick={openAdd}>
               <FolderPlus aria-hidden />
               Add projects

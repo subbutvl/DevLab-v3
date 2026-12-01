@@ -2,7 +2,7 @@
 
 **Goal:** create a new project in one guided flow: its stack, AI kit, basic files and git repository, imported and ready to open.
 
-Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first. §1 and §2 are detailed. Each later section is completed at the start of its milestone.
+Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first. §1 to §3 are detailed. Each later section is completed at the start of its milestone.
 
 ## Out of scope for Phase 4
 GitHub sign-in, and creating a GitHub repository or pushing to it (part of step 5 in the PRD, but it needs the sign-in from Phase 5). Installing tools, SDKs or dependencies, the user's own templates or commands, and running or building the new project.
@@ -37,7 +37,16 @@ These apply to every milestone. Each one needs tests that try to break it.
 - The list is read when the section opens, and with "Check again". Nothing is downloaded, installed or changed.
 
 ## 3. .NET projects (M22)
-The form (name, folder and workspace), the new folder, running a tool with its output and Cancel, and importing the project. Templates: Web API, Blazor, console and class library. `dotnet new` uses the templates that are part of the SDK, with `--no-restore`, so this milestone downloads nothing. It decides where tools work (ADR-0011 §8).
+[ADR-0011](decisions/0011-running-scaffolding-tools.md) §7 to §10 has the rules for names, folders, output and what is left.
+
+- **New project…** on the Projects page opens a form with the name, scan root, an optional folder in it, workspace and template. Templates: Web API, Blazor, console and class library. They are part of the SDK, and `dotnet new` runs with `--no-restore` and `--no-update-check`, so DevLab doesn't ask for any download.
+- **The name** has up to 50 lower-case letters, digits and single dashes, starts with a letter, and doesn't end with a dash. Names that Windows reserves are refused. Problems are shown while typing.
+- **The folder** has to exist in the scan root, without links. The new folder can't exist yet.
+- **Continue…** checks everything in Rust, without changing anything. The confirmation shows the new folder, the exact command and the tool's version. Cancel has the focus. Everything is checked again before the tool starts, and the folder once more after it.
+- **While it's created,** the page shows the tool's output as plain text, with up to 2,000 lines of 500 characters each. Cancel stops the tool and everything it started. The time limit is 5 minutes. Leaving the page and closing the window ask first. "Stop" stays on the page, to show what is left. Copying the result into place can't be cancelled. Only one project can be created at a time.
+- **After it worked,** DevLab detects the project like in a scan, adds it to the workspace, and opens its page. If only that fails, the page says that the project was created, and where. "Try to add it again" doesn't create it twice.
+- **If it wasn't created,** the page says why, and that nothing was added to the chosen folder. What the tool left can be shown in Explorer or Finder, or moved to the trash after a confirmation. An empty private folder is removed. The form keeps what was typed.
+- Dependencies aren't restored or installed, and the new project isn't built or run.
 
 ## 4. JavaScript, TypeScript and Tauri projects (M23)
 React, Vue, Svelte, Angular and Next.js, each with Tailwind, Bootstrap or no CSS framework, and Tauri with React. The exact versions, and the native question before a tool is downloaded.

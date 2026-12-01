@@ -23,7 +23,7 @@ import { findSecrets } from "@/core/library/secrets";
 import { TextFile } from "@/features/files";
 import { ITEM_TYPE_INFO } from "./itemTypes";
 import { SecretCheck, type FoundSecret } from "./SecretCheck";
-import { useUnsavedWork } from "./useUnsavedWork";
+import { useUnsavedWork } from "@/lib/hooks/useUnsavedWork";
 
 export interface ItemDraft {
   type: ItemType;
