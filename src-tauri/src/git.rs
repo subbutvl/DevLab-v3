@@ -22,7 +22,7 @@ pub mod write;
 use crate::error::{AppError, AppResult, ErrorCode};
 use process::Stop;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
@@ -276,8 +276,38 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
     .await
 }
 
-/// Turns `dir`, which must be empty, into a repository. Without templates, because they can
-/// add hooks, which are programs.
+/// Whether `dir` is a repository, or in one. Only a `.git` that is clearly missing doesn't
+/// count. `dir` must be canonical.
+pub fn in_repository(dir: &Path) -> bool {
+    dir.ancestors().any(|folder| {
+        !std::fs::symlink_metadata(folder.join(".git"))
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
+/// Turns a project into a repository (SPEC-phase-4.md §6). `dir` must be canonical and in
+/// one of the `roots`. No scan root can become one: it would include other projects.
+/// Nothing in the project runs, and no file of it is read or changed.
+pub async fn init_project(dir: &Path, roots: &[PathBuf]) -> AppResult<()> {
+    let contains_root = roots
+        .iter()
+        .any(|root| crate::security::paths::is_within(root, dir));
+    if contains_root {
+        return Err(AppError::invalid_input(
+            "A scan root can't become a repository, because it can have other projects.",
+        ));
+    }
+    if in_repository(dir) {
+        return Err(AppError::new(
+            ErrorCode::Conflict,
+            "This folder is already a git repository, or is in one.",
+        ));
+    }
+    init(dir).await
+}
+
+/// Turns `dir`, which can't be in a repository, into one. Without templates, because they
+/// can add hooks, which are programs.
 pub async fn init(dir: &Path) -> AppResult<()> {
     let args = ["init", "--quiet", "--template=", "--initial-branch=main"];
     let mut command = base_command(&[], SAFE_CONFIG.iter().copied());
@@ -536,3 +566,6 @@ fn clean_words(text: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod init_tests;

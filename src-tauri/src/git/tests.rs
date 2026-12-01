@@ -1,6 +1,5 @@
 use super::*;
 use std::fs;
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 pub(crate) struct Repo {

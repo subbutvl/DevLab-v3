@@ -110,6 +110,7 @@ pub fn run() {
             commands::git_changes::git_log,
             commands::git_changes::git_commit_info,
             commands::git_changes::git_commit_diff,
+            commands::git_changes::git_init,
             commands::git_changes::git_stage,
             commands::git_changes::git_unstage,
             commands::git_changes::git_commit,
