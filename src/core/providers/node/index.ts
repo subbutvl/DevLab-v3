@@ -2,6 +2,7 @@ import { relDirname, relJoin } from "../../paths";
 import type { StackInfo } from "../../types";
 import type { DetectContext, StackProvider } from "../types";
 import {
+  declaredManager,
   dependenciesOf,
   detectFramework,
   frameworkIcon,
@@ -13,14 +14,19 @@ import {
 
 const MANIFEST = "package.json";
 
-async function packageManager(ctx: DetectContext, roots: string[]): Promise<string> {
+async function packageManager(
+  ctx: DetectContext,
+  roots: string[],
+  declared: string | null,
+): Promise<string> {
   // The stack's own folder first, then the project root (workspaces keep one lockfile).
   for (const root of roots) {
     for (const [file, manager] of LOCKFILES) {
       if (await ctx.exists(relJoin(root, file))) return manager;
     }
   }
-  return "npm";
+  // A new project has no lockfile before its packages are installed.
+  return declared ?? "npm";
 }
 
 async function toStack(
@@ -28,6 +34,7 @@ async function toStack(
   root: string,
   pkg: PackageJson,
   monorepo: boolean,
+  top: PackageJson = pkg,
 ): Promise<StackInfo> {
   const dependencies = dependenciesOf(pkg);
   const usesTypeScript =
@@ -39,7 +46,11 @@ async function toStack(
     root,
     framework: detectFramework(dependencies),
     language: usesTypeScript ? "TypeScript" : "JavaScript",
-    packageManager: await packageManager(ctx, root === "" ? [""] : [root, ""]),
+    packageManager: await packageManager(
+      ctx,
+      root === "" ? [""] : [root, ""],
+      declaredManager(pkg) ?? declaredManager(top),
+    ),
     manifestName: pkg.name ?? null,
     manifestDescription: pkg.description ?? null,
     version: pkg.version ?? null,
@@ -71,7 +82,8 @@ async function detect(ctx: DetectContext): Promise<StackInfo[] | null> {
     if (monorepo) return [await toStack(ctx, "", top.pkg, true)];
   }
 
-  return Promise.all(parsed.map(({ root, pkg }) => toStack(ctx, root, pkg, false)));
+  const main = top?.root === "" ? top.pkg : undefined;
+  return Promise.all(parsed.map(({ root, pkg }) => toStack(ctx, root, pkg, false, main)));
 }
 
 export const nodeProvider: StackProvider = {

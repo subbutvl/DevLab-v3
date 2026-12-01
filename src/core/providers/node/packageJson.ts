@@ -19,6 +19,8 @@ const packageJsonSchema = z.object({
   scripts: stringRecord.optional().catch(undefined),
   dependencies: stringRecord.optional().catch(undefined),
   devDependencies: stringRecord.optional().catch(undefined),
+  /** Such as "pnpm@11.25.0". */
+  packageManager: z.string().optional().catch(undefined),
   // npm/yarn/bun: an array of globs, or { packages: [...] }.
   workspaces: z.unknown().optional(),
 });
@@ -91,6 +93,12 @@ const FRAMEWORK_ICONS: Readonly<Record<string, string>> = {
 
 export function frameworkIcon(framework: string | null): string {
   return FRAMEWORK_ICONS[framework ?? ""] ?? "nodejs";
+}
+
+/** From `packageManager`, such as "pnpm@11.25.0". Null if it's missing or unknown. */
+export function declaredManager({ packageManager = "" }: PackageJson): string | null {
+  const name = packageManager.split("@")[0] ?? "";
+  return LOCKFILES.some(([, manager]) => manager === name) ? name : null;
 }
 
 /** Lockfile → package manager, in priority order. */
