@@ -3,15 +3,15 @@ use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
-pub(super) struct Repo {
+pub(crate) struct Repo {
     _dir: TempDir,
     /// Outside the repository. Attack payloads create `ran-*` files here.
-    pub(super) base: PathBuf,
-    pub(super) path: PathBuf,
+    pub(crate) base: PathBuf,
+    pub(crate) path: PathBuf,
 }
 
 impl Repo {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let base = dunce::canonicalize(dir.path()).unwrap();
         let path = base.join("repo");
@@ -31,7 +31,7 @@ impl Repo {
     }
 
     /// Plain git, without DevLab's protections.
-    pub(super) fn git(&self, args: &[&str]) {
+    pub(crate) fn git(&self, args: &[&str]) {
         let output = std::process::Command::new(program())
             .arg("-C")
             .arg(&self.path)
@@ -46,13 +46,13 @@ impl Repo {
         );
     }
 
-    pub(super) fn write(&self, name: &str, text: &str) {
+    pub(crate) fn write(&self, name: &str, text: &str) {
         let file = self.path.join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
     }
 
-    pub(super) fn commit(&self, message: &str) {
+    pub(crate) fn commit(&self, message: &str) {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", message]);
     }
@@ -62,14 +62,14 @@ impl Repo {
     }
 
     /// A shell command that leaves proof that it ran. Git runs these with its own `sh`.
-    pub(super) fn payload(&self, name: &str) -> String {
+    pub(crate) fn payload(&self, name: &str) -> String {
         let marker = self.base.join(format!("ran-{name}"));
         let marker = marker.to_string_lossy().replace('\\', "/");
         format!("echo x > '{marker}'; cat")
     }
 
     /// A hook that leaves proof that it ran.
-    pub(super) fn add_hook(&self, name: &str, script: &str) {
+    pub(crate) fn add_hook(&self, name: &str, script: &str) {
         let file = self.path.join(".git").join("hooks").join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -80,7 +80,7 @@ impl Repo {
         }
     }
 
-    pub(super) fn payloads_run(&self) -> Vec<String> {
+    pub(crate) fn payloads_run(&self) -> Vec<String> {
         fs::read_dir(&self.base)
             .unwrap()
             .filter_map(|entry| entry.unwrap().file_name().into_string().ok())

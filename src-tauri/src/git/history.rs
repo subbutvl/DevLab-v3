@@ -263,6 +263,16 @@ pub async fn log(repo: &Path, start: &[String], skip: usize) -> AppResult<LogPag
 /// The newest commits that changed this path, which the caller has to check. At most
 /// [`PAGE`].
 pub async fn of_file(repo: &Path, path: &str) -> AppResult<LogPage> {
+    newest_of_file(repo, path, PAGE + 1).await
+}
+
+/// The hash of the last commit that changed a file, or None.
+pub async fn last_of_file(repo: &Path, path: &str) -> AppResult<Option<String>> {
+    let page = newest_of_file(repo, path, 1).await?;
+    Ok(page.commits.into_iter().next().map(|commit| commit.hash))
+}
+
+async fn newest_of_file(repo: &Path, path: &str, max: usize) -> AppResult<LogPage> {
     with_timeout(READ_TIMEOUT, async {
         check_top(repo).await?;
         let head = run_in(
@@ -277,7 +287,7 @@ pub async fn of_file(repo: &Path, path: &str) -> AppResult<LogPage> {
                 more: false,
             });
         }
-        let count = format!("--max-count={}", PAGE + 1);
+        let count = format!("--max-count={max}");
         let args = [
             "--literal-pathspecs", // names like `a[1].md` aren't patterns
             "log",

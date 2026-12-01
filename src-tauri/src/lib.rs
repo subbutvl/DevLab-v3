@@ -2,6 +2,7 @@
 //! lives in TypeScript (docs/ARCHITECTURE.md, ADR-0002).
 
 mod activity;
+mod apply;
 mod commands;
 mod context;
 mod desktop;
@@ -142,6 +143,12 @@ pub fn run() {
             commands::library::library_trash,
             commands::library::library_history,
             commands::library::library_diff,
+            commands::kits::kits_list,
+            commands::kits::kits_save,
+            commands::kits::kits_trash,
+            commands::kits::kits_sources,
+            commands::kits::kits_apply,
+            commands::kits::kits_save_manifest,
             commands::library::library_remote,
             commands::library::library_set_remote,
             commands::data::data_folder,
