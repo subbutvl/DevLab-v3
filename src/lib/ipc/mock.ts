@@ -6,6 +6,7 @@ import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
+import { createMockScaffold } from "./mockScaffold";
 import { mockTools } from "./mockTools";
 import { handleMockSql } from "./mockSql";
 
@@ -161,6 +162,7 @@ export function installMockIpc(): void {
     args["project"] === LIBRARY_PROJECT ? libraryGit : git;
   const desktop = createMockDesktop();
   const library = createMockLibrary();
+  const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
     if (!(event instanceof CustomEvent)) return;
@@ -380,6 +382,18 @@ export function installMockIpc(): void {
         case "link_open":
           return recordLaunch(`link ${str(args, "url")}`);
 
+        case "scaffold_templates":
+          return scaffold.templates();
+        case "scaffold_plan":
+          return scaffold.plan(args["project"]);
+        case "scaffold_create":
+          return scaffold.create(args["project"]);
+        case "scaffold_cancel":
+          return scaffold.cancel();
+        case "scaffold_reveal_leftover":
+          return recordLaunch(`reveal leftover ${str(args, "id")}`);
+        case "scaffold_trash_leftover":
+          return scaffold.trash(str(args, "id"));
         case "tools_list":
           return mockTools();
         case "apps_list":

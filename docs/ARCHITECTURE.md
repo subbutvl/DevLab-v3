@@ -235,7 +235,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 ## IPC contract
 - All commands go through `src/lib/ipc/*`. Results are validated with zod; no raw `invoke()` calls in features.
 - Rust returns `Result<T, AppError>`. `AppError` is `{ code: "NOT_ALLOWED" | "NOT_FOUND" | "TIMEOUT" | "GIT_FAILED" | "LAUNCH_FAILED" | "INVALID_INPUT" | "NOT_TRUSTED" | "CONFLICT" | "CANCELLED" | "IO", message, detail? }`.
-- Long-running commands send events (`scan://progress`, `git://progress`, later `scaffold://output`) and can be cancelled through a token.
+- Long-running commands send events (`scan://progress`, `git://progress`, `scaffold://output`) and can be cancelled through a token.
 
 **Phase 1 commands:**
 
@@ -463,6 +463,21 @@ The last two only work in projects, never in the library. The preview isn't part
 `src-tauri/src/scaffold/` has everything about specific tools, including the names that are shown. TypeScript only shows what it gets.
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
+
+**Creating them (M22).** The webview sends a template id, a root id, a folder and a name. Only one creation can run at a time.
+
+| Command | Purpose |
+|---|---|
+| `scaffold_templates()` | Each template's id, name and description |
+| `scaffold_plan(project)` | Checks everything and returns the new folder, the command and the tool's version. Changes nothing |
+| `scaffold_create(project)` | Checks everything again, runs the tool and moves the result into place. Returns the path, or the error and what is left. Sends `scaffold://output` for each line |
+| `scaffold_cancel()` | Stops the tool and everything it started. `false` if nothing is being created |
+| `scaffold_reveal_leftover(id)` / `scaffold_trash_leftover(id)` | Shows what a failed creation left, or moves it to the Recycle Bin or Trash. Only takes ids of private folders |
+
+- `templates.rs` has the templates and their arguments, and `run.rs` runs a tool.
+- `create.rs` checks names and folders, creates the private folder in `new-projects` in DevLab's local data, checks the result, and moves it into place.
+- `running.rs` starts a program and stops everything it started. Git uses it too.
+- The page is `features/new-project/`. It imports the new project with the same detection as a scan.
 
 ## Security model ([ADR-0007](decisions/0007-security-model.md))
 1. **Path allowlist owned by Rust.** Allowed roots are stored by Rust in `roots.json` in the app data folder (`{ version, roots: [{ id, path }] }`, written atomically; a corrupt file is moved aside to `roots.json.corrupt`). A root can only be added through `roots_add()`, which opens the native folder picker. The webview cannot add one programmatically.

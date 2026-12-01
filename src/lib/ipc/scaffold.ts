@@ -1,0 +1,88 @@
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { z } from "zod";
+import { call } from "./call";
+import { appErrorSchema } from "./errors";
+
+/**
+ * Creating projects (ADR-0011). Rust has the templates and decides what runs: only ids, a
+ * name and a folder in a scan root can be sent.
+ */
+
+const templateSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string(),
+});
+
+export type ProjectTemplate = z.infer<typeof templateSchema>;
+
+export function listTemplates(): Promise<ProjectTemplate[]> {
+  return call("scaffold_templates", z.array(templateSchema));
+}
+
+export interface NewProject {
+  template: string;
+  rootId: string;
+  /** In the scan root, with `/`. "" is the root itself. */
+  folder: string;
+  name: string;
+}
+
+const planSchema = z.object({
+  /** Where the project goes. */
+  path: z.string(),
+  /** The tool and its arguments, each on its own. */
+  command: z.array(z.string()),
+  version: z.string(),
+});
+
+export type ProjectPlan = z.infer<typeof planSchema>;
+
+/** Checks everything, and changes nothing. */
+export function planProject(project: NewProject): Promise<ProjectPlan> {
+  return call("scaffold_plan", planSchema, { project });
+}
+
+const leftoverSchema = z.object({ id: z.string(), path: z.string() });
+
+export type Leftover = z.infer<typeof leftoverSchema>;
+
+const outcomeSchema = z.object({
+  /** The new project, or null if it wasn't created. */
+  path: z.string().nullable(),
+  error: appErrorSchema.nullable(),
+  /** What a failed creation left in DevLab's own data. */
+  leftover: leftoverSchema.nullable(),
+});
+
+export type CreateOutcome = z.infer<typeof outcomeSchema>;
+
+/** Only after the user confirmed the plan. Fails only if nothing was started. */
+export function createProject(project: NewProject): Promise<CreateOutcome> {
+  return call("scaffold_create", outcomeSchema, { project });
+}
+
+/** Stops the tool and everything it started. False if nothing is being created. */
+export function cancelCreation(): Promise<boolean> {
+  return call("scaffold_cancel", z.boolean());
+}
+
+export const SCAFFOLD_OUTPUT_EVENT = "scaffold://output";
+
+/** Lines of plain text, from both outputs of the tool. */
+export function onToolOutput(handler: (line: string) => void): Promise<UnlistenFn> {
+  return listen<unknown>(SCAFFOLD_OUTPUT_EVENT, (event) => {
+    const parsed = z.string().safeParse(event.payload);
+    if (parsed.success) handler(parsed.data);
+  });
+}
+
+/** Shows it in Explorer or Finder. */
+export async function revealLeftover(id: string): Promise<void> {
+  await call("scaffold_reveal_leftover", z.null(), { id });
+}
+
+/** Moves it to the Recycle Bin or Trash. Ask first. */
+export async function trashLeftover(id: string): Promise<void> {
+  await call("scaffold_trash_leftover", z.null(), { id });
+}

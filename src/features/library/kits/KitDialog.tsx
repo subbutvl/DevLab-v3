@@ -17,7 +17,7 @@ import { findSecrets } from "@/core/library/secrets";
 import { saveKit } from "@/lib/ipc/kits";
 import { SecretCheck } from "../SecretCheck";
 import { useRefreshLibrary } from "../useLibrary";
-import { useUnsavedWork } from "../useUnsavedWork";
+import { useUnsavedWork } from "@/lib/hooks/useUnsavedWork";
 import { KitFiles } from "./KitFiles";
 
 export interface KitDialogProps {
