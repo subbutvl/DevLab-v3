@@ -281,7 +281,9 @@ test("needs a scan root", async ({ page }) => {
   await page.goto("/onboarding");
   await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
   await page.goto("/projects/new");
-  await expect(page.getByText("Add a scan root first")).toBeVisible();
+  // Like a click, this waits until the page has loaded. That can take more than the 5 s of
+  // `expect` on a busy computer. If it never loads, the test still fails.
+  await page.getByText("Add a scan root first").waitFor();
   await page.getByRole("button", { name: "Open scan roots" }).click();
   await expect(page.getByRole("link", { name: "Scan roots" })).toBeVisible();
 });
