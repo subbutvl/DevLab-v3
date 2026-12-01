@@ -1,7 +1,8 @@
 import { emit } from "@tauri-apps/api/event";
 
 /**
- * The git changes of the mock project "web-app", or of the library, for the browser build.
+ * The git changes of the mock project "web-app", of the library, or of a new project
+ * ("fresh"), for the browser build.
  * They are kept in memory, and can be staged and committed. Their branches and remote too.
  */
 
@@ -34,6 +35,8 @@ const STATE_KEY = "devlab.mock.gitState";
 
 /** Set in localStorage: the line that the library's diffs add. */
 const DIFF_LINE_KEY = "devlab.mock.libraryDiffLine";
+/** Set in localStorage: another program stages a file in a new project. */
+const OTHER_STAGES_KEY = "devlab.mock.gitOtherStages";
 
 const hashOf = (index: number) => index.toString(16).padStart(8, "0").padEnd(40, "0");
 const indexOf = (hash: string) => parseInt(hash.slice(0, 8), 16);
@@ -70,26 +73,32 @@ const change = (path: string, extra: Partial<MockChange>): MockChange => ({
 const DIFF_HEADER = (path: string) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n`;
 
-export function createMockGit({ library = false } = {}) {
-  let changes: MockChange[] = library
-    ? [
-        change("items/rules/web-rules/CLAUDE.md", { unstaged: "modified" }),
-        change("items/prompt/new/item.json", { untracked: true }),
-        change("cover.png", { untracked: true }),
-      ]
-    : [
-        change("src/main.ts", { unstaged: "modified" }),
-        change("src/old-name.ts", { unstaged: "deleted" }),
-        change("src/long.ts", { unstaged: "modified" }),
-        change("logo.png", { staged: "modified" }),
-        change("docs/renamed.md", { staged: "renamed", original: "docs/first.md" }),
-        change("docs/guide.md", { untracked: true }),
-        change("data.bin", { untracked: true }),
-        change("vendor/lib/", { untracked: true }),
-      ];
+export function createMockGit({ library = false, fresh = false } = {}) {
+  const freshFiles = [
+    change(".gitignore", { untracked: true }),
+    change("src/app.txt", { untracked: true }),
+  ];
+  let changes: MockChange[] = fresh
+    ? freshFiles
+    : library
+      ? [
+          change("items/rules/web-rules/CLAUDE.md", { unstaged: "modified" }),
+          change("items/prompt/new/item.json", { untracked: true }),
+          change("cover.png", { untracked: true }),
+        ]
+      : [
+          change("src/main.ts", { unstaged: "modified" }),
+          change("src/old-name.ts", { unstaged: "deleted" }),
+          change("src/long.ts", { unstaged: "modified" }),
+          change("logo.png", { staged: "modified" }),
+          change("docs/renamed.md", { staged: "renamed", original: "docs/first.md" }),
+          change("docs/guide.md", { untracked: true }),
+          change("data.bin", { untracked: true }),
+          change("vendor/lib/", { untracked: true }),
+        ];
   let trusted: string[] = [];
   let commits = 0;
-  let current = library ? "main" : "feature/login";
+  let current = library || fresh ? "main" : "feature/login";
   let local = library ? ["main"] : ["feature/login", "main"];
   let published = library ? [] : ["main", "fix/header"];
   let behind = 0;
@@ -147,7 +156,7 @@ export function createMockGit({ library = false } = {}) {
         changes: list,
         total: state() === "many" ? 6_000 : list.length,
         branch: current,
-        hasCommits: true,
+        hasCommits: !fresh || commits > 0,
         operation: state() === "merge" ? "merge" : null,
         identity: state() === "identity" ? null : "Mock User <mock@example.com>",
         trusted: trusted.includes(project),
@@ -155,7 +164,7 @@ export function createMockGit({ library = false } = {}) {
     },
 
     diff(path: string, original: string | null, staged: boolean) {
-      if (library && path !== "cover.png") {
+      if ((library || fresh) && path !== "cover.png") {
         const line = localStorage.getItem(DIFF_LINE_KEY) ?? "New text";
         return {
           text: `${DIFF_HEADER(path)}@@ -1 +1,2 @@\n First\n+${line}\n`,
@@ -185,6 +194,11 @@ export function createMockGit({ library = false } = {}) {
 
     stage(project: string, paths: string[]) {
       requireTrust(project);
+      // Tests read exactly what was staged.
+      if (fresh) sessionStorage.setItem("devlab.mock.freshStaged", JSON.stringify(paths));
+      if (fresh && localStorage.getItem(OTHER_STAGES_KEY) !== null) {
+        changes = [...changes, change("other.txt", { staged: "added" })];
+      }
       changes = changes.map((item) =>
         paths.includes(item.path) && (item.untracked || item.unstaged !== null)
           ? {
@@ -226,6 +240,7 @@ export function createMockGit({ library = false } = {}) {
         );
       }
       if (subject.trim() === "") fail("INVALID_INPUT", "Enter a commit message.");
+      if (fresh) sessionStorage.setItem("devlab.mock.freshCommitted", subject);
       changes = changes.flatMap((item) =>
         item.staged === null ? [item] : item.unstaged === null ? [] : [{ ...item, staged: null }],
       );

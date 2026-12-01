@@ -57,6 +57,14 @@ export function getDiff(
   return call("git_diff", diffSchema, { project, path, original, staged });
 }
 
+/**
+ * Turns a project into a repository. Confirm it first. Fails if it's in a repository already.
+ * It needs no trust, because nothing in the project runs, changes or is staged.
+ */
+export async function initRepository(project: string): Promise<void> {
+  await call("git_init", z.null(), { project });
+}
+
 /** The writes fail with NOT_TRUSTED until the user trusts the repository. */
 export async function stagePaths(project: string, paths: string[]): Promise<void> {
   await call("git_stage", z.null(), { project, paths });

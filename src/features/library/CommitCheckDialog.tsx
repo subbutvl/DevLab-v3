@@ -31,8 +31,7 @@ export function CommitCheckDialog({ check, onAnswer }: CommitCheckDialogProps) {
       {found ? (
         <>
           <p>
-            The library may be shared, and a secret stays in its history even if you remove it
-            later.
+            Commits may be shared, and a secret stays in the history even if you remove it later.
           </p>
           <AffectedList
             label="Possible secrets"

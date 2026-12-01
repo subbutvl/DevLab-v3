@@ -32,6 +32,8 @@ async function openForm(page: Page, { library = false, switches = {} }: Options 
     await page.getByRole("link", { name: "Projects", exact: true }).click();
   }
   await page.getByRole("button", { name: "New project…" }).click();
+  // Tested in new-project-git.spec.ts.
+  await page.getByRole("checkbox", { name: "Create a Git repository" }).click();
   await page.getByLabel("Name", { exact: true }).fill("my-app");
 }
 
@@ -261,6 +263,6 @@ test("says if there is no library, or if it can't be used any more", async ({ pa
   const alert = page.getByRole("alert").filter({ hasText: "my-app was created" });
   await expect(alert).toContainText("The library's folder is gone.");
   await expect(alert).toContainText("Nothing from the library was added");
-  await alert.getByRole("button", { name: "Open the project" }).click();
+  await alert.getByRole("button", { name: "Continue without it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "my-app" })).toBeVisible();
 });

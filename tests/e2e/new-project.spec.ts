@@ -18,6 +18,9 @@ async function openForm(page: Page, switches: Record<string, string> = {}) {
   await page.getByRole("button", { name: "Import 2 projects" }).click();
   await page.getByRole("button", { name: "New project…" }).click();
   await expect(name(page)).toBeFocused();
+  // Tested in new-project-git.spec.ts.
+  await page.getByRole("checkbox", { name: "Create a Git repository" }).click();
+  await name(page).focus();
 }
 
 const name = (page: Page) => page.getByLabel("Name", { exact: true });

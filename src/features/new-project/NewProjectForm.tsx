@@ -6,30 +6,35 @@ import { basicsFor, basicsProblem, type BasicFields as Basics } from "@/core/pro
 import { normalizeFolder, projectNameProblem, styleFor } from "@/core/projects/newProject";
 import type { ScanRoot } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
-import { useNewProjectLibrary, type ApplySource, type LibraryChoices } from "@/features/library";
+import { useNewProjectLibrary, type LibraryChoices } from "@/features/library";
 import {
   planProject,
   type NewProject,
   type ProjectPlan,
   type ProjectTemplate,
 } from "@/lib/ipc/scaffold";
+import { AfterwardsFields } from "./AfterwardsFields";
 import { BasicFields } from "./BasicFields";
 import { Choice } from "./Choice";
 import { ConfirmCreation } from "./ConfirmCreation";
 import { LibraryFields } from "./LibraryFields";
+import { LocationFields } from "./LocationFields";
+import type { Afterwards } from "./NewProjectSteps";
 import { TemplateChoice } from "./TemplateChoice";
 
 export interface NewProjectFields extends Omit<NewProject, "basics"> {
   workspaceId: string;
   basics: Basics;
   library: LibraryChoices;
+  git: boolean;
+  openEditor: boolean;
 }
 
 /** Exactly what the user confirms. */
 interface Confirming {
   project: NewProject;
   plan: ProjectPlan;
-  source: ApplySource | null;
+  afterwards: Afterwards;
 }
 
 export interface NewProjectFormProps {
@@ -37,13 +42,15 @@ export interface NewProjectFormProps {
   roots: readonly ScanRoot[];
   workspaces: readonly WorkspaceWithCount[];
   initial: NewProjectFields;
-  /** After the user confirmed exactly this project. `source` is what to apply to it. */
-  onCreate: (project: NewProject, source: ApplySource | null, fields: NewProjectFields) => void;
+  /** The editor that opens projects, or null if none was found. */
+  editor: string | null;
+  /** After the user confirmed exactly this. */
+  onCreate: (project: NewProject, afterwards: Afterwards, fields: NewProjectFields) => void;
 }
 
 /** Nothing is created before the plan from Rust is confirmed. */
 export function NewProjectForm(props: NewProjectFormProps) {
-  const { templates, roots, workspaces, initial, onCreate } = props;
+  const { templates, roots, workspaces, initial, editor, onCreate } = props;
   const id = useId();
   const [fields, setFields] = useState(initial);
   const [touched, setTouched] = useState(initial.name !== "");
@@ -80,7 +87,12 @@ export function NewProjectForm(props: NewProjectFormProps) {
     const { source } = library;
     plan.mutate(project, {
       onSuccess: (found) => {
-        setConfirming({ project, plan: found, source });
+        const afterwards: Afterwards = {
+          source,
+          git: fields.git && found.git === "available",
+          openEditor: fields.openEditor && editor !== null,
+        };
+        setConfirming({ project, plan: found, afterwards });
       },
     });
   };
@@ -120,49 +132,14 @@ export function NewProjectForm(props: NewProjectFormProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-        <Choice
-          id={`${id}-root`}
-          label="Scan root"
-          value={fields.rootId}
-          disabled={plan.isPending}
-          options={roots.map((root) => ({ value: root.id, label: root.path }))}
-          onChange={(rootId) => {
-            change({ rootId });
-          }}
-        />
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${id}-folder`} className="text-small font-medium">
-            Folder in it (optional)
-          </label>
-          <Input
-            id={`${id}-folder`}
-            className="font-mono"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="apps/web"
-            value={fields.folder}
-            disabled={plan.isPending}
-            aria-describedby={`${id}-folder-hint`}
-            onChange={(event) => {
-              change({ folder: event.target.value });
-            }}
-          />
-          <p id={`${id}-folder-hint`} className="text-caption text-muted-foreground">
-            This folder has to exist already.
-          </p>
-        </div>
-        <Choice
-          id={`${id}-workspace`}
-          label="Workspace"
-          value={fields.workspaceId}
-          disabled={plan.isPending}
-          options={workspaces.map(({ id: value, name }) => ({ value, label: name }))}
-          onChange={(workspaceId) => {
-            change({ workspaceId });
-          }}
-        />
-      </div>
+      <LocationFields
+        id={id}
+        value={fields}
+        roots={roots}
+        workspaces={workspaces}
+        disabled={plan.isPending}
+        onChange={change}
+      />
 
       <TemplateChoice
         id={id}
@@ -211,6 +188,15 @@ export function NewProjectForm(props: NewProjectFormProps) {
         }}
       />
 
+      <AfterwardsFields
+        id={id}
+        git={fields.git}
+        openEditor={fields.openEditor}
+        editor={editor}
+        disabled={plan.isPending}
+        onChange={change}
+      />
+
       {plan.isError ? (
         <div role="alert" className="text-small wrap-anywhere text-destructive">
           <p>{plan.error.message}</p>
@@ -230,9 +216,11 @@ export function NewProjectForm(props: NewProjectFormProps) {
           project={confirming.project}
           template={template}
           plan={confirming.plan}
-          fromLibrary={confirming.source?.kit.name ?? null}
+          fromLibrary={confirming.afterwards.source?.kit.name ?? null}
+          git={fields.git}
+          editor={confirming.afterwards.openEditor ? editor : null}
           onConfirm={() => {
-            onCreate(confirming.project, confirming.source, fields);
+            onCreate(confirming.project, confirming.afterwards, fields);
           }}
           onClose={() => {
             setConfirming(null);

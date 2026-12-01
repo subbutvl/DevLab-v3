@@ -2,7 +2,7 @@
 
 **Goal:** create a new project in one guided flow: its stack, AI kit, basic files and git repository, imported and ready to open.
 
-Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first. §1 to §3 are detailed. Each later section is completed at the start of its milestone.
+Covers steps 1 to 6 of Phase 4 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0008](decisions/0008-git-writes.md), [ADR-0010](decisions/0010-applying-kits.md) and [ADR-0011](decisions/0011-running-scaffolding-tools.md) first.
 
 ## Out of scope for Phase 4
 GitHub sign-in, and creating a GitHub repository or pushing to it (part of step 5 in the PRD, but it needs the sign-in from Phase 5). Installing tools, SDKs or dependencies, the user's own templates or commands, and running or building the new project.
@@ -87,7 +87,21 @@ These apply to every milestone. Each one needs tests that try to break it.
 - **Tracking:** files from an item that isn't part of the kit have the item's id as their `kit` in `.devlab/kit.json`, such as `design-system/acme`. Only ids have a `/`, so they can't be taken for a kit. The AI Context tab doesn't call them kits.
 
 ## 6. Git, opening, and acceptance (M25)
-A new repository without hooks or templates, a first commit that the user confirms, and opening the project in the editor. Then the acceptance pass.
+**Afterwards** is the last part of the form. "Create a Git repository" is on at first. "Open it in …" is off at first, and only there if an editor was found. The confirmation says what happens. The steps always have this order: create the project, add it to DevLab, show the library's files, git, then the editor. So the first commit also has the files that were applied from the library.
+
+**The repository** is created with `git_init`, which uses the same `git init` as a new library (ADR-0009): the branch is `main`, without templates, so there are no hooks.
+- It needs no trust, because nothing in the project runs, changes or is staged. Only a folder in a scan root can become a repository. A scan root, or a folder that contains one, can't.
+- **A folder that is in a repository never gets its own,** also if that one is above the scan root. Only a `.git` that is clearly missing doesn't count. If that's known before, or git wasn't found, the confirmation says so, and the step is left out.
+- If it can't be created, the page says why, and can try again. The project stays.
+
+**The first commit** is shown before anything is staged: every file, the message ("Initial commit" at first), the branch, and the author.
+- **"Commit…" asks for trust in the usual native dialog** (ADR-0008). Without it, nothing is staged. If the folder is already trusted, for example because a repository was there before, DevLab doesn't ask again (ADR-0008 §4).
+- Then it stages exactly the files that were shown, and checks them and the message for secrets, like in the library. A possible secret, or a file that can't be fully checked, needs a confirmation. "Cancel" commits nothing, and the files stay staged.
+- Right before the commit, DevLab looks again. If another program staged a file that wasn't shown, nothing is committed. Another program can still change a file in between, like for every commit (ADR-0008).
+- It isn't possible if git doesn't know a name and email, if there are too many files to show them all (more than 5,000), or if there is another repository in the project. "Check again" reads the files again. If a hook stops the commit, its output is shown.
+- **"Open the project without a commit"** is always possible, except while it commits. The repository stays.
+
+**The editor** is the default one, like for every project without its own. If it can't be started, DevLab says so, and the project stays.
 
 ## 7. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
@@ -96,6 +110,27 @@ A new repository without hooks or templates, a first commit that the user confir
 4. Cancelling, a failed tool, a full disk and a missing network leave nothing half-finished in the chosen folder. DevLab says what happened.
 5. The new screens are fully usable by keyboard, and axe finds no AA problems in either theme.
 6. Lint, typecheck and all tests pass in CI on Windows and macOS. No test needs the network.
+
+**Acceptance pass** (M25, 2026-12-01):
+
+| # | How it was checked |
+|---|---|
+| 1 | Rust, unit and e2e tests for each rule in §1. CI runs them on Windows and macOS, except where a test is only for one system. The real Windows app was also tested in each milestone, with requests like those of a compromised webview (M22 to M25), a hostile `global.json` and `Directory.Build.props` (M22), and a native question that was cancelled (M23) |
+| 2 | Real Windows app: all four .NET templates (M22). All 16 npm projects were created with DevLab's own code but without the native question (M23, and again in M24 with the basic files). In M23, the app then found all 16 in a scan, with the right stacks, and all of them could be built. For Tauri, only its web part was built |
+| 3 | Real Windows app: one pass through the form for a .NET project with all basic files, a kit, a design system and a spec (M24), and with its repository (M25). Both need no terminal. The first commit needs a name and email in git, which DevLab doesn't set up |
+| 4 | Cancelling: a real `dotnet` (M22) and a real npm download (M25). Failed tools: tests with test programs. Missing network: real npm with a proxy that refuses connections. It failed after 71 s, and its output said why (M25). **Full disk: not tested.** Rust tests cover a copy that fails partway, which is removed again. In the cancelled and offline tests, nothing was left in the chosen folder, and no process was left |
+| 5 | e2e tests with the keyboard, such as Enter, focus and lists, but not for every step. axe (WCAG A and AA) on the new screens in both themes. It found no problems |
+| 6 | Checked for each milestone before its PR was merged |
+
+Some checks still have to be done by hand:
+- **Answer "Download and run" with yes,** for at least one npm template. The automated tests only cancel this question, so the download, the creation and adding the project to DevLab were never tested together in the real app.
+- **Answer the question about trust with yes,** and make the first commit of a new project. Tests cover staging and committing, but the question was only cancelled.
+- Open a new project in the editor. Tests only use mock data for this step, so that no editor opens on the computer that runs them.
+- Create a project on a disk that gets full, and with antivirus software that blocks files.
+- Use a company's registry or proxy that really works.
+- Close the window while a project is created, and while the kit preview has merged text.
+- Use every new screen only with the keyboard, and with a screen reader.
+- Use everything on macOS. CI builds DevLab and runs the automated tests there, but nobody has used it. The tools weren't run on macOS.
 
 ## 8. Milestones
 | M | Contents |

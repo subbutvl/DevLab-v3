@@ -1,36 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FolderPlus } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { useState, type ReactNode } from "react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_BASICS } from "@/core/projects/basics";
-import type { Project } from "@/core/types";
-import { NO_LIBRARY_CHOICES, type ApplySource } from "@/features/library";
+import { useLauncher } from "@/features/launch";
+import { NO_LIBRARY_CHOICES } from "@/features/library";
 import { useScanRoots } from "@/features/scan-import";
 import { useActiveWorkspace, useWorkspaces } from "@/features/workspaces";
 import { listTemplates, type NewProject } from "@/lib/ipc/scaffold";
 import { queryKeys } from "@/lib/queryKeys";
-import { CreationView } from "./CreationView";
-import { KitStep } from "./KitStep";
 import { NewProjectForm, type NewProjectFields } from "./NewProjectForm";
+import { NewProjectSteps, type Afterwards } from "./NewProjectSteps";
 
 interface Creating {
   project: NewProject;
   workspaceId: string;
-  source: ApplySource | null;
+  afterwards: Afterwards;
 }
 
-/** The new project, and the basic files that came from its tool. */
-interface Created {
-  project: Project;
-  kept: string[];
-}
-
-/** Creates a project from a template (SPEC-phase-4.md §3 to §5). */
+/** Creates a project from a template (SPEC-phase-4.md §3 to §6). */
 export function NewProjectPage() {
   const navigate = useNavigate();
   const templates = useQuery({
@@ -41,55 +33,22 @@ export function NewProjectPage() {
   const roots = useScanRoots();
   const workspaces = useWorkspaces();
   const { workspace: active, isPending } = useActiveWorkspace();
+  // A new project has no editor of its own yet.
+  const editor = useLauncher().editorFor({ id: "", name: "", path: "", editorId: null });
   /** Kept, so that trying again doesn't start with an empty form. */
   const [fields, setFields] = useState<NewProjectFields | null>(null);
   const [creating, setCreating] = useState<Creating | null>(null);
-  /** What to apply to the new project. */
-  const [applying, setApplying] = useState<(Created & { source: ApplySource }) | null>(null);
-  /** The project to open next. */
-  const [opening, setOpening] = useState<string | null>(null);
-
-  // Not before the kit preview: there, the message would cover "Apply…".
-  const open = ({ project, kept }: Created) => {
-    toast.success(
-      `Created ${project.name}`,
-      kept.length > 0 ? { description: `From its tool: ${kept.join(", ")}` } : undefined,
-    );
-    setOpening(project.id);
-  };
-
-  // Only after everything else is gone. The kit preview asks before its page is left, and
-  // it would also ask right after the files were written.
-  useEffect(() => {
-    if (opening === null) return;
-    void navigate({ to: "/projects/$projectId", params: { projectId: opening } });
-  }, [navigate, opening]);
 
   let content: ReactNode;
   const failed = [templates, roots, workspaces].find((query) => query.isError);
   const [firstRoot] = roots.data ?? [];
   const firstWorkspace = active ?? workspaces.data?.[0];
-  if (opening !== null) {
-    content = null;
-  } else if (applying) {
+  if (creating) {
     content = (
-      <KitStep
-        project={applying.project}
-        source={applying.source}
-        onDone={() => {
-          open(applying);
-        }}
-      />
-    );
-  } else if (creating) {
-    content = (
-      <CreationView
+      <NewProjectSteps
         project={creating.project}
         workspaceId={creating.workspaceId}
-        onCreated={(project, kept) => {
-          if (creating.source) setApplying({ project, kept, source: creating.source });
-          else open({ project, kept });
-        }}
+        afterwards={creating.afterwards}
         onBack={() => {
           setCreating(null);
         }}
@@ -142,11 +101,14 @@ export function NewProjectPage() {
             style: null,
             basics: DEFAULT_BASICS,
             library: NO_LIBRARY_CHOICES,
+            git: true,
+            openEditor: false,
           }
         }
-        onCreate={(project, source, next) => {
+        editor={editor?.label ?? null}
+        onCreate={(project, afterwards, next) => {
           setFields(next);
-          setCreating({ project, source, workspaceId: next.workspaceId });
+          setCreating({ project, afterwards, workspaceId: next.workspaceId });
         }}
       />
     );
