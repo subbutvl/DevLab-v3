@@ -129,8 +129,12 @@ fn cancelling_stops_everything_it_started() {
     let cancel = Notify::new();
     let result = block_on(async {
         let running = run(command, &cancel, Duration::from_secs(60), &|_| {});
+        // With a limit: if the child never starts, the test fails instead of waiting forever.
         let stop = async {
-            while !dir.path().join("started").exists() {
+            let waiting = Instant::now();
+            while !dir.path().join("started").exists()
+                && waiting.elapsed() < Duration::from_secs(60)
+            {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             cancel.notify_one();
