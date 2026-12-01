@@ -8,6 +8,7 @@ use super::expo;
 use super::npm::{
     Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE, EXPO_BLANK, EXPO_DEFAULT,
 };
+use super::package_managers::{PackageManager, Project};
 use super::styles::{self, Style, STYLES};
 use crate::error::{AppError, AppResult};
 
@@ -196,12 +197,14 @@ pub const TEMPLATES: &[Template] = &[
     ),
 ];
 
-/// A template, a CSS framework that it has, if it has a choice, and its add-ons.
+/// A template, a CSS framework that it has, if it has a choice, its add-ons, and its
+/// package manager. None is the usual one, such as npm.
 #[derive(Debug, Clone)]
 pub struct Choice {
     template: Template,
     style: &'static str,
     tools: Vec<CodeTool>,
+    manager: Option<PackageManager>,
 }
 
 pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
@@ -225,6 +228,7 @@ pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
         template,
         style,
         tools: Vec::new(),
+        manager: None,
     })
 }
 
@@ -237,6 +241,16 @@ impl Template {
             Kind::Vite("svelte-ts") => Some(Web::Svelte),
             Kind::Angular => Some(Web::Angular),
             Kind::Next => Some(Web::Next),
+            _ => None,
+        }
+    }
+
+    /// Which edits other package managers need, or None if it can only have the usual one.
+    pub fn package_managers(&self) -> Option<Project> {
+        match self.kind {
+            Kind::Vite("react-ts") | Kind::Next | Kind::ExpoBlank => Some(Project::Plain),
+            Kind::Tauri => Some(Project::Tauri),
+            Kind::ExpoDefault => Some(Project::ExpoDefault),
             _ => None,
         }
     }
@@ -253,6 +267,16 @@ impl Choice {
             ));
         }
         self.tools = tools;
+        Ok(self)
+    }
+
+    pub fn with_manager(mut self, manager: Option<PackageManager>) -> AppResult<Self> {
+        if manager.is_some() && self.template.package_managers().is_none() {
+            return Err(AppError::invalid_input(
+                "This template doesn't have this choice.",
+            ));
+        }
+        self.manager = manager;
         Ok(self)
     }
 
@@ -374,7 +398,8 @@ impl Choice {
     }
 
     /// What DevLab changes after the tool, in this order: a CSS framework that the tool
-    /// doesn't add, or the name in a template, and then the add-ons.
+    /// doesn't add, or the name in a template, then the add-ons, and then the package
+    /// manager.
     pub fn edits(&self) -> Vec<&'static Edit> {
         let bootstrap = self.style == styles::BOOTSTRAP;
         let tools = self.template.web().into_iter().flat_map(|web| {
@@ -384,7 +409,11 @@ impl Choice {
                 .map(move |tool| tool.edits(web, bootstrap));
             edits.flatten()
         });
-        self.template_edits().iter().chain(tools).collect()
+        let project = self.template.package_managers();
+        let manager = self.manager.zip(project);
+        let manager = manager.map_or(&[][..], |(manager, project)| manager.edits(project));
+        let edits = self.template_edits().iter().chain(tools);
+        edits.chain(manager).collect()
     }
 
     /// The files that DevLab creates for the add-ons, by name. They never replace one.
@@ -394,6 +423,7 @@ impl Choice {
             .web()
             .into_iter()
             .flat_map(|web| self.tools.iter().flat_map(move |tool| tool.files(web)))
+            .map(|new| self.manager.map_or(new, |manager| manager.new_file(new)))
             .collect();
         files.sort_unstable_by_key(|new| new.file);
         files
