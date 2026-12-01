@@ -4,6 +4,7 @@ export const SETTINGS_SECTIONS = [
   { id: "roots", label: "Scan roots" },
   { id: "apps", label: "Apps" },
   { id: "git", label: "Git" },
+  { id: "new-projects", label: "New projects" },
   { id: "activity", label: "Activity" },
   { id: "about", label: "About" },
 ] as const;

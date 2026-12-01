@@ -16,6 +16,7 @@ pub mod links;
 pub mod project;
 pub mod roots;
 pub mod scan;
+pub mod tools;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::security::paths::ensure_allowed;

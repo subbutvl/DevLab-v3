@@ -13,6 +13,7 @@ mod git;
 mod launch;
 mod library;
 mod menu;
+mod scaffold;
 mod scanner;
 mod security;
 mod trash;
@@ -143,6 +144,7 @@ pub fn run() {
             commands::library::library_trash,
             commands::library::library_history,
             commands::library::library_diff,
+            commands::tools::tools_list,
             commands::kits::kits_list,
             commands::kits::kits_save,
             commands::kits::kits_trash,
