@@ -10,6 +10,7 @@ use super::npm::{
 };
 use super::package_managers::{PackageManager, Project};
 use super::styles::{self, Style, STYLES};
+use super::ui_libraries::UiLibrary;
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Copy)]
@@ -197,12 +198,13 @@ pub const TEMPLATES: &[Template] = &[
     ),
 ];
 
-/// A template, a CSS framework that it has, if it has a choice, its add-ons, and its
-/// package manager. None is the usual one, such as npm.
+/// A template, a CSS framework that it has, if it has a choice, its UI library, its add-ons,
+/// and its package manager. None is the usual one, such as npm.
 #[derive(Debug, Clone)]
 pub struct Choice {
     template: Template,
     style: &'static str,
+    ui: Option<UiLibrary>,
     tools: Vec<CodeTool>,
     manager: Option<PackageManager>,
 }
@@ -227,6 +229,7 @@ pub fn find(id: &str, style: Option<&str>) -> AppResult<Choice> {
     Ok(Choice {
         template,
         style,
+        ui: None,
         tools: Vec::new(),
         manager: None,
     })
@@ -257,6 +260,20 @@ impl Template {
 }
 
 impl Choice {
+    /// With this UI library, which needs its own CSS framework.
+    pub fn with_ui(mut self, ui: Option<UiLibrary>) -> AppResult<Self> {
+        let web = self.template.web();
+        let fits =
+            |ui: &UiLibrary| web.is_some_and(|web| ui.works_with(web)) && ui.style() == self.style;
+        if !ui.iter().all(fits) {
+            return Err(AppError::invalid_input(
+                "This template doesn't have this choice.",
+            ));
+        }
+        self.ui = ui;
+        Ok(self)
+    }
+
     /// With these add-ons. `catalog` checks which ones work together.
     pub fn with_tools(mut self, tools: Vec<CodeTool>) -> AppResult<Self> {
         let web = self.template.web();
@@ -398,8 +415,8 @@ impl Choice {
     }
 
     /// What DevLab changes after the tool, in this order: a CSS framework that the tool
-    /// doesn't add, or the name in a template, then the add-ons, and then the package
-    /// manager.
+    /// doesn't add, or the name in a template, then the UI library, the add-ons, and the
+    /// package manager.
     pub fn edits(&self) -> Vec<&'static Edit> {
         let bootstrap = self.style == styles::BOOTSTRAP;
         let tools = self.template.web().into_iter().flat_map(|web| {
@@ -409,20 +426,24 @@ impl Choice {
                 .map(move |tool| tool.edits(web, bootstrap));
             edits.flatten()
         });
+        let ui = self.template.web().zip(self.ui);
+        let ui = ui.map_or(&[][..], |(web, ui)| ui.edits(web));
         let project = self.template.package_managers();
         let manager = self.manager.zip(project);
         let manager = manager.map_or(&[][..], |(manager, project)| manager.edits(project));
-        let edits = self.template_edits().iter().chain(tools);
+        let edits = self.template_edits().iter().chain(ui).chain(tools);
         edits.chain(manager).collect()
     }
 
-    /// The files that DevLab creates for the add-ons, by name. They never replace one.
+    /// The files that DevLab creates for the UI library and the add-ons, by name. They never
+    /// replace one.
     pub fn new_files(&self) -> Vec<&'static NewFile> {
-        let mut files: Vec<_> = self
-            .template
-            .web()
+        let web = self.template.web();
+        let ui = web.zip(self.ui).map_or(&[][..], |(web, ui)| ui.files(web));
+        let mut files: Vec<_> = web
             .into_iter()
             .flat_map(|web| self.tools.iter().flat_map(move |tool| tool.files(web)))
+            .chain(ui)
             .map(|new| self.manager.map_or(new, |manager| manager.new_file(new)))
             .collect();
         files.sort_unstable_by_key(|new| new.file);
