@@ -1,19 +1,24 @@
 import { X } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { StackProblem } from "@/core/stack/selection";
 import type { ProjectCatalog } from "@/lib/ipc/scaffold";
+import { SavePresetDialog } from "./SavePresetDialog";
 
 export interface StackSummaryProps {
   catalog: ProjectCatalog;
   selected: readonly string[];
   problems: readonly StackProblem[];
   disabled: boolean;
+  /** Whether the choices are a tested set, so they can be saved as a preset. */
+  canSave: boolean;
   onRemove: (id: string) => void;
 }
 
 /** What is chosen, in the order of the catalog, and what doesn't work together. */
 export function StackSummary(props: StackSummaryProps) {
-  const { catalog, selected, problems, disabled, onRemove } = props;
+  const { catalog, selected, problems, disabled, canSave, onRemove } = props;
+  const [saving, setSaving] = useState(false);
   const chosen = catalog.choices.filter(({ id }) => selected.includes(id));
   const others = problems.filter(({ choice }) => !chosen.some(({ id }) => id === choice));
 
@@ -60,6 +65,30 @@ export function StackSummary(props: StackSummaryProps) {
           {reason}
         </p>
       ))}
+      {chosen.length > 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          aria-disabled={disabled || !canSave}
+          title={canSave ? undefined : "Only a combination that can be created can be saved."}
+          onClick={() => {
+            if (!disabled && canSave) setSaving(true);
+          }}
+        >
+          Save as preset…
+        </Button>
+      ) : null}
+      {saving ? (
+        <SavePresetDialog
+          labels={chosen.map(({ label }) => label)}
+          choices={chosen.map(({ id }) => id)}
+          onClose={() => {
+            setSaving(false);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

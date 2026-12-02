@@ -81,6 +81,7 @@ export function ResetData() {
                     <ul className="list-disc pl-5">
                       <li>the project list, with each project's workspace and editor</li>
                       <li>all workspaces</li>
+                      <li>your presets for new projects</li>
                       <li>all scan roots</li>
                       <li>custom programs</li>
                       <li>which repositories you trust</li>

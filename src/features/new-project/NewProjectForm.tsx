@@ -206,6 +206,7 @@ export function NewProjectForm(props: NewProjectFormProps) {
             selected={choices}
             problems={shownProblems}
             disabled={plan.isPending}
+            canSave={set !== null}
             onRemove={(choice) => {
               change({ choices: toggleChoice(catalog, choices, choice) });
             }}

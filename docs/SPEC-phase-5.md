@@ -5,7 +5,7 @@
 Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md), [ADR-0012](decisions/0012-stack-builder.md) and [ADR-0013](decisions/0013-template-packages.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 5
-GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.6). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
+GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.7). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
 
 ---
 
@@ -175,7 +175,18 @@ Two new templates, and add-ons for Tauri and Expo.
   - **Tauri with a UI library** in Chromium, in both themes: no errors, the library's colors follow the system, at least AA contrast. With Mantine, the dark page has two grays: Mantine's body and the template's background.
 - **Limits:** the Tauri apps themselves weren't built, only their web part. The Expo apps weren't started on a phone. MAUI wasn't built for iOS or macOS (that needs a Mac), and no MAUI app was started.
 
-### 5.6 Later
+### 5.6 Presets (M33)
+The user asked on 2026-12-02 for "some presets", and that they "can save their own presets (Stack)".
+
+- **Four more presets from Rust,** for the newer choices: React with shadcn/ui (with Tailwind CSS and Prettier), React with Material UI, Electron app, and App with .NET MAUI. The five older ones keep their ids. A Rust test creates a plan for each one, and checks that ids and labels are unique.
+- **The user's own presets** are in DevLab's SQLite database, in the new table `stack_presets` (migration 5): an id, a name, the ids of the choices, and when it was saved. Nothing else, such as the project's name, folder or basic files, is part of it. Rust never sees them. A preset only puts its choices on the page, and Rust checks them again before anything is created.
+- **Saving:** "Save as preset…" is below "Your choices". It can only be used when the choices are a tested set. A dialog shows the choices and asks for a name: 1 to 60 characters, and unique without regard to case, also for letters such as Ä (SQLite's `NOCASE` only folds ASCII, so DevLab compares them itself). Only ids like the catalog's are stored, each once, at most 20.
+- **Choosing:** they're under "Start with a preset", in a group "Your presets", by name. If they can't be loaded, an error with "Retry" says so, instead of an empty list. Like DevLab's own presets, one replaces the choices, and is pressed while exactly its choices are chosen.
+- **When the catalog changes:** a new version of DevLab can remove a choice or a tested set. A saved preset then stays, can't be chosen, and says why, for example "DevLab doesn't know …" or "This combination isn't tested any more". A damaged row has no choices, and says what is missing. Both can still be deleted. DevLab's own presets are checked the same way.
+- **Deleting** asks first, and says that only the preset is deleted: projects created with it and the current choices don't change. "Reset all data" also deletes them, and its confirmation says so. Its test now puts a row in every table, so a table that the reset leaves out is found. Before, it passed without this table.
+- **Renaming** isn't offered: a preset can be saved again with another name, and the old one deleted.
+
+### 5.7 Later
 On 2026-12-02, during M32, the user wrote that M33, M34 and M35 wait until later, and that only presets come next: more presets, and the user's own presets. So **M33 is presets.** All the other choices in this section are later, not dropped.
 
 The user sent this list on 2026-12-02, "along with your recommendations". React, desktop and mobile projects are tested with the most combinations, because the user creates them most. Each milestone can be split. What doesn't work is put on hold here, with its reason.
@@ -197,7 +208,7 @@ After that, the other recommendations come one by one, if they're safe:
 |---|---|
 | Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file | How projects with a backend and a frontend are laid out, and packages that need install scripts or generated code |
 | Better Auth, and more options for .NET | It needs a database, and a secret that DevLab never creates |
-| The user's own presets | Next, as M33 |
+| The user's own presets | Done in M33 (§5.6) |
 
 ## 6. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
@@ -218,4 +229,4 @@ After that, the other recommendations come one by one, if they're safe:
 | M31 | UI libraries for React (§5.4) |
 | M32 | Desktop and mobile (§5.5) |
 | M33 | More presets, and the user's own presets (§5.6) |
-| Later | The other choices in §5.6 |
+| Later | The other choices in §5.7 |

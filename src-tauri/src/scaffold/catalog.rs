@@ -336,6 +336,19 @@ fn presets() -> Vec<Preset> {
         preset("mobile-app", "Mobile app", &["expo"]),
         preset("desktop-app", "Desktop app", &["tauri-react"]),
         preset("dotnet-api", "API with .NET", &["dotnet-webapi"]),
+        // M33: the newer choices.
+        preset(
+            "react-shadcn",
+            "React with shadcn/ui",
+            &["react", styles::TAILWIND, "shadcn", "prettier"],
+        ),
+        preset(
+            "react-material",
+            "React with Material UI",
+            &["react", "material-ui"],
+        ),
+        preset("electron-app", "Electron app", &["electron-react"]),
+        preset("maui-app", "App with .NET MAUI", &["dotnet-maui"]),
     ]
 }
 
