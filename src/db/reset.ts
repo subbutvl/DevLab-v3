@@ -5,6 +5,7 @@ import { queueWrite } from "./writeQueue";
 const TABLES = [
   "project_stacks",
   "project_tags",
+  "project_sizes",
   "projects",
   "scan_roots",
   "workspaces",

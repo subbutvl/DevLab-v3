@@ -4,6 +4,7 @@ import { findMockContext } from "./mockContext";
 import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
+import { createMockHealth } from "./mockHealth";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
 import { createMockScaffold } from "./mockScaffold";
@@ -164,6 +165,7 @@ export function installMockIpc(): void {
     args["project"] === LIBRARY_PROJECT ? libraryGit : (freshGit.get(str(args, "project")) ?? git);
   const desktop = createMockDesktop();
   const library = createMockLibrary();
+  const health = createMockHealth();
   const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
@@ -395,6 +397,11 @@ export function installMockIpc(): void {
 
         case "link_open":
           return recordLaunch(`link ${str(args, "url")}`);
+
+        case "health_measure":
+          return health.measure(args);
+        case "health_cancel":
+          return health.cancel(args);
 
         case "scaffold_catalog":
           return scaffold.catalog();

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as ShellHealthRouteImport } from './routes/_shell/health'
 import { Route as ShellLibraryRouteImport } from './routes/_shell/library'
 import { Route as ShellProjectsIndexRouteImport } from './routes/_shell/projects/index'
 import { Route as ShellProjectsProjectIdRouteImport } from './routes/_shell/projects/$projectId'
@@ -32,6 +33,11 @@ const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ShellHealthRoute = ShellHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => ShellRoute,
 } as any)
 const ShellLibraryRoute = ShellLibraryRouteImport.update({
   id: '/library',
@@ -67,6 +73,7 @@ const ShellSettingsSectionRoute = ShellSettingsSectionRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
+  '/health': typeof ShellHealthRoute
   '/library': typeof ShellLibraryRoute
   '/projects/$projectId': typeof ShellProjectsProjectIdRoute
   '/projects/new': typeof ShellProjectsNewRoute
@@ -77,6 +84,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
+  '/health': typeof ShellHealthRoute
   '/library': typeof ShellLibraryRoute
   '/projects/$projectId': typeof ShellProjectsProjectIdRoute
   '/projects/new': typeof ShellProjectsNewRoute
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_shell': typeof ShellRouteWithChildren
   '/onboarding': typeof OnboardingRoute
+  '/_shell/health': typeof ShellHealthRoute
   '/_shell/library': typeof ShellLibraryRoute
   '/_shell/projects/$projectId': typeof ShellProjectsProjectIdRoute
   '/_shell/projects/new': typeof ShellProjectsNewRoute
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/onboarding'
+    | '/health'
     | '/library'
     | '/projects/$projectId'
     | '/projects/new'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/onboarding'
+    | '/health'
     | '/library'
     | '/projects/$projectId'
     | '/projects/new'
@@ -122,6 +133,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_shell'
     | '/onboarding'
+    | '/_shell/health'
     | '/_shell/library'
     | '/_shell/projects/$projectId'
     | '/_shell/projects/new'
@@ -158,6 +170,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_shell/health': {
+      id: '/_shell/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof ShellHealthRouteImport
+      parentRoute: typeof ShellRoute
     }
     '/_shell/library': {
       id: '/_shell/library'
@@ -205,6 +224,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ShellRouteChildren {
+  ShellHealthRoute: typeof ShellHealthRoute
   ShellLibraryRoute: typeof ShellLibraryRoute
   ShellProjectsProjectIdRoute: typeof ShellProjectsProjectIdRoute
   ShellProjectsNewRoute: typeof ShellProjectsNewRoute
@@ -214,6 +234,7 @@ interface ShellRouteChildren {
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
+  ShellHealthRoute: ShellHealthRoute,
   ShellLibraryRoute: ShellLibraryRoute,
   ShellProjectsProjectIdRoute: ShellProjectsProjectIdRoute,
   ShellProjectsNewRoute: ShellProjectsNewRoute,

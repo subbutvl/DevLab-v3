@@ -24,7 +24,7 @@ import type { Project } from "@/core/types";
 import { cn } from "@/lib/utils";
 import { REVEAL_LABEL } from "@/lib/utils/platform";
 import { FavoriteButton } from "../FavoriteButton";
-import { FlagBadge } from "../FlagBadge";
+import { FlagBadge } from "@/components/common/FlagBadge";
 import { ProjectMenuItems, type ProjectActions } from "../ProjectMenuItems";
 import { whyUnavailable } from "../unavailable";
 

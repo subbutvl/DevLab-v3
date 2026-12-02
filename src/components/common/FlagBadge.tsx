@@ -3,11 +3,14 @@ import { cn } from "@/lib/utils";
 export interface FlagBadgeProps {
   label: string;
   tone: "info" | "warning";
+  /** Why it's there. Shown on hover, and read by screen readers after the label. */
+  description?: string;
 }
 
-export function FlagBadge({ label, tone }: FlagBadgeProps) {
+export function FlagBadge({ label, tone, description }: FlagBadgeProps) {
   return (
     <span
+      title={description}
       className={cn(
         "shrink-0 rounded px-1 py-px text-micro uppercase",
         tone === "info"
@@ -16,6 +19,7 @@ export function FlagBadge({ label, tone }: FlagBadgeProps) {
       )}
     >
       {label}
+      {description ? <span className="sr-only">: {description}</span> : null}
     </span>
   );
 }

@@ -1,4 +1,11 @@
-import { BookOpen, FolderKanban, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import {
+  BookOpen,
+  FolderKanban,
+  HeartPulse,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -43,6 +50,12 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             label="Library"
             collapsed={collapsed}
             link={{ to: "/library" }}
+          />
+          <SidebarNavItem
+            icon={HeartPulse}
+            label="Health"
+            collapsed={collapsed}
+            link={{ to: "/health" }}
           />
           <SidebarNavItem
             icon={Settings}

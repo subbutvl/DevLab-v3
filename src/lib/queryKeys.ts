@@ -10,6 +10,10 @@ export const queryKeys = {
   catalog: ["catalog"] as const,
   /** The user's own presets for new projects. */
   stackPresets: ["stackPresets"] as const,
+  /** Disk sizes and other health data (Phase 7). */
+  health: {
+    sizes: ["health", "sizes"] as const,
+  },
   context: {
     all: ["context"] as const,
     /** Tracked files of a project, compared with the library. */
