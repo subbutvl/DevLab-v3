@@ -86,12 +86,14 @@ pub struct MeasureProgress {
     pub entries: u64,
 }
 
-/// Measures each project in order. Stops at the first one that was cancelled or reached
-/// the limit, and leaves the rest without a result.
+/// Measures each project in order, each with up to `limit` entries. A project that reaches
+/// the limit comes back truncated and the others are still measured. Stops at the first one
+/// that was cancelled, and leaves the rest without a result.
 pub fn run(
     requests: &[MeasureRequest],
     roots: &[std::path::PathBuf],
     cancel: &AtomicBool,
+    limit: u64,
     progress: &mut dyn FnMut(usize, u64),
 ) -> Vec<ProjectSize> {
     let index = std::cell::Cell::new(0);
@@ -100,12 +102,13 @@ pub fn run(
     let mut results = Vec::new();
     for (i, request) in requests.iter().enumerate() {
         index.set(i);
-        if budget.cancel.load(Ordering::Relaxed) || budget.entries_left == 0 {
+        if budget.cancel.load(Ordering::Relaxed) {
             break;
         }
+        budget.entries_left = limit;
         let measured = project_dir(&request.path, roots)
             .and_then(|dir| health::measure(&dir, &request.artifacts, &mut budget));
-        let stop = measured.as_ref().is_ok_and(|m| m.cancelled || m.truncated);
+        let stop = measured.as_ref().is_ok_and(|m| m.cancelled);
         results.push(match measured {
             Ok(measurement) => ProjectSize {
                 path: request.path.clone(),
@@ -155,17 +158,23 @@ pub async fn health_measure(
     let worker_id = measure_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let project_count = projects.len();
-        run(&projects, &roots, &cancel, &mut |project_index, entries| {
-            let event = MeasureProgress {
-                measure_id: worker_id.clone(),
-                project_index,
-                project_count,
-                entries,
-            };
-            if let Err(error) = worker_app.emit(PROGRESS_EVENT, event) {
-                eprintln!("failed to emit health progress: {error}");
-            }
-        })
+        run(
+            &projects,
+            &roots,
+            &cancel,
+            health::MAX_ENTRIES,
+            &mut |project_index, entries| {
+                let event = MeasureProgress {
+                    measure_id: worker_id.clone(),
+                    project_index,
+                    project_count,
+                    entries,
+                };
+                if let Err(error) = worker_app.emit(PROGRESS_EVENT, event) {
+                    eprintln!("failed to emit health progress: {error}");
+                }
+            },
+        )
     })
     .await;
     app.state::<MeasureRegistry>().finish(&measure_id);

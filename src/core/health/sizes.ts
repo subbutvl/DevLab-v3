@@ -28,6 +28,8 @@ export interface SizedProject {
   path: string;
   lastActivityAt: string | null;
   dirModifiedAt: string | null;
+  /** When the project was last scanned. */
+  scannedAt: string;
 }
 
 export interface SizeRow<P extends SizedProject> {
@@ -35,7 +37,7 @@ export interface SizeRow<P extends SizedProject> {
   size: ProjectSize | null;
   /** The build folders together. */
   artifactBytes: number;
-  /** Measured before the project last changed. */
+  /** Measured before the project's last scan or change. */
   old: boolean;
   /** Some of it couldn't be counted. */
   incomplete: boolean;
@@ -59,7 +61,7 @@ export function sizeRows<P extends SizedProject>(
   const byProject = new Map(sizes.map((size) => [size.projectId, size]));
   const rows = projects.map((project): SizeRow<P> => {
     const size = byProject.get(project.id) ?? null;
-    const changed = later(project.lastActivityAt, project.dirModifiedAt);
+    const changed = later(later(project.lastActivityAt, project.dirModifiedAt), project.scannedAt);
     return {
       project,
       size,
@@ -108,8 +110,8 @@ export interface CollectedSizes {
 }
 
 /**
- * Turns the results into sizes to store. They're in the order of `projects`, and the ones
- * after a cancel are missing. A project that was only partly measured isn't stored,
+ * Turns the results into sizes to store. They're in the order of `projects`, and only the
+ * ones after a cancel are missing (a project that reaches the limit comes back truncated). A project that was only partly measured isn't stored,
  * because its size would be too small.
  */
 export function collectSizes(

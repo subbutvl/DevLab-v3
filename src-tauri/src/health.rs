@@ -38,7 +38,8 @@ pub struct Measurement {
     pub cancelled: bool,
 }
 
-/// What a walk has left to do, shared by all projects of one request.
+/// What a walk has left to do. The limit is set again for each project; cancelling and
+/// progress are shared by all projects of one request.
 pub struct Budget<'a> {
     pub entries_left: u64,
     pub cancel: &'a AtomicBool,

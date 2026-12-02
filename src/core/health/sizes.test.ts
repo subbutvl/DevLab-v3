@@ -7,6 +7,7 @@ const project = (id: string, changed: string | null = null): SizedProject => ({
   path: `/p/${id}`,
   lastActivityAt: changed,
   dirModifiedAt: null,
+  scannedAt: "2026-12-01T00:00:00.000Z",
 });
 
 const size = (projectId: string, total: number, artifacts: number[] = []): ProjectSize => ({
@@ -40,6 +41,9 @@ describe("disk sizes", () => {
     expect(same?.old).toBe(false);
     const folder = { ...project("folder"), dirModifiedAt: "2026-12-03T00:00:00.000Z" };
     expect(sizeRows([folder], [size("folder", 1)])[0]?.old).toBe(true);
+    // A scan after the size was measured makes it old too.
+    const rescanned = { ...project("rescanned"), scannedAt: "2026-12-02T11:00:00.000Z" };
+    expect(sizeRows([rescanned], [size("rescanned", 1)])[0]?.old).toBe(true);
   });
 
   it("says when a size is incomplete", () => {

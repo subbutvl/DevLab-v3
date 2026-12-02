@@ -30,6 +30,7 @@ fn only_measures_projects_inside_the_roots_and_goes_on_after_an_error() {
         &requests,
         std::slice::from_ref(&root),
         &cancel,
+        health::MAX_ENTRIES,
         &mut |_, _| {},
     );
     let codes: Vec<_> = results
@@ -61,7 +62,44 @@ fn stops_when_cancelled_and_leaves_the_rest_out() {
     fs::write(root.join("a/x"), "1").unwrap();
     let cancel = AtomicBool::new(true);
     let requests = [request(root.join("a"), &[]), request(root.join("b"), &[])];
-    assert!(run(&requests, &[root], &cancel, &mut |_, _| {}).is_empty());
+    assert!(run(
+        &requests,
+        &[root],
+        &cancel,
+        health::MAX_ENTRIES,
+        &mut |_, _| {}
+    )
+    .is_empty());
+}
+
+#[test]
+fn the_limit_is_for_each_project_and_the_others_are_still_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    for name in ["big", "small"] {
+        fs::create_dir_all(root.join(name)).unwrap();
+    }
+    for i in 0..5 {
+        fs::write(root.join("big").join(format!("f{i}")), "1").unwrap();
+    }
+    fs::write(root.join("small").join("a"), "1").unwrap();
+    fs::write(root.join("small").join("b"), "1").unwrap();
+    let requests = [
+        request(root.join("big"), &[]),
+        request(root.join("small"), &[]),
+        request(root.join("small"), &[]),
+    ];
+    let cancel = AtomicBool::new(false);
+    let results = run(&requests, &[root], &cancel, 3, &mut |_, _| {});
+    let found: Vec<_> = results
+        .iter()
+        .map(|r| {
+            let m = r.measurement.as_ref().unwrap();
+            (m.truncated, m.files)
+        })
+        .collect();
+    // The big one stops at the limit; each small one gets the whole limit again.
+    assert_eq!(found, [(true, 3), (false, 2), (false, 2)]);
 }
 
 #[test]
