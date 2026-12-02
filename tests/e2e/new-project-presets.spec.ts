@@ -32,6 +32,8 @@ test("saves the chosen stack, and chooses it again", async ({ page }) => {
   await save(page).click({ force: true });
   await expect(page.getByRole("dialog")).toBeHidden();
 
+  // With a valid name, the form could be submitted too.
+  await page.getByLabel("Name", { exact: true }).fill("my-app");
   await card(page, "Styled web").click();
   await expect(save(page)).toHaveAttribute("aria-disabled", "false");
   await save(page).click();
@@ -45,6 +47,9 @@ test("saves the chosen stack, and chooses it again", async ({ page }) => {
   await dialog.getByRole("button", { name: "Save preset" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Saved the preset "My web"')).toBeVisible();
+  // Saving doesn't also start creating the project, which is in the same form.
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(card(page, "Continue…")).toBeVisible();
 
   const mine = own(page).getByRole("button", { name: "My web", exact: true });
   await expect(mine).toHaveAttribute("aria-pressed", "true");

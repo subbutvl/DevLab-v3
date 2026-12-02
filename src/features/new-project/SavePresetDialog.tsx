@@ -29,6 +29,9 @@ export function SavePresetDialog({ labels, choices, onClose }: SavePresetDialogP
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
+    // The dialog is rendered inside the new project's form, and React passes events on
+    // through portals. Saving must not also start creating the project.
+    event.stopPropagation();
     setSubmitted(true);
     if (validatePresetName(name) !== null || save.isPending) return;
     save.mutate(
