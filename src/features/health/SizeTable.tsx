@@ -17,7 +17,7 @@ export function SizeTable({ rows, busy, onMeasure }: SizeTableProps) {
       <caption className="sr-only">Disk size of each project</caption>
       <thead className="sticky top-0 bg-background text-left text-caption text-muted-foreground">
         <tr className="border-b">
-          <th scope="col" className="px-4 py-1.5 font-medium">
+          <th scope="col" className="w-1/2 px-4 py-1.5 font-medium">
             Project
           </th>
           <th scope="col" className="px-2 py-1.5 text-right font-medium">
