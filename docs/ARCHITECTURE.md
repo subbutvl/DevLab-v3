@@ -73,7 +73,7 @@ DevLab-v3/
 │   │   ├── activity/           # reading git and activity, status buckets
 │   │   ├── kits/               # Phase 3: placeholders, manifest, drift
 │   │   └── types.ts
-│   ├── db/                     # SqlClient, migrations.ts (numbered), migrate.ts, repositories (projects, scanRoots, workspaces)
+│   ├── db/                     # SqlClient, migrations.ts (numbered), migrate.ts, repositories (projects, scanRoots, workspaces, stackPresets)
 │   ├── lib/
 │   │   ├── ipc/                # typed invoke() wrappers + zod schemas, one file per command group; mock.ts = browser fake
 │   │   ├── stores/             # Zustand stores (theme, layout)
@@ -150,7 +150,7 @@ interface GitSummary {
 Phase 3 adds `LibraryItem`, `Kit`, `KitItem` and `KitApplication` (see "AI context library").
 
 ### SQLite tables (Phase 1)
-`workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`. Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
+`workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`, and since M33 `stack_presets` (the user's own presets: a name and a JSON array of choice ids). Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
 
 How the database is used:
 - `devlab.db` lives in the app config folder (the same folder as `roots.json` on Windows and macOS). Rust preloads it (`plugins.sql.preload` in `tauri.conf.json`); the webview may only `select` and `execute` on it.

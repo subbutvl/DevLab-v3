@@ -93,7 +93,7 @@ A visual way to choose the stack of a new project. It replaces the template list
 
 1. Cards in categories, with a summary of the choices, and a preview of the files and commands before anything is created. It starts with the templates of Phase 4.
 2. Choices that don't work together can't be chosen together, and DevLab says why. It only offers combinations that were really created. They were also built, or have a note with a tested fix (M30).
-3. Presets, and later the user's own.
+3. Presets, and the user's own (M33).
 4. More choices, added one by one:
    - Code tools: ESLint, Prettier, Biome and Zod (M29).
    - Package managers: npm, pnpm and Yarn (M30).
