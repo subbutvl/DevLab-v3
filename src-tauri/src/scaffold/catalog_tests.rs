@@ -499,11 +499,18 @@ fn every_icon_exists() {
 #[test]
 fn every_preset_can_be_created() {
     let mut seen = BTreeSet::new();
+    let mut labels = BTreeSet::new();
     for preset in &catalog().presets {
         assert!(seen.insert(preset.id), "{} is there twice", preset.id);
+        assert!(
+            labels.insert(preset.label),
+            "{} is there twice",
+            preset.label
+        );
         assert!(resolve(&ids(&preset.choices)).is_ok(), "{}", preset.id);
     }
-    assert!(!seen.is_empty());
+    // Five since M27, and four for the newer choices (M33).
+    assert_eq!(seen.len(), 9);
 }
 
 #[test]
