@@ -9,6 +9,7 @@ pub mod fs;
 pub mod git;
 pub mod git_changes;
 pub mod git_sync;
+pub mod health;
 pub mod kits;
 pub mod launch;
 pub mod library;
