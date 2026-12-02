@@ -9,6 +9,7 @@ const TABLES = [
   "scan_roots",
   "workspaces",
   "settings",
+  "stack_presets",
 ] as const;
 
 /**

@@ -8,6 +8,8 @@ export const queryKeys = {
   /** The tools that create projects. */
   tools: ["tools"] as const,
   catalog: ["catalog"] as const,
+  /** The user's own presets for new projects. */
+  stackPresets: ["stackPresets"] as const,
   context: {
     all: ["context"] as const,
     /** Tracked files of a project, compared with the library. */

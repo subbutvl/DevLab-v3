@@ -1,13 +1,7 @@
-import { Button } from "@/components/ui/button";
-import {
-  choiceState,
-  chosenIn,
-  clearCategory,
-  selectionProblems,
-  toggleChoice,
-} from "@/core/stack/selection";
+import { choiceState, chosenIn, clearCategory, toggleChoice } from "@/core/stack/selection";
 import type { CatalogChoice, ProjectCatalog } from "@/lib/ipc/scaffold";
 import { ChoiceCard } from "./ChoiceCard";
+import { StackPresets } from "./StackPresets";
 
 export interface StackChoicesProps {
   id: string;
@@ -21,48 +15,13 @@ export interface StackChoicesProps {
 export function StackChoices({ id, catalog, selected, disabled, onChange }: StackChoicesProps) {
   return (
     <div className="flex flex-col gap-5">
-      <section aria-labelledby={`${id}-presets`} className="flex flex-col gap-2">
-        <h2 id={`${id}-presets`} className="text-title">
-          Start with a preset
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {catalog.presets.map((preset) => {
-            const [problem] = selectionProblems(catalog, preset.choices);
-            const chosen =
-              preset.choices.length === selected.length &&
-              preset.choices.every((choice) => selected.includes(choice));
-            return (
-              <div key={preset.id} className="flex flex-col gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={chosen}
-                  aria-disabled={disabled || problem !== undefined}
-                  aria-describedby={problem ? `${id}-${preset.id}-problem` : undefined}
-                  className="aria-pressed:border-foreground aria-pressed:bg-muted/60"
-                  onClick={() => {
-                    if (!disabled && problem === undefined) onChange([...preset.choices]);
-                  }}
-                >
-                  {preset.label}
-                </Button>
-                {problem ? (
-                  <p
-                    id={`${id}-${preset.id}-problem`}
-                    className="text-caption text-muted-foreground"
-                  >
-                    {problem.reason}
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-caption text-muted-foreground">
-          A preset replaces the choices below. You can change them afterwards.
-        </p>
-      </section>
+      <StackPresets
+        id={id}
+        catalog={catalog}
+        selected={selected}
+        disabled={disabled}
+        onChange={onChange}
+      />
 
       {catalog.categories.map((category) => {
         const choices = catalog.choices.filter((choice) => choice.category === category.id);

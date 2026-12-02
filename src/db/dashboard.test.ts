@@ -26,6 +26,7 @@ import {
 import { MIGRATIONS } from "./migrations";
 import { runMigrations } from "./migrate";
 import { resetAllData } from "./reset";
+import { createStackPreset } from "./stackPresets";
 import { setScanRootDepth, syncScanRoots, listScanRoots } from "./scanRoots";
 import { getSetting, loadPreferences, savePreferences, setSetting, settingKeys } from "./settings";
 import {
@@ -224,7 +225,7 @@ describe("activity", () => {
       INSERT INTO projects (id, path, workspace_id, name, notes, added_at, scanned_at)
         VALUES ('p', '/r/a', 'w', 'a', 'my notes', '${NOW}', '${NOW}');`);
 
-    expect(await runMigrations(old)).toEqual([2, 3, 4].slice(version - 1));
+    expect(await runMigrations(old)).toEqual([2, 3, 4, 5].slice(version - 1));
     expect(await listProjects(old)).toMatchObject([
       {
         id: "p",
@@ -445,6 +446,9 @@ describe("resetAllData", () => {
       project?.id ?? "",
     ]);
 
+    // Every table has a row, so a table that the reset leaves out is found.
+    await createStackPreset(db, { name: "Web", choices: ["react"] }, NOW);
+
     let resetRust = 0;
     await resetAllData(db, () => {
       resetRust += 1;
@@ -457,7 +461,7 @@ describe("resetAllData", () => {
       .parse(await db.select("SELECT name FROM sqlite_master WHERE type = 'table'"))
       .map((row) => row.name)
       .filter((name) => !name.startsWith("sqlite_") && name !== "schema_migrations");
-    expect(tables.length).toBeGreaterThanOrEqual(6);
+    expect(tables.length).toBeGreaterThanOrEqual(7);
     // Also fails if a new table isn't added to the reset.
     for (const table of tables) expect(await db.select(`SELECT * FROM ${table}`)).toEqual([]);
 

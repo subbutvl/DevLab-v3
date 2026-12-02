@@ -106,4 +106,17 @@ ALTER TABLE projects ADD COLUMN editor_id TEXT;  -- null = the default editor
 ALTER TABLE projects ADD COLUMN last_opened_at TEXT;
 `,
   },
+  {
+    version: 5,
+    name: "stack-presets",
+    sql: `
+-- The user's own presets for new projects: only ids of choices (SPEC-phase-5.md §5.6).
+CREATE TABLE stack_presets (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  choices     TEXT NOT NULL,  -- JSON array of choice ids
+  created_at  TEXT NOT NULL
+);
+`,
+  },
 ];
