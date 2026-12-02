@@ -8,7 +8,7 @@ use crate::file_edits::create_file;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::path::{Component, Path};
 
 const MAX_FILE: u64 = 256 * 1024;
 
@@ -28,7 +28,8 @@ pub const fn edit(file: &'static str, find: &'static str, replace: &'static str)
     }
 }
 
-/// A file that DevLab adds, directly in the project's folder.
+/// A file that DevLab adds. Its path is relative, with `/`, and its folders are created if
+/// they're missing.
 #[derive(Debug, PartialEq, Eq)]
 pub struct NewFile {
     pub file: &'static str,
@@ -60,10 +61,25 @@ pub fn apply<'a>(
         texts.insert(edit.file, text.replacen(edit.find, &replace, 1));
     }
     for new in files {
-        // Anything that isn't clearly missing counts.
+        let path = Path::new(new.file);
+        if !path
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return Err(
+                AppError::invalid_input("DevLab can't add this file.").with_detail(new.file)
+            );
+        }
+        // Anything that isn't clearly missing counts, and so does anything but a folder
+        // where one has to be.
         let missing = fs::symlink_metadata(project.join(new.file))
             .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-        if !missing {
+        let mut folders = path.ancestors().skip(1);
+        let folders = folders.all(|folder| match fs::symlink_metadata(project.join(folder)) {
+            Ok(metadata) => metadata.is_dir(),
+            Err(error) => error.kind() == ErrorKind::NotFound,
+        });
+        if !missing || !folders {
             return Err(AppError::new(
                 ErrorCode::Conflict,
                 "A file that DevLab adds is already there, so nothing was changed.",
@@ -72,7 +88,14 @@ pub fn apply<'a>(
         }
     }
     for new in files {
-        create_file(&project.join(new.file), new.text.as_bytes())?;
+        let path = project.join(new.file);
+        if let Some(folder) = path.parent() {
+            // `project` has no links, and every part of the path is a plain name.
+            fs::create_dir_all(folder).map_err(|error| {
+                AppError::io("Couldn't create a folder in the new project.", &error)
+            })?;
+        }
+        create_file(&path, new.text.as_bytes())?;
     }
     for (file, text) in texts {
         fs::write(project.join(file), text)
