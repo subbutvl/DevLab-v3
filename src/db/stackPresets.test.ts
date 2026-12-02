@@ -30,7 +30,11 @@ describe("stack presets", () => {
     await expect(save("   ")).rejects.toThrow("Enter a name.");
     await expect(save("x".repeat(61))).rejects.toThrow("Use at most 60 characters.");
     await expect(save(" web ")).rejects.toThrow('A preset named "web" already exists.');
-    expect(await listStackPresets(db)).toHaveLength(1);
+    // Also letters that SQLite's NOCASE doesn't fold, and other ways to write them.
+    await createStackPreset(db, { name: "Äpp", choices: ["react"] }, NOW);
+    await expect(save("äpp")).rejects.toThrow('A preset named "äpp" already exists.');
+    await expect(save("a\u0308pp")).rejects.toThrow("already exists.");
+    expect(await listStackPresets(db)).toHaveLength(2);
   });
 
   it("only stores ids, once each", async () => {

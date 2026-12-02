@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Button } from "@/components/ui/button";
 import { presetProblem, sameChoices, type SavedPreset } from "@/core/stack/presets";
 import type { ProjectCatalog } from "@/lib/ipc/scaffold";
@@ -47,6 +48,16 @@ export function StackPresets({ id, catalog, selected, disabled, onChange }: Stac
       <div className="flex flex-wrap gap-2">
         {catalog.presets.map((item) => preset(item.id, item.label, item.choices))}
       </div>
+      {/* Not an empty list: the user would think that their presets are gone. */}
+      {saved.isError ? (
+        <ErrorPanel
+          title="Couldn't load your presets"
+          error={saved.error}
+          onRetry={() => {
+            void saved.refetch();
+          }}
+        />
+      ) : null}
       {own.length > 0 ? (
         <div role="group" aria-label="Your presets" className="flex flex-col gap-1">
           <p className="text-caption font-medium text-muted-foreground" aria-hidden>

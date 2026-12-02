@@ -54,10 +54,14 @@ export async function createStackPreset(
   const name = input.name.trim();
   const choices = choicesSchema.parse([...new Set(input.choices)]);
   if (choices.length === 0) throw new Error("Choose something first.");
-  const taken = await db.select("SELECT id FROM stack_presets WHERE name = $1 COLLATE NOCASE", [
-    name,
-  ]);
-  if (taken.length > 0) throw new Error(`A preset named "${name}" already exists.`);
+  // SQLite's NOCASE only folds ASCII letters, so "Äpp" and "äpp" are compared here.
+  const names = z
+    .array(z.object({ name: z.string() }))
+    .parse(await db.select("SELECT name FROM stack_presets"));
+  const key = (text: string) => text.normalize("NFC").toLocaleLowerCase("en");
+  if (names.some((row) => key(row.name) === key(name))) {
+    throw new Error(`A preset named "${name}" already exists.`);
+  }
   const preset: SavedPreset = { id: crypto.randomUUID(), name, choices, createdAt: now };
   await db.execute(
     "INSERT INTO stack_presets (id, name, choices, created_at) VALUES ($1, $2, $3, $4)",

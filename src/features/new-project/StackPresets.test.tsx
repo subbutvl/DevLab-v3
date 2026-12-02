@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedPreset } from "@/core/stack/presets";
 import type { ProjectCatalog } from "@/lib/ipc/scaffold";
 import { StackPresets } from "./StackPresets";
@@ -12,8 +12,20 @@ const saved: SavedPreset[] = [
   { id: "3", name: "Damaged", choices: [], createdAt: "2026-12-02T10:00:00.000Z" },
 ];
 
+interface QueryState {
+  data?: unknown;
+  isError?: boolean;
+  error?: Error;
+  refetch?: () => void;
+}
+
+// What the query returns, changed by a test.
+const query = vi.hoisted(() => {
+  const current: QueryState = {};
+  return { current };
+});
 vi.mock("./presetQueries", () => ({
-  useStackPresets: () => ({ data: saved }),
+  useStackPresets: () => query.current,
   useDeleteStackPreset: () => ({ mutate: vi.fn() }),
 }));
 
@@ -38,6 +50,10 @@ const catalog: ProjectCatalog = {
 };
 
 describe("StackPresets", () => {
+  beforeEach(() => {
+    query.current = { data: saved };
+  });
+
   it("keeps a saved preset that can't be used any more, and says why", async () => {
     const onChange = vi.fn();
     render(
@@ -58,6 +74,24 @@ describe("StackPresets", () => {
     expect(onChange).toHaveBeenCalledWith(["web"]);
     // DevLab's own presets have no delete button.
     expect(screen.queryByRole("button", { name: "Delete the preset Built in" })).toBeNull();
+  });
+
+  it("says if the presets can't be loaded, instead of showing none", async () => {
+    const refetch = vi.fn();
+    query.current = { isError: true, error: new Error("The table can't be read."), refetch };
+    render(
+      <StackPresets id="t" catalog={catalog} selected={[]} disabled={false} onChange={vi.fn()} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load your presets: The table can't be read.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    // DevLab's own presets still work.
+    expect(screen.getByRole("button", { name: "Built in" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 
   it("shows the chosen one as pressed", () => {
