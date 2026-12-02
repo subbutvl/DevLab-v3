@@ -15,6 +15,10 @@ async function openHealth(page: Page, setup?: Record<string, string>) {
   await page.getByRole("button", { name: "Add folder" }).click();
   await page.getByRole("button", { name: "Scan 1 folder" }).click();
   await page.getByRole("button", { name: "Import 2 projects" }).click();
+  // The import ends on the projects page, so wait for it before leaving it.
+  await expect(
+    page.getByRole("grid", { name: "Projects" }).getByText("web-app", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Health" }).click();
   await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
 }
