@@ -35,6 +35,20 @@ pub const NOTES: &[Note] = &[
         text: "The template uses fonts from Google, which Next.js downloads when it builds the app.",
         fix: &[],
     },
+    // M32. Only information: installing the workload wasn't tried, because it changes the
+    // computer, and it was already there.
+    Note {
+        choices: &["dotnet-maui"],
+        title: "Needs the .NET MAUI workload",
+        text: "Creating and building the app needs it. Visual Studio can install it, or the command \"dotnet workload install maui\". Building for iOS and macOS also needs a Mac with Xcode.",
+        fix: &[],
+    },
+    Note {
+        choices: &["electron-react"],
+        title: "Installing downloads Electron",
+        text: "The first npm install runs the template's postinstall script, which downloads Electron itself. A package of electron-builder also has an install script, which picks its copy of 7-Zip. Without them, the app can't start, but it can still be built. That's why Electron can only use npm for now.",
+        fix: &[],
+    },
     Note {
         choices: &["yarn"],
         title: "Only Yarn 1.22 was tested",

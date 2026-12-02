@@ -20,7 +20,8 @@ pub const ALL: [CodeTool; 4] = [
     CodeTool::Zod,
 ];
 
-/// The web projects that can have them. Each one has its own files and edits.
+/// The projects that can have them: the web projects, and since M32 Tauri and both Expo
+/// templates. Each one has its own files and edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Web {
     React,
@@ -28,6 +29,9 @@ pub enum Web {
     Svelte,
     Angular,
     Next,
+    Tauri,
+    Expo,
+    ExpoBlank,
 }
 
 impl CodeTool {
@@ -58,7 +62,7 @@ impl CodeTool {
         }
     }
 
-    /// Why some web projects can't have it, as of M29. Shown after "ESLint needs …".
+    /// Why some projects can't have it, as of M32. Shown after "ESLint needs …".
     pub fn limits(self) -> &'static str {
         match self {
             Self::Eslint => " Next.js already has it. React has Oxlint, and ESLint's tools for TypeScript don't support its version 7 yet.",
@@ -88,6 +92,8 @@ impl CodeTool {
             (Self::Prettier, Web::React | Web::Vue) => PRETTIER_VITE_FILES,
             (Self::Prettier, Web::Svelte) => PRETTIER_SVELTE_FILES,
             (Self::Prettier, Web::Next) => PRETTIER_NEXT_FILES,
+            (Self::Prettier, Web::Tauri) => PRETTIER_TAURI_FILES,
+            (Self::Prettier, Web::Expo | Web::ExpoBlank) => PRETTIER_EXPO_FILES,
             _ => &[],
         }
     }
@@ -101,6 +107,8 @@ impl CodeTool {
             (Self::Prettier, Web::React | Web::Vue) => PRETTIER_VITE,
             (Self::Prettier, Web::Svelte) => PRETTIER_SVELTE,
             (Self::Prettier, Web::Next) => PRETTIER_NEXT,
+            (Self::Prettier, Web::Tauri) => PRETTIER_VITE,
+            (Self::Prettier, Web::Expo | Web::ExpoBlank) => PRETTIER_EXPO,
             (Self::Biome, Web::Next) => BIOME_NEXT,
             (Self::Zod, Web::React) => ZOD_REACT,
             (Self::Zod, Web::Vue) => ZOD_VUE,
@@ -109,6 +117,7 @@ impl CodeTool {
             (Self::Zod, Web::Svelte) => ZOD_SVELTE,
             (Self::Zod, Web::Angular) => ZOD_ANGULAR,
             (Self::Zod, Web::Next) => ZOD_NEXT,
+            (Self::Zod, Web::Tauri | Web::Expo | Web::ExpoBlank) => ZOD_LAST,
             _ => &[],
         }
     }
@@ -160,6 +169,11 @@ const PRETTIER_SVELTE: &[Edit] = &[
     ),
     dev!("    \"prettier\": \"^3.10.1\",\n    \"prettier-plugin-svelte\": \"^4.2.0\",\n"),
 ];
+/// Both Expo templates have the script `web`.
+const PRETTIER_EXPO: &[Edit] = &[
+    script!("    \"web\": ", "    \"format\": \"prettier --write .\",\n"),
+    dev!("    \"prettier\": \"^3.10.1\",\n"),
+];
 const PRETTIER_NEXT: &[Edit] = &[
     script!(
         "    \"start\": ",
@@ -191,6 +205,13 @@ const ZOD_VUE: &[Edit] = zod!("    \"vue\": ");
 const ZOD_ANGULAR: &[Edit] = zod!("    \"tslib\": ");
 const ZOD_NEXT: &[Edit] = zod!("    \"react-dom\": ");
 const ZOD_SVELTE_BOOTSTRAP: &[Edit] = zod!("    \"bootstrap\": ");
+/// After the last of `dependencies`, which ends with `"`. Their packages are in alphabetical
+/// order, except Tauri's.
+const ZOD_LAST: &[Edit] = &[edit(
+    PACKAGE,
+    "\"\n  },\n  \"devDependencies\": {\n",
+    "\",\n    \"zod\": \"^4.6.7\"\n  },\n  \"devDependencies\": {\n",
+)];
 const ZOD_SVELTE: &[Edit] = &[edit(
     PACKAGE,
     "  \"devDependencies\": {\n",
@@ -217,6 +238,17 @@ const PRETTIER_VITE_FILES: &[NewFile] = &[
 const PRETTIER_SVELTE_FILES: &[NewFile] = &[
     file!(".prettierignore", "prettierignore.txt"),
     file!(".prettierrc", "prettier-svelte.txt"),
+];
+/// Tauri's style is Prettier's own. Its build output is in `src-tauri`, which the
+/// `.gitignore` there leaves out, but Prettier only reads the one at the top.
+const PRETTIER_TAURI_FILES: &[NewFile] = &[
+    file!(".prettierignore", "prettierignore-tauri.txt"),
+    file!(".prettierrc", "prettier-tauri.txt"),
+];
+/// Expo's native folders are in its `.gitignore`, which Prettier reads.
+const PRETTIER_EXPO_FILES: &[NewFile] = &[
+    file!(".prettierignore", "prettierignore.txt"),
+    file!(".prettierrc", "prettier-expo.txt"),
 ];
 const PRETTIER_NEXT_FILES: &[NewFile] = &[
     file!(".prettierignore", "prettierignore.txt"),

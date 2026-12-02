@@ -344,7 +344,8 @@ fn presets() -> Vec<Preset> {
 /// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100. The ones for Expo were
 /// created and bundled in M28, and the ones with code tools were created and built in M29.
 /// In M30, those with pnpm or Yarn were created and built, or bundled for Expo. In M31, those
-/// with a UI library were created and built.
+/// with a UI library were created and built. In M32, Electron, MAUI, and Tauri and Expo with
+/// code tools or UI libraries.
 ///
 /// A set with an npm tool is only on the list if its files are in `PROJECT_FILES`. So a new
 /// choice isn't offered just because the rules allow it.
@@ -356,14 +357,15 @@ fn tested_sets() -> Vec<TestedSet> {
     let uis: Vec<_> = std::iter::once(None).chain(uis).collect();
     for template in TEMPLATES {
         for manager in &managers {
-            if template.styles.is_empty() {
-                let set = tested_set(template.id, None, None, Vec::new(), *manager);
-                sets.extend(set);
-            }
-            for style in template.styles {
+            // Since M32, also Tauri and Expo, which have no choice of CSS framework.
+            let styles: Vec<_> = if template.styles.is_empty() {
+                vec![None]
+            } else {
+                template.styles.iter().map(|style| Some(style.id)).collect()
+            };
+            for style in styles {
                 for ui in &uis {
                     for tools in combinations() {
-                        let style = Some(style.id);
                         sets.extend(tested_set(template.id, style, *ui, tools, *manager));
                     }
                 }

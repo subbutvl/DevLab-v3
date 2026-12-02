@@ -60,6 +60,11 @@ impl PackageManager {
     /// The version of an add-on's new file for this package manager.
     pub fn new_file(self, new: &'static NewFile) -> &'static NewFile {
         match self {
+            Self::Pnpm
+                if new.file == PNPM_PRETTIER_IGNORE.file && new.text.contains(TAURI_OUTPUT) =>
+            {
+                &PNPM_PRETTIER_IGNORE_TAURI
+            }
             Self::Pnpm if new.file == PNPM_PRETTIER_IGNORE.file => &PNPM_PRETTIER_IGNORE,
             _ => new,
         }
@@ -71,6 +76,12 @@ impl PackageManager {
 static PNPM_PRETTIER_IGNORE: NewFile = NewFile {
     file: ".prettierignore",
     text: "pnpm-lock.yaml\n",
+};
+/// Tauri's also leaves out its build output.
+const TAURI_OUTPUT: &str = "src-tauri/target\n";
+static PNPM_PRETTIER_IGNORE_TAURI: NewFile = NewFile {
+    file: ".prettierignore",
+    text: "pnpm-lock.yaml\nsrc-tauri/target\nsrc-tauri/gen\n",
 };
 
 const TAURI: &str = "src-tauri/tauri.conf.json";

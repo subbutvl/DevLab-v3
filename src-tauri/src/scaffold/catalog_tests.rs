@@ -42,14 +42,17 @@ fn the_rules_allow_exactly_the_tested_sets() {
         .collect();
     assert_eq!(allowed, tested);
     // Three CSS choices each, with the code tools: 4 for React, 8 for Vue and Svelte, 4 for
-    // Angular and 6 for Next.js. Then Tauri, two for Expo, and four for .NET.
-    let with_npm = 3 * (4 + 8 + 8 + 4 + 6) + 1 + 2 + 4;
+    // Angular and 6 for Next.js. Tauri without and with three UI libraries, and both Expo
+    // templates, each with 4 mixes of Prettier and Zod. Then five for .NET, and Electron.
+    let tauri = 4 * 4;
+    let expo = 2 * 4;
+    let with_npm = 3 * (4 + 8 + 8 + 4 + 6) + tauri + expo + 5 + 1;
     // React with each UI library and its CSS framework, with the code tools.
     let with_ui = 4 * 4;
     // pnpm and Yarn, for React, Next.js, Tauri and Expo, and with the UI libraries.
-    let with_others = 2 * (3 * (4 + 6) + 1 + 2 + with_ui);
+    let with_others = 2 * (3 * (4 + 6) + tauri + expo + with_ui);
     assert_eq!(tested.len(), with_npm + with_ui + with_others);
-    assert_eq!((with_npm, with_ui, with_others), (97, 16, 98));
+    assert_eq!((with_npm, with_ui, with_others), (120, 16, 140));
     assert_eq!(catalog().sets.len(), tested.len());
     assert_eq!(allowed.iter().map(BTreeSet::len).max(), Some(6));
 }
@@ -94,7 +97,7 @@ fn every_set_is_the_same_project_as_before() {
     };
     let (managers, npm): (Vec<_>, Vec<_>) = catalog().sets.iter().partition(with_manager);
     let others = npm.iter().filter(|set| with_tools(set)).count();
-    assert_eq!((seen, others, managers.len()), (22, 91, 98));
+    assert_eq!((seen, others, managers.len()), (24, 112, 140));
     assert_eq!(seen + others + managers.len(), catalog().sets.len());
 }
 
@@ -221,8 +224,12 @@ fn says_which_css_framework_a_ui_library_needs() {
         "Mantine has its own styles, so it can't be combined with Bootstrap."
     );
     assert_eq!(
+        refused(&["tauri-react", "shadcn"]),
+        "shadcn/ui needs React. Tauri has no choice of CSS framework yet, and the other projects weren't tested yet."
+    );
+    assert_eq!(
         refused(&["vue", "chakra-ui"]),
-        "Chakra UI needs React. It wasn't tested with the other projects yet."
+        "Chakra UI needs React or Tauri with React. It wasn't tested with the other projects yet."
     );
     assert_eq!(
         refused(&["react", "mantine", "chakra-ui"]),
@@ -272,8 +279,16 @@ fn refuses_everything_else() {
         &["vue", "biome"],
         &["nextjs", "prettier", "biome"],
         &["nextjs", "biome", "biome"],
-        &["tauri-react", "zod"],
-        &["expo", "zod"],
+        &["electron-react", "zod"],
+        &["electron-react", "prettier"],
+        &["electron-react", "pnpm"],
+        &["electron-react", "material-ui"],
+        &["dotnet-maui", "pnpm"],
+        &["dotnet-maui", "zod"],
+        &["tauri-react", "shadcn"],
+        &["tauri-react", "eslint"],
+        &["expo", "material-ui"],
+        &["expo-blank", "eslint"],
         &["dotnet-webapi", "prettier"],
         &["zod"],
         &["expo", "tailwind"],
@@ -310,16 +325,21 @@ fn says_why_a_choice_is_refused() {
     ));
     assert_eq!(
         reason(&["angular", "prettier"]),
-        "Prettier needs React, Vue, Svelte or Next.js. Angular already has it."
+        "Prettier needs React, Vue, Svelte, Next.js, Tauri with React, Expo or Expo (blank). Angular already has it."
     );
     assert_eq!(
         reason(&["nextjs", "prettier", "biome"]),
         "Biome already formats the code, so it can't be combined with Prettier."
     );
     assert!(reason(&["svelte", "biome"]).starts_with("Biome needs Next.js. It doesn't fully"));
+    // Expo can have Zod since M32, but Electron and .NET can't.
     assert_eq!(
-        reason(&["expo", "zod"]),
-        "Zod needs React, Vue, Svelte, Angular or Next.js."
+        reason(&["electron-react", "zod"]),
+        "Zod needs React, Vue, Svelte, Angular, Next.js, Tauri with React, Expo or Expo (blank)."
+    );
+    assert_eq!(
+        reason(&["dotnet-maui", "zod"]),
+        "Zod needs React, Vue, Svelte, Angular, Next.js, Tauri with React, Expo or Expo (blank)."
     );
     assert_eq!(
         reason(&["vue", "pnpm"]),

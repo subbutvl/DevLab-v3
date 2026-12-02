@@ -121,3 +121,16 @@ fn lists_the_files_that_devlab_changes() {
     assert!(files("nextjs", Some("tailwind")).is_empty());
     assert!(files("dotnet-console", None).is_empty());
 }
+
+/// The MAUI template already has a `.gitignore` (M32).
+#[test]
+fn maui_offers_only_what_its_template_lacks() {
+    let maui = find("dotnet-maui", None).unwrap();
+    assert_eq!(
+        maui.basics(),
+        [Basic::Readme, Basic::Editorconfig, Basic::License]
+    );
+    assert_eq!(maui.gitignore(), "");
+    let console = find("dotnet-console", None).unwrap();
+    assert!(console.basics().contains(&Basic::Gitignore));
+}

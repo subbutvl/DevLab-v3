@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod code_tools;
 pub mod create;
 pub mod edits;
+pub mod electron;
 pub mod expo;
 pub mod notes;
 pub mod npm;

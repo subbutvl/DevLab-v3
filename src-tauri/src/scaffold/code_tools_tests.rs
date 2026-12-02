@@ -98,8 +98,82 @@ fn package(web: Web) -> &'static str {
 }
 "#
         }
+        // With Windows line ends, as `create-tauri-app` writes it on Windows.
+        Web::Tauri => Box::leak(TAURI_PACKAGE.replace('\n', "\r\n").into_boxed_str()),
+        Web::Expo => {
+            r#"{
+  "main": "expo-router/entry",
+  "dependencies": {
+    "expo": "~58.1.0",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "web": "expo start --web",
+    "lint": "expo lint"
+  },
+  "private": true
+}
+"#
+        }
+        Web::ExpoBlank => {
+            r#"{
+  "main": "index.ts",
+  "dependencies": {
+    "expo": "~58.1.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "web": "expo start --web"
+  },
+  "private": true
+}
+"#
+        }
     }
 }
+
+const TAURI_PACKAGE: &str = r#"{
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16",
+    "@tauri-apps/cli": "^2"
+  }
+}
+"#;
+
+const WEBS: [Web; 8] = [
+    Web::React,
+    Web::Vue,
+    Web::Svelte,
+    Web::Angular,
+    Web::Next,
+    Web::Tauri,
+    Web::Expo,
+    Web::ExpoBlank,
+];
 
 #[test]
 fn every_combination_fits_together() {
@@ -109,7 +183,13 @@ fn every_combination_fits_together() {
             assert!(template.styles.is_empty(), "{}", template.id);
             continue;
         };
-        for style in template.styles {
+        // Tauri and Expo have no choice of CSS framework.
+        let styles: Vec<_> = if template.styles.is_empty() {
+            vec![None]
+        } else {
+            template.styles.iter().map(|style| Some(style.id)).collect()
+        };
+        for style in styles {
             for mask in 0..16_u8 {
                 let tools: Vec<_> = ALL
                     .into_iter()
@@ -117,11 +197,11 @@ fn every_combination_fits_together() {
                     .filter(|(index, tool)| mask & (1 << index) != 0 && tool.works_with(web))
                     .map(|(_, tool)| tool)
                     .collect();
-                let choice = find(template.id, Some(style.id))
+                let choice = find(template.id, style)
                     .unwrap()
                     .with_tools(tools.clone())
                     .unwrap();
-                let label = format!("{} {} {tools:?}", template.id, style.id);
+                let label = format!("{} {style:?} {tools:?}", template.id);
                 let dir = tempfile::tempdir().unwrap();
                 // With Biome, `create-next-app` writes another script.
                 let before = if tools.contains(&CodeTool::Biome) {
@@ -130,8 +210,16 @@ fn every_combination_fits_together() {
                     package(web).to_string()
                 };
                 fs::write(dir.path().join(PACKAGE), before).unwrap();
-                // The other files are only changed by the CSS framework.
-                let edits = choice.edits();
+                // The other files are only changed by the CSS framework. Expo's own edits need
+                // the whole file of its template, so only the tools' edits are tried there.
+                let edits = if matches!(web, Web::Expo | Web::ExpoBlank) {
+                    tools
+                        .iter()
+                        .flat_map(|tool| tool.edits(web, false))
+                        .collect()
+                } else {
+                    choice.edits()
+                };
                 let edits = edits.into_iter().filter(|edit| edit.file == PACKAGE);
                 apply(dir.path(), edits, &choice.new_files(), "my-app").expect(&label);
 
@@ -161,24 +249,32 @@ fn every_combination_fits_together() {
             }
         }
     }
-    assert_eq!(seen, 5 * 3 * 16);
+    // Five web projects with three CSS choices each, Tauri and both Expo templates.
+    assert_eq!(seen, 5 * 3 * 16 + 3 * 16);
 }
 
 #[test]
 fn only_works_where_it_was_tested() {
-    let works = |tool: CodeTool| {
-        [Web::React, Web::Vue, Web::Svelte, Web::Angular, Web::Next].map(|web| tool.works_with(web))
-    };
-    assert_eq!(works(CodeTool::Eslint), [false, true, true, true, false]);
-    assert_eq!(works(CodeTool::Prettier), [true, true, true, false, true]);
-    assert_eq!(works(CodeTool::Biome), [false, false, false, false, true]);
-    assert_eq!(works(CodeTool::Zod), [true; 5]);
+    let works = |tool: CodeTool| WEBS.map(|web| tool.works_with(web));
+    let (yes, no) = (true, false);
+    // React, Vue, Svelte, Angular, Next.js, Tauri, Expo and Expo (blank).
+    assert_eq!(works(CodeTool::Eslint), [no, yes, yes, yes, no, no, no, no]);
+    assert_eq!(
+        works(CodeTool::Prettier),
+        [yes, yes, yes, no, yes, yes, yes, yes]
+    );
+    assert_eq!(works(CodeTool::Biome), [no, no, no, no, yes, no, no, no]);
+    assert_eq!(works(CodeTool::Zod), [yes; 8]);
 
     let react = || find("react", Some("none")).unwrap();
     assert!(react().with_tools(vec![CodeTool::Eslint]).is_err());
     assert!(react().with_tools(vec![CodeTool::Zod]).is_ok());
-    // Not a web project.
-    for id in ["tauri-react", "expo", "dotnet-console"] {
+    // Since M32, Tauri and Expo can have them, but not .NET or Electron.
+    for id in ["tauri-react", "expo", "expo-blank"] {
+        let choice = find(id, None).unwrap();
+        assert!(choice.with_tools(vec![CodeTool::Zod]).is_ok(), "{id}");
+    }
+    for id in ["dotnet-console", "dotnet-maui", "electron-react"] {
         let choice = find(id, None).unwrap();
         assert!(choice.with_tools(vec![CodeTool::Zod]).is_err(), "{id}");
     }
@@ -186,7 +282,7 @@ fn only_works_where_it_was_tested() {
 
 #[test]
 fn each_tool_has_its_own_parts() {
-    for web in [Web::React, Web::Vue, Web::Svelte, Web::Angular, Web::Next] {
+    for web in WEBS {
         for tool in ALL {
             let (files, edits) = (tool.files(web), tool.edits(web, false));
             let label = format!("{tool:?} {web:?}");
@@ -259,4 +355,43 @@ fn biome_has_to_be_set_up_by_the_tool() {
     // It has ESLint instead.
     fs::write(dir.path().join(PACKAGE), package(Web::Next)).unwrap();
     assert!(apply(dir.path(), biome.edits(), &[], "my-app").is_err());
+}
+
+/// Each project's Prettier settings match its own code (M32).
+#[test]
+fn prettier_has_the_style_of_each_template() {
+    let settings = |web| {
+        let files = CodeTool::Prettier.files(web);
+        let file = files.iter().find(|f| f.file == ".prettierrc").unwrap();
+        serde_json::from_str::<Value>(file.text).unwrap()
+    };
+    let expo =
+        serde_json::json!({ "singleQuote": true, "printWidth": 100, "bracketSameLine": true });
+    assert_eq!(settings(Web::Expo), expo);
+    assert_eq!(settings(Web::ExpoBlank), expo);
+    // Tauri's code has Prettier's own style.
+    assert_eq!(settings(Web::Tauri), serde_json::json!({}));
+    assert_eq!(
+        settings(Web::React),
+        serde_json::json!({ "semi": false, "singleQuote": true })
+    );
+}
+
+/// The new script goes next to the template's own, before `web` in both Expo templates.
+#[test]
+fn expo_gets_its_format_script_before_web() {
+    for web in [Web::Expo, Web::ExpoBlank] {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(PACKAGE), package(web)).unwrap();
+        apply(
+            dir.path(),
+            CodeTool::Prettier.edits(web, false),
+            &[],
+            "my-app",
+        )
+        .unwrap();
+        let text = fs::read_to_string(dir.path().join(PACKAGE)).unwrap();
+        let wanted = "    \"format\": \"prettier --write .\",\n    \"web\": ";
+        assert!(text.contains(wanted), "{web:?}: {text}");
+    }
 }

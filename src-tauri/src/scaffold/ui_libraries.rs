@@ -51,14 +51,20 @@ impl UiLibrary {
         }
     }
 
-    /// Shown after "Material UI needs React.", as of M31.
+    /// Shown after "Material UI needs React or Tauri with React.", as of M32.
     pub fn limits(self) -> &'static str {
-        " It wasn't tested with the other projects yet."
+        match self {
+            Self::Shadcn => " Tauri has no choice of CSS framework yet, and the other projects weren't tested yet.",
+            _ => " It wasn't tested with the other projects yet.",
+        }
     }
 
-    /// Whether this project can have it.
+    /// Whether this project can have it. Tauri's web part is a React app with Vite too (M32).
     pub fn works_with(self, web: Web) -> bool {
-        web == Web::React
+        match self {
+            Self::Shadcn => web == Web::React,
+            _ => matches!(web, Web::React | Web::Tauri),
+        }
     }
 
     /// The only CSS framework that it can have. shadcn/ui is made with Tailwind CSS, and the
@@ -77,6 +83,9 @@ impl UiLibrary {
             (Self::ChakraUi, Web::React) => CHAKRA_UI_REACT,
             (Self::Mantine, Web::React) => MANTINE_REACT,
             (Self::Shadcn, Web::React) => SHADCN_REACT,
+            (Self::MaterialUi, Web::Tauri) => MATERIAL_UI_TAURI,
+            (Self::ChakraUi, Web::Tauri) => CHAKRA_UI_TAURI,
+            (Self::Mantine, Web::Tauri) => MANTINE_TAURI,
             _ => &[],
         }
     }
@@ -146,6 +155,52 @@ const CHAKRA_UI_REACT: &[Edit] = &[
         MAIN,
         APP,
         "    <ChakraProvider value={system}>\n      <App />\n    </ChakraProvider>\n",
+    ),
+];
+
+/// Tauri's `main.tsx` has double quotes and semicolons, and no CSS of its own: `App.tsx`
+/// imports `App.css`, so that comes after the library's CSS too.
+const TAURI_APP: &str = "import App from \"./App\";\n\n";
+
+const MATERIAL_UI_TAURI: &[Edit] = &[
+    packages!("    \"@emotion/react\": \"^11.14.0\",\n    \"@emotion/styled\": \"^11.14.1\",\n    \"@mui/material\": \"^9.6.0\",\n"),
+    edit(
+        MAIN,
+        TAURI_APP,
+        "import { ThemeProvider, createTheme } from \"@mui/material/styles\";\nimport App from \"./App\";\n\n// Follows the system's light or dark mode.\nconst theme = createTheme({\n  cssVariables: true,\n  colorSchemes: { light: true, dark: true },\n});\n\n",
+    ),
+    edit(
+        MAIN,
+        APP,
+        "    <ThemeProvider theme={theme}>\n      <App />\n    </ThemeProvider>\n",
+    ),
+];
+
+const CHAKRA_UI_TAURI: &[Edit] = &[
+    packages!("    \"@chakra-ui/react\": \"^3.38.0\",\n    \"@emotion/react\": \"^11.14.0\",\n"),
+    edit(
+        MAIN,
+        TAURI_APP,
+        "import { ChakraProvider, createSystem, defaultConfig } from \"@chakra-ui/react\";\nimport App from \"./App\";\n\n// Follows the system's light or dark mode.\nconst system = createSystem(defaultConfig, {\n  conditions: {\n    light: \"@media (prefers-color-scheme: light)\",\n    dark: \"@media (prefers-color-scheme: dark)\",\n  },\n});\n\n",
+    ),
+    edit(
+        MAIN,
+        APP,
+        "    <ChakraProvider value={system}>\n      <App />\n    </ChakraProvider>\n",
+    ),
+];
+
+const MANTINE_TAURI: &[Edit] = &[
+    packages!("    \"@mantine/core\": \"^9.8.3\",\n    \"@mantine/hooks\": \"^9.8.3\",\n"),
+    edit(
+        MAIN,
+        TAURI_APP,
+        "import { MantineProvider } from \"@mantine/core\";\nimport \"@mantine/core/styles.css\";\nimport App from \"./App\";\n\n",
+    ),
+    edit(
+        MAIN,
+        APP,
+        "    <MantineProvider defaultColorScheme=\"auto\">\n      <App />\n    </MantineProvider>\n",
     ),
 ];
 

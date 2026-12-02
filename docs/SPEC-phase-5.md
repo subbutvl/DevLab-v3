@@ -5,7 +5,7 @@
 Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md), [ADR-0012](decisions/0012-stack-builder.md) and [ADR-0013](decisions/0013-template-packages.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 5
-GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.5). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
+GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.6). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
 
 ---
 
@@ -151,16 +151,42 @@ A new category, "UI library", with a "No UI library" card. Only one can be chose
   - **shadcn's own next step:** in copies with npm, pnpm and Yarn, `shadcn add button input` ran with install scripts off. Then each project built, and `lint` passed. Before Base UI was added, this build failed.
 - **Limits:** only React. No app was started from `npm run dev`. Oxlint warns about shadcn's own `button.tsx` after `shadcn add button` (`only-export-components`), which is shadcn's code. Versions are ranges, so a later install can bring newer ones (ADR-0012 §8).
 
-### 5.5 Later
-The user sent this list on 2026-12-02, "along with your recommendations". These come first, in this order. React, desktop and mobile projects are tested with the most combinations, because the user creates them most. Each milestone can be split. What doesn't work is put on hold here, with its reason.
+### 5.5 Desktop and mobile (M32)
+Two new templates, and add-ons for Tauri and Expo.
+
+| Choice | What creates it | Add-ons | Package managers |
+|---|---|---|---|
+| Electron with React (new, "Desktop") | electron-vite's starter `@quick-start/create-electron` 1.0.31, template `react-ts` | None: it already has ESLint and Prettier | npm only |
+| .NET MAUI app (new, ".NET") | `dotnet new maui` | None | - |
+| Tauri with React | as before | Prettier and Zod, and Material UI, Chakra UI or Mantine | npm, pnpm, Yarn |
+| Expo and Expo (blank) | as before | Prettier and Zod | npm, pnpm, Yarn |
+
+- **Electron: why not Electron Forge.** Its `create-electron-app` is Electron's official tool, but it always installs the packages, with their install scripts, and asks npm for its version. It has no option to skip that, so DevLab can't run it (ADR-0011). electron-vite's starter only copies files: its code was read before it was used. With `--skip` it asks nothing, and the project's name is always a valid package name, so it doesn't ask for one either. It has 8 packages, all with checksums, and none has an install script. Names of its own packages, such as `electron` or `vite`, are refused, because npm can't install a package with the project's name.
+- **Electron needs install scripts.** The template's `postinstall` downloads Electron itself (`install-electron`), and `electron-winstaller`, which electron-builder uses, has one that picks its copy of 7-Zip (the script was read: it only copies two files in its own folder). DevLab never runs them. They run when the user runs `npm install`. pnpm 11 stops an install that has them, so Electron only offers npm for now. A note says this before the project is created.
+- **MAUI** needs the .NET MAUI workload: without it, `dotnet new` doesn't know the template. A note says this. Installing the workload wasn't tried, because it changes the computer, and it was already there. Its template has its own `.gitignore`, so DevLab only offers a README, an `.editorconfig` and a license.
+- **Tauri's Prettier** uses Prettier's own style, which its code already has, except that `create-tauri-app` ends its lines with `\r\n` on Windows. `npm run format` changes them to `\n`. Its `.prettierignore` also leaves out `src-tauri/target` and `src-tauri/gen`: Prettier only reads the `.gitignore` at the top. With pnpm, that file has the same lines, with pnpm's lockfile.
+- **Expo's Prettier:** single quotes, 100 characters per line and `bracketSameLine`. Only 3 of Expo's own files differ from that, and none of the blank template's. Its native folders are in its `.gitignore`, which Prettier reads.
+- **Zod** goes after the last package in `dependencies`, which works for all three, also with Tauri's line ends.
+- **UI libraries for Tauri:** the same providers and settings as for React (§5.4), in Tauri's style with double quotes and semicolons. Tauri has no choice of CSS framework, so shadcn/ui isn't offered, and its card says why.
+- **What was tested (2026-12-02, Windows):** 64 new npm sets: Electron, Tauri with 45 mixes of UI library, code tools and package manager, and Expo with 18. All 276 sets were created with DevLab's code, and each npm one has exactly the files on its list. The 207 older npm projects are exactly the same as after M31.
+  - **Each new project** was installed with install scripts off, then built: the web part for Tauri, the Android and iOS bundles for Expo, and also the web bundle for the default template. Lint, formatting, Prettier's check and Zod were checked where the project has them, and the lockfile didn't change. 395 steps passed. The only failed step was the check for install scripts in the Electron project (`electron-winstaller`, above).
+  - **Electron started:** in a copy, Electron's own install step downloaded Electron 44.12.0, and the built app was started once. Its window showed the template's page, without errors.
+  - **MAUI** was built for Windows and Android, with 0 warnings and 0 errors. Its first restore downloads the packs for every platform it supports, which took a long time on this computer's connection.
+  - **Tauri with a UI library** in Chromium, in both themes: no errors, the library's colors follow the system, at least AA contrast. With Mantine, the dark page has two grays: Mantine's body and the template's background.
+- **Limits:** the Tauri apps themselves weren't built, only their web part. The Expo apps weren't started on a phone. MAUI wasn't built for iOS or macOS (that needs a Mac), and no MAUI app was started.
+
+### 5.6 Later
+On 2026-12-02, during M32, the user wrote that M33, M34 and M35 wait until later, and that only presets come next: more presets, and the user's own presets. So **M33 is presets.** All the other choices in this section are later, not dropped.
+
+The user sent this list on 2026-12-02, "along with your recommendations". React, desktop and mobile projects are tested with the most combinations, because the user creates them most. Each milestone can be split. What doesn't work is put on hold here, with its reason.
 
 | M | Choices |
 |---|---|
 | M31 | Done: UI libraries for React (§5.4). More libraries, and Next.js and Tauri, can come later |
-| M32 | Desktop and mobile: Electron with React, and .NET MAUI. Code tools and libraries for Tauri and Expo, if they work |
-| M33 | TanStack Start, full-stack Next.js, Astro and full-stack Astro |
-| M34 | PWA, AI SDK, dotenv and Clerk. Only placeholders for keys (ADR-0012 §7) |
-| M35 | Express with Node.js, and "No web front end" |
+| M32 | Done: desktop and mobile (§5.5) |
+| Later | TanStack Start, full-stack Next.js, Astro and full-stack Astro |
+| Later | PWA, AI SDK, dotenv and Clerk. Only placeholders for keys (ADR-0012 §7) |
+| Later | Express with Node.js, and "No web front end" |
 
 - **On hold:** Flutter (the user wants it later, and it isn't installed on the development computer), and payments. The categories "Design system" and "AI tools" wait for the user's list.
 - **Only "No …" on the list, so not shown yet:** API, database, ORM, database setup and payments.
@@ -171,7 +197,7 @@ After that, the other recommendations come one by one, if they're safe:
 |---|---|
 | Backend and database: Hono, Express or Fastify; SQLite or PostgreSQL; Drizzle or Prisma; an optional Docker Compose file | How projects with a backend and a frontend are laid out, and packages that need install scripts or generated code |
 | Better Auth, and more options for .NET | It needs a database, and a secret that DevLab never creates |
-| The user's own presets | Where they are stored, and what happens when a choice changes |
+| The user's own presets | Next, as M33 |
 
 ## 6. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
@@ -190,4 +216,6 @@ After that, the other recommendations come one by one, if they're safe:
 | M29 | Code tools: ESLint, Prettier, Biome and Zod |
 | M30 | Notes for known problems, "No …" cards, and pnpm and Yarn |
 | M31 | UI libraries for React (§5.4) |
-| M32+ | The choices in §5.5, in that order |
+| M32 | Desktop and mobile (§5.5) |
+| M33 | More presets, and the user's own presets (§5.6) |
+| Later | The other choices in §5.6 |
