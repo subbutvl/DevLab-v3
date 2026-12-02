@@ -5,7 +5,7 @@
 Covers Phase 5 in the [PRD](PRD.md). Read [ADR-0011](decisions/0011-running-scaffolding-tools.md), [ADR-0012](decisions/0012-stack-builder.md) and [ADR-0013](decisions/0013-template-packages.md) first. Creating, importing, the library, git and the editor work as in [Phase 4](SPEC-phase-4.md). Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 5
-GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.4). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
+GitHub (Phase 6). Installing dependencies, and running, building or deploying the new project. Accounts, secret keys, payments and hosted services, except Clerk with placeholders for its keys (§5.5). Cloudflare Workers and Convex. The user's own templates or commands, and sharing stacks online.
 
 ---
 
@@ -125,12 +125,38 @@ A new category, "Code tools". It's optional, and several can be chosen. They're 
   - **The first run had three failures:** three Next.js projects couldn't connect to Google Fonts during the build. There were short network problems during that run, but not at exactly the same times. Their first results were kept, and each one passed when it was installed and built again. The other 63 passed the first time. No other install was repeated.
 - **Limits:** only these two versions were tested, and only on Windows. No app was started, Tauri's own build wasn't run, and not every command in the READMEs was run.
 
-### 5.4 Later
+### 5.4 UI libraries (M31)
+A new category, "UI library", with a "No UI library" card. Only one can be chosen. They're add-ons in `scaffold/ui_libraries.rs`, and for now only for React (Vite). Next.js and Tauri with React come later, after their own trials. Material UI is only here, and not also under "CSS framework", so it can't be chosen twice.
+
+| Choice | Needs | What DevLab adds |
+|---|---|---|
+| Material UI 9.6 | No CSS framework | `@mui/material` and Emotion. In `main.tsx`, a `ThemeProvider` around the app, with a theme that has CSS variables and both color schemes |
+| Chakra UI 3.38 | No CSS framework | `@chakra-ui/react` and Emotion. A `ChakraProvider` with a system whose `light` and `dark` conditions are the system's color scheme |
+| Mantine 9.8 | No CSS framework | `@mantine/core` and `@mantine/hooks`. Its CSS before the template's, and a `MantineProvider` with `defaultColorScheme="auto"` |
+| shadcn/ui | Tailwind CSS | What its manual installation says, for the `base-nova` style (below) |
+
+- **Each one follows the system's light or dark mode,** like the template. With their defaults, the trial apps were hard to read in dark mode: the contrast of a label or heading was as low as 1.1. Without CSS variables, Material UI first showed light colors and then changed to dark ones.
+- **Why the CSS framework is fixed:** shadcn/ui is made with Tailwind CSS. The others bring their own styles, so they're not combined with Tailwind CSS or Bootstrap. A blocked choice says why. Chakra UI keeps its own CSS reset, because without it, its fields look different.
+- **shadcn/ui without its tool.** DevLab doesn't run `shadcn init`, but makes the same changes as the manual installation (https://ui.shadcn.com/docs/installation/manual):
+  - The packages `shadcn`, `class-variance-authority`, `cn`, `lucide-react` and `tw-animate-css`, and `@base-ui/react` for the `base-nova` style. `cn` is shadcn's own small package, from the same publisher, and its components import `cn` from it.
+  - The `@` alias in both `tsconfig` files and in `vite.config.ts`. The guide also sets `baseUrl`, but TypeScript 7, which the React template has, doesn't accept it any more, and the build fails. So only `paths` is set.
+  - shadcn's CSS at the start of `src/index.css`, with dark mode from the system's setting instead of a `.dark` class.
+  - The template's `--accent` is renamed to `--template-accent` in `index.css` and `App.css`. shadcn/ui has a variable with the same name, and would otherwise get the template's purple. Both have a `--border`, which stays: both are a light gray.
+  - New files: `components.json` and `src/lib/utils.ts`. New files can now be in new folders (ADR-0012 §5). No components are added: `npx shadcn add button` adds them.
+  - **Found in the test:** `shadcn add` doesn't install `@base-ui/react`, and without it, its components don't build. `shadcn init` would have added it, so DevLab does.
+- **Edits:** after the CSS framework's, and before the code tools'. The packages are added in alphabetical order. Prettier, Zod, pnpm and Yarn work with all four, as for React without a library.
+- **What was tested (2026-12-02, Windows, Node.js 26.7.0, npm 11.19, pnpm 11.25.0, Yarn 1.22.22):** 48 new sets, each library with every mix of Prettier and Zod, and with npm, pnpm and Yarn. All 211 sets were created again with DevLab's code, and each one with an npm tool has exactly the files on its list. The 159 older npm projects are exactly the same as in M30, with 3463 files.
+  - **Every new project:** its packages were installed without install scripts. None has one. Then it was built as created, `lint` ran, `format` ran if it has Prettier, then Prettier's check and `lint` again, and a small script used Zod if it has it. The lockfile didn't change after the install. The files that DevLab writes already have Prettier's style, except the double quotes in the `@import` lines of `index.css`, as with Tailwind CSS before.
+  - **In a browser:** each built project was opened in Chromium in light and dark mode, without the internet. There were no errors, the library's own colors followed the system, and the counter worked. The template's text has at least AA contrast, or is as before where the template itself is below that (its counter, 4.4 in light mode). Mantine's dark background is a lighter gray than the template's, so the contrast there is lower than without it (heading 14.1 instead of 16.2, counter 5.9 instead of 6.8).
+  - **shadcn's own next step:** in copies with npm, pnpm and Yarn, `shadcn add button input` ran with install scripts off. Then each project built, and `lint` passed. Before Base UI was added, this build failed.
+- **Limits:** only React. No app was started from `npm run dev`. Oxlint warns about shadcn's own `button.tsx` after `shadcn add button` (`only-export-components`), which is shadcn's code. Versions are ranges, so a later install can bring newer ones (ADR-0012 §8).
+
+### 5.5 Later
 The user sent this list on 2026-12-02, "along with your recommendations". These come first, in this order. React, desktop and mobile projects are tested with the most combinations, because the user creates them most. Each milestone can be split. What doesn't work is put on hold here, with its reason.
 
 | M | Choices |
 |---|---|
-| M31 | UI libraries for React: Material UI, shadcn/ui, Chakra UI and Mantine. More can come later |
+| M31 | Done: UI libraries for React (§5.4). More libraries, and Next.js and Tauri, can come later |
 | M32 | Desktop and mobile: Electron with React, and .NET MAUI. Code tools and libraries for Tauri and Expo, if they work |
 | M33 | TanStack Start, full-stack Next.js, Astro and full-stack Astro |
 | M34 | PWA, AI SDK, dotenv and Clerk. Only placeholders for keys (ADR-0012 §7) |
@@ -163,4 +189,5 @@ After that, the other recommendations come one by one, if they're safe:
 | M28 | Expo with two templates, ADR-0013, and recognizing Expo projects |
 | M29 | Code tools: ESLint, Prettier, Biome and Zod |
 | M30 | Notes for known problems, "No …" cards, and pnpm and Yarn |
-| M31+ | The choices in §5.4, in that order |
+| M31 | UI libraries for React (§5.4) |
+| M32+ | The choices in §5.5, in that order |
