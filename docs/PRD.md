@@ -97,7 +97,7 @@ A visual way to choose the stack of a new project. It replaces the template list
 4. More choices, added one by one:
    - Code tools: ESLint, Prettier, Biome and Zod (M29).
    - Package managers: npm, pnpm and Yarn (M30).
-   - UI libraries: Material UI, shadcn/ui, Chakra UI and Mantine.
+   - UI libraries for React: Material UI, shadcn/ui, Chakra UI and Mantine (M31).
    - Desktop and mobile: Electron with React, and .NET MAUI. Flutter later.
    - TanStack Start, Astro, and full-stack Next.js and Astro.
    - Add-ons and sign-in: PWA, AI SDK, dotenv and Clerk.

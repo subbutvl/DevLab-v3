@@ -199,6 +199,10 @@ fn creates_every_npm_project() {
             (styles::BOOTSTRAP, "\"bootstrap\""),
             ("zod", "\"zod\""),
             ("biome", "\"@biomejs/biome\""),
+            ("material-ui", "\"@mui/material\""),
+            ("chakra-ui", "\"@chakra-ui/react\""),
+            ("mantine", "\"@mantine/core\""),
+            ("shadcn", "\"shadcn\""),
         ] {
             assert_eq!(text.contains(package), has(id), "{name} {package}");
         }

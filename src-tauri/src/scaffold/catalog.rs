@@ -8,6 +8,7 @@ use super::notes::{Note, NOTES};
 use super::package_managers::{self, PackageManager};
 use super::styles::{self, STYLES};
 use super::templates::{self, Choice as Template, TEMPLATES};
+use super::ui_libraries::{self, UiLibrary};
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ use std::sync::LazyLock;
 /// The template that a project starts from.
 const BASE: &str = "base";
 const CSS: &str = "css";
+const UI: &str = "ui-library";
 const TOOLS: &str = "code-tools";
 const MANAGER: &str = "package-manager";
 
@@ -147,6 +149,16 @@ fn build() -> Catalog {
             }),
         },
         Category {
+            id: UI,
+            label: "UI library",
+            multiple: false,
+            required: false,
+            none: Some(Nothing {
+                label: "No UI library",
+                description: "Only the template's own components",
+            }),
+        },
+        Category {
             id: TOOLS,
             label: "Code tools",
             multiple: true,
@@ -192,6 +204,21 @@ fn build() -> Catalog {
         })],
         conflicts: Vec::new(),
     });
+    let libraries = ui_libraries::ALL.into_iter().map(|ui| Choice {
+        id: ui.id(),
+        category: UI,
+        group: "",
+        label: ui.label(),
+        description: ui.description(),
+        icon: None,
+        basics: &[],
+        needs: std::iter::once(needs_base(ui.label(), ui.limits(), |template| {
+            template.web().is_some_and(|web| ui.works_with(web))
+        }))
+        .chain(ui_style(ui).needs)
+        .collect(),
+        conflicts: ui_style(ui).conflicts,
+    });
     let tools = code_tools::ALL.into_iter().map(|tool| Choice {
         id: tool.id(),
         category: TOOLS,
@@ -226,13 +253,53 @@ fn build() -> Catalog {
         })],
         conflicts: Vec::new(),
     });
-    let choices = bases.chain(frameworks).chain(tools).chain(managers);
+    let choices = bases.chain(frameworks).chain(libraries);
+    let choices = choices.chain(tools).chain(managers);
     Catalog {
         categories,
         choices: choices.collect(),
         presets: presets(),
         sets: tested_sets(),
         notes: NOTES.to_vec(),
+    }
+}
+
+/// The rules for the CSS framework that a UI library needs.
+struct Rules {
+    needs: Vec<Needs>,
+    conflicts: Vec<Conflict>,
+}
+
+fn ui_style(ui: UiLibrary) -> Rules {
+    let label = |id: &str| {
+        STYLES
+            .iter()
+            .find(|style| style.id == id)
+            .map(|style| style.label)
+    };
+    match ui.style() {
+        styles::NONE => {
+            let frameworks = STYLES.iter().filter(|style| style.id != styles::NONE);
+            let conflicts = frameworks.map(|style| Conflict {
+                with: style.id,
+                reason: format!(
+                    "{} has its own styles, so it can't be combined with {}.",
+                    ui.label(),
+                    style.label
+                ),
+            });
+            Rules {
+                needs: Vec::new(),
+                conflicts: conflicts.collect(),
+            }
+        }
+        id => Rules {
+            needs: vec![Needs {
+                any_of: vec![id],
+                reason: format!("{} needs {}.", ui.label(), label(id).unwrap_or(id)),
+            }],
+            conflicts: Vec::new(),
+        },
     }
 }
 
@@ -276,7 +343,8 @@ fn presets() -> Vec<Preset> {
 /// with DevLab's own code. Those with an npm tool were also built, but only the web part of
 /// Tauri. Those with `dotnet` were built in M27, with SDK 11.0.100. The ones for Expo were
 /// created and bundled in M28, and the ones with code tools were created and built in M29.
-/// In M30, those with pnpm or Yarn were created and built, or bundled for Expo.
+/// In M30, those with pnpm or Yarn were created and built, or bundled for Expo. In M31, those
+/// with a UI library were created and built.
 ///
 /// A set with an npm tool is only on the list if its files are in `PROJECT_FILES`. So a new
 /// choice isn't offered just because the rules allow it.
@@ -284,14 +352,20 @@ fn tested_sets() -> Vec<TestedSet> {
     let mut sets = Vec::new();
     let managers = package_managers::ALL.into_iter().map(Some);
     let managers: Vec<_> = std::iter::once(None).chain(managers).collect();
+    let uis = ui_libraries::ALL.into_iter().map(Some);
+    let uis: Vec<_> = std::iter::once(None).chain(uis).collect();
     for template in TEMPLATES {
         for manager in &managers {
             if template.styles.is_empty() {
-                sets.extend(tested_set(template.id, None, Vec::new(), *manager));
+                let set = tested_set(template.id, None, None, Vec::new(), *manager);
+                sets.extend(set);
             }
             for style in template.styles {
-                for tools in combinations() {
-                    sets.extend(tested_set(template.id, Some(style.id), tools, *manager));
+                for ui in &uis {
+                    for tools in combinations() {
+                        let style = Some(style.id);
+                        sets.extend(tested_set(template.id, style, *ui, tools, *manager));
+                    }
                 }
             }
         }
@@ -315,14 +389,17 @@ fn combinations() -> Vec<Vec<CodeTool>> {
 fn tested_set(
     base: &'static str,
     style: Option<&'static str>,
+    ui: Option<UiLibrary>,
     tools: Vec<CodeTool>,
     manager: Option<PackageManager>,
 ) -> Option<TestedSet> {
     let mut choices = vec![base];
     choices.extend(style.filter(|style| *style != styles::NONE));
+    choices.extend(ui.map(UiLibrary::id));
     choices.extend(tools.iter().map(|tool| tool.id()));
     choices.extend(manager.map(PackageManager::id));
-    let template = templates::find(base, style).ok()?.with_tools(tools).ok()?;
+    let template = templates::find(base, style).ok()?.with_ui(ui).ok()?;
+    let template = template.with_tools(tools).ok()?;
     let template = template.with_manager(manager).ok()?;
     let files = PROJECT_FILES.get(&choices.join("+")).cloned();
     if template.package().is_some() && files.is_none() {
@@ -439,6 +516,9 @@ fn resolve_in(catalog: &Catalog, selected: &[String]) -> AppResult<Template> {
         .iter()
         .any(|template| template.id == base && !template.styles.is_empty());
     let style = chosen(CSS).or(has_styles.then_some(styles::NONE));
+    let ui = ui_libraries::ALL
+        .into_iter()
+        .find(|ui| set.choices.contains(&ui.id()));
     let tools = code_tools::ALL
         .into_iter()
         .filter(|tool| set.choices.contains(&tool.id()))
@@ -447,6 +527,7 @@ fn resolve_in(catalog: &Catalog, selected: &[String]) -> AppResult<Template> {
         .into_iter()
         .find(|manager| set.choices.contains(&manager.id()));
     templates::find(base, style)?
+        .with_ui(ui)?
         .with_tools(tools)?
         .with_manager(manager)
 }

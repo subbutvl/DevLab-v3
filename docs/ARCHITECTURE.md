@@ -464,7 +464,7 @@ The last two only work in projects, never in the library. The preview isn't part
 
 **Finding tools (M21).** `tools_list()` takes nothing from the webview. It returns each tool's name, purpose, path, version, and `found`, `notFound` or `problem`. It looks in absolute folders on the PATH, and then in the usual ones. It only accepts real programs, and none in a scan root or the library, also not through links. Besides `git --version`, only `node --version` and `dotnet --version` run. npm's version comes from its `package.json`, and `cargo` is never run. Settings → New projects shows the result.
 
-**Creating them (M22 to M30).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
+**Creating them (M22 to M31).** The webview sends the ids of the choices, a root id, a folder, a name, and which basic files to add. Only one creation can run at a time.
 
 | Command | Purpose |
 |---|---|
@@ -479,6 +479,7 @@ The last two only work in projects, never in the library. The preview isn't part
 - `npm.rs` has the npm tools and template packages, and `npm/` their lockfiles, which are part of the program. It installs them with `npm ci` in `new-projects/npm-tools`. `npx` isn't used (see the ADR).
 - `expo.rs` copies a template package ([ADR-0013](decisions/0013-template-packages.md)). No code from it runs. Before that, `check_template` in `npm.rs` makes sure that npm installed nothing else.
 - `code_tools.rs` has the add-ons for web projects: ESLint, Prettier and Zod. Their new files are in `files/code-tools/`. It also says which projects can have Biome, which `create-next-app` sets up.
+- `ui_libraries.rs` has the UI libraries for React: Material UI, Chakra UI, Mantine and shadcn/ui. They come after the CSS framework's edits, and each one needs its own CSS framework. The files for shadcn/ui are in `files/ui-libraries/`. DevLab never runs shadcn's tool.
 - `package_managers.rs` has the edits for pnpm and Yarn, which come last. DevLab never starts either of them. For projects with pnpm, it also has another `.prettierignore`.
 - `notes.rs` has the notes: known problems with their tested fixes, and what is needed (ADR-0012 §4). They don't change what is created.
 - `edits.rs` makes exact edits, can put in the project's name, and creates the add-ons' new files. It checks everything before it writes anything, and never replaces a file. `styles.rs` has the ones that add a CSS framework if the tool can't, and `expo.rs` the ones for Expo.

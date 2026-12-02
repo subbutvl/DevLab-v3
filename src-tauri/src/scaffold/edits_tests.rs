@@ -99,3 +99,62 @@ fn a_new_file_never_replaces_one_and_nothing_is_written_then() {
     assert!(apply(dir.path(), EDITS, &[&new("first.txt")], "my-app").is_err());
     assert!(!dir.path().join("first.txt").exists());
 }
+
+#[test]
+fn new_files_can_be_in_new_folders() {
+    let dir = project("one\ntwo", "start");
+    let utils = NewFile {
+        file: "src/lib/utils.ts",
+        text: "utils",
+    };
+    let deep = NewFile {
+        file: "a/b/c.txt",
+        text: "deep",
+    };
+    apply(dir.path(), EDITS, &[&utils, &deep], "my-app").unwrap();
+    let read = |name| fs::read_to_string(dir.path().join(name)).unwrap();
+    assert_eq!(read("src/lib/utils.ts"), "utils");
+    assert_eq!(read("a/b/c.txt"), "deep");
+    assert_eq!(read("src/b.txt"), "new start");
+
+    // A file where a folder would have to be.
+    let dir = project("one\ntwo", "start");
+    let inside = NewFile {
+        file: "a.txt/new.txt",
+        text: "new",
+    };
+    let error = apply(dir.path(), EDITS, &[&inside], "my-app").unwrap_err();
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+        "one\ntwo"
+    );
+}
+
+#[test]
+fn new_files_stay_in_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(project.join("a.txt"), "one\ntwo").unwrap();
+    fs::write(project.join("src/b.txt"), "start").unwrap();
+    let outside = dir.path().join("outside.txt").display().to_string();
+    for file in [
+        "../outside.txt",
+        "src/../../outside.txt",
+        "./a/new.txt",
+        outside.as_str(),
+    ] {
+        // Only for the test: the real ones are constants.
+        let file: &'static str = Box::leak(file.to_string().into_boxed_str());
+        let new = NewFile { file, text: "new" };
+        let error = apply(&project, EDITS, &[&new], "my-app").unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidInput, "{file}");
+        assert!(!dir.path().join("outside.txt").exists(), "{file}");
+        assert!(!project.join("a").exists(), "{file}");
+        assert_eq!(
+            fs::read_to_string(project.join("a.txt")).unwrap(),
+            "one\ntwo"
+        );
+    }
+}
