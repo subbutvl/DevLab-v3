@@ -40,6 +40,14 @@ export function usePaletteCommands(onNewWorkspace: () => void): RunnableCommand[
       },
     },
     {
+      id: "health",
+      label: "Go to Health",
+      keywords: "disk size space build folders node_modules cleanup",
+      run: () => {
+        void navigate({ to: "/health" });
+      },
+    },
+    {
       id: "settings",
       label: "Settings",
       keywords: "preferences options",

@@ -115,7 +115,7 @@ Base: **shadcn/ui** (Radix) in `src/components/ui`. App-level components in `src
 
 ### Badges and indicators
 - **StatusBadge:** dot + label (`Active`, `Recent`, `Dormant`, `Stale`; `Archived` comes with archiving).
-- **Flag badges:** `NEW`, `MISSING`, `MONOREPO`: `text-micro` uppercase on a 15%-tinted background.
+- **Flag badges:** `NEW`, `MISSING`, `MONOREPO`, and on the Health page `OLD` and `INCOMPLETE`: `text-micro` uppercase on a 15%-tinted background (`components/common/FlagBadge`). One with a reason shows it on hover and has it for screen readers, after the label.
 - **GitIndicator:** branch (mono) + dirty dot (amber) + ↑n/↓n + rose icon for "no remote". The tooltip and accessible name say the same in words. An amber "Error" means git failed, and "—" means it isn't a repository (or hasn't been checked yet).
 - **Tag chips:** outline badge, mono 10–11 px.
 - **Drift state:** text in the semantic colors above. "Missing here" is amber, and "Can't be compared" is muted. The text always says the state, so it doesn't depend on the color.

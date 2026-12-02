@@ -1,6 +1,6 @@
 import { StackIcons } from "@/components/common/StackIcons";
 import type { StackInfo } from "@/core/types";
-import { FlagBadge } from "../FlagBadge";
+import { FlagBadge } from "@/components/common/FlagBadge";
 import { Panel } from "./Panel";
 import { stackLabel } from "../stackLabel";
 

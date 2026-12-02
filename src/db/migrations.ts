@@ -119,4 +119,21 @@ CREATE TABLE stack_presets (
 );
 `,
   },
+  {
+    version: 6,
+    name: "project-sizes",
+    sql: `
+-- The last measured disk size of each project (SPEC-phase-7.md §4).
+CREATE TABLE project_sizes (
+  project_id   TEXT PRIMARY KEY REFERENCES projects(id),
+  total_bytes  INTEGER NOT NULL,
+  files        INTEGER NOT NULL,
+  artifacts    TEXT NOT NULL,     -- JSON array of { path, bytes }
+  unreadable   INTEGER NOT NULL,
+  links        INTEGER NOT NULL,
+  truncated    INTEGER NOT NULL,  -- 0 or 1
+  measured_at  TEXT NOT NULL
+);
+`,
+  },
 ];

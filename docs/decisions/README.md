@@ -17,6 +17,8 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0011](0011-running-scaffolding-tools.md) | Running the tools that create projects | Accepted |
 | [0012](0012-stack-builder.md) | Choosing a stack: only tested combinations, checked in Rust | Accepted |
 | [0013](0013-template-packages.md) | Copying template packages instead of running their tool (Expo) | Accepted |
+| [0014](0014-registry-checks.md) | Checking dependencies against package registries, only on click | Accepted |
+| [0015](0015-running-project-commands.md) | Running a project's build or test command, only on click in trusted projects | Accepted |
 
 Template:
 ```md

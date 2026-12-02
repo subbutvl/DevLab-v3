@@ -10,6 +10,7 @@ mod error;
 mod file_edits;
 mod files;
 mod git;
+mod health;
 mod launch;
 mod library;
 mod menu;
@@ -65,6 +66,7 @@ pub fn run() {
             app.manage(git::write::WriteLocks::default());
             app.manage(unsaved::Unsaved::default());
             app.manage(commands::scan::ScanRegistry::default());
+            app.manage(commands::health::MeasureRegistry::default());
             app.manage(commands::git::GitLimiter::default());
             desktop::apply(app.handle());
             Ok(())
@@ -91,6 +93,8 @@ pub fn run() {
             commands::roots::roots_remove,
             commands::scan::scan_roots,
             commands::scan::scan_cancel,
+            commands::health::health_measure,
+            commands::health::health_cancel,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
             commands::files::files_list,

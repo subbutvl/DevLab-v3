@@ -10,7 +10,7 @@ import { primaryFramework, type ProjectColumnId, type StatusOf } from "@/core/pr
 import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import { formatDateTime } from "@/lib/utils/format";
-import { FlagBadge } from "./FlagBadge";
+import { FlagBadge } from "@/components/common/FlagBadge";
 
 /** Sorting and filtering live in core/projects/view.ts; the table only handles columns. */
 export const projectTableFeatures = tableFeatures({ columnVisibilityFeature });

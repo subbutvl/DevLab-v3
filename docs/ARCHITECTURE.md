@@ -150,7 +150,7 @@ interface GitSummary {
 Phase 3 adds `LibraryItem`, `Kit`, `KitItem` and `KitApplication` (see "AI context library").
 
 ### SQLite tables (Phase 1)
-`workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`, and since M33 `stack_presets` (the user's own presets: a name and a JSON array of choice ids). Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
+`workspaces`, `scan_roots`, `projects`, `project_stacks`, `project_tags`, `settings` (key/value JSON), `schema_migrations`, since M33 `stack_presets` (the user's own presets: a name and a JSON array of choice ids), and since M34 `project_sizes` (the last measured size of each project, deleted with it). Dependencies are stored as JSON on `project_stacks`; they are never queried relationally in v1.
 
 How the database is used:
 - `devlab.db` lives in the app config folder (the same folder as `roots.json` on Windows and macOS). Rust preloads it (`plugins.sql.preload` in `tauri.conf.json`); the webview may only `select` and `execute` on it.
@@ -243,6 +243,7 @@ Re-scan updates known projects by path. A known project that isn't found is mark
 |---|---|
 | `roots_add()` | Opens the native folder picker **in Rust**, adds the chosen folder to the allowlist, returns it (`null` if cancelled; refuses files and whole drives; re-adding returns the existing root) |
 | `roots_list()` / `roots_remove(id)` | Manage the allowlist |
+| `health_measure(measureId, projects)` / `health_cancel(measureId)` | Measures the disk size of each project and of its build folders, never following links (Phase 7, `health.rs`). `projects` is `{ path, artifacts }[]`, with the build folders relative to the project. Each one gets its own result or error. Sends `health://progress`. Changes nothing |
 | `scan_roots(scanId, roots, markers, skipDirs)` / `scan_cancel(scanId)` | Walks the roots and returns candidates; cancellable. `roots` is `{ id, maxDepth }[]`, so each root has its own depth. Names in `skipDirs` may contain `*` |
 | `fs_read_text(path, maxBytes)` | Reads a UTF-8 text file within an allowed root (`maxBytes` ≤ 1 MiB; returns `truncated`) |
 | `fs_stat(paths[])` | Checks whether paths exist and gets size and modified time (≤ 2,000 paths; one path outside the roots fails the whole call) |
@@ -490,6 +491,8 @@ The last two only work in projects, never in the library. The preview isn't part
 - The page is `features/new-project/`. It imports the new project with the same detection as a scan. Then it shows the library's files with the same preview as kits (`ApplyView`). `core/kits/compose.ts` turns the choices into one kit, only in memory, and `features/library/newProject/` reads the library for the form. This adds no Rust commands for the library. The page only opens the new project after the preview is gone, because the preview asks before it's left.
 
 **Git and the editor (M25).** `git_init(project)` creates a repository in a project that isn't in one. It needs no trust, because nothing in the project runs or changes. It refuses scan roots, and folders that contain one. `core/git/firstCommit.ts` decides what the first commit has, and the page shows it before anything is staged. Staging and committing use the existing commands, which need a trusted repository. `useCommitCheck` checks for secrets, as in the library. `NewProjectSteps.tsx` has the order of the steps.
+
+**Health (Phase 7, [SPEC-phase-7.md](SPEC-phase-7.md)).** `core/health/sizes.ts` turns stored sizes into rows: the largest first, with the reclaimable total and whether a size is old or incomplete. Rust measures (`health.rs`): it checks each project with `project_dir` and each build folder to be a real folder inside it, and counts links and junctions without following them. The page is `features/health/`. Measuring only starts with a click.
 
 **Choosing a stack (Phase 5, [ADR-0012](decisions/0012-stack-builder.md)).** `core/stack/` decides which choices work together, and knows no specific stacks. `catalog.ts` has the types, and finds mistakes in a catalog. `selection.ts` says what is chosen, available or blocked, with the reasons, and what is wrong with a selection. `preview.ts` finds the tested set of a selection, and turns its files into a tree. `notes.ts` finds the notes of a selection, for the page. The confirmation shows the ones from Rust's plan. A "No …" card has no id: it's the `none` of its category, and only clears it. Rust has the catalog (`scaffold/catalog.rs`), and checks every selection again with the same rules, and then against the tested sets. The screen is in `features/new-project/`: `StackChoices`, `StackSummary`, `StackPreview` and `StackNotes`.
 
