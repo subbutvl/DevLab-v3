@@ -1,0 +1,58 @@
+# Phase 7 Spec — Health and triage
+
+**Goal:** see which projects take space, which ones are at risk or dormant, and clean up or archive them safely. Check dependencies and record builds, only when the user asks.
+
+Covers Phase 7 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0014](decisions/0014-registry-checks.md) and [ADR-0015](decisions/0015-running-project-commands.md) first. Phase 6 (GitHub) is on hold since 2026-12-02, so nothing here needs a sign-in. Each section from §4 on is completed at the start of its milestone.
+
+## Out of scope for Phase 7
+GitHub (Phase 6). Installing, updating or removing packages. Fixing vulnerabilities. Running a project's other scripts, such as `dev` or `start` (Phase 8, script runner). Anything automatic: every check that uses the network, every command that runs a project's code, and every cleanup or archive starts with a click.
+
+---
+
+## 1. Safety rules
+These apply to every milestone, with those of the earlier phases. Each one needs tests that try to break it.
+
+1. **Only allowed folders.** Every path that Rust measures, moves or trashes is canonicalized and checked against the allowlist (ADR-0007). A build folder is also checked to be inside its project.
+2. **Links are never followed.** Measuring and cleaning up don't go through symbolic links or junctions, so they can't reach outside a project. A link itself is counted as a small file, and trashing a folder never trashes what a link points to.
+3. **Nothing is deleted permanently.** Cleanup moves folders to the OS trash. Archiving moves or zips a project, and only removes the original after the copy was checked.
+4. **Every destructive action has a preview and a confirmation** that lists what changes and how much space it frees. Nothing happens in the background.
+5. **The network only after a question** (ADR-0014). A dependency check names the registry, and runs only when the user confirms. DevLab never sends anything else.
+6. **A project's code only runs on click, in a trusted project** (ADR-0015): only its stack's known build or test command, with arguments as an array, a timeout and a Stop button.
+
+## 2. What is already there
+- The scanner finds each project's build folders (`artifacts`), such as `node_modules`, `dist`, `bin` and `obj`, from the stack providers.
+- The activity status: Active, Recent, Dormant and Stale, from the last commit or file change ([Phase 2](SPEC-phase-2.md)).
+- The git summary: uncommitted changes, commits that aren't pushed, and whether there's a remote.
+- Trusting a repository, for git hooks ([Phase 4](SPEC-phase-4.md)).
+
+## 3. Milestones
+| M | Contents |
+|---|---|
+| M34 | This spec, ADR-0014 and ADR-0015. Measuring the disk size of projects and their build folders, and the new Health page (§4) |
+| M35 | Cleaning up build folders: filters, a preview, and moving them to the trash |
+| M36 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk |
+| M37 | Archiving: mark as archived, move to an archive folder, or zip and move |
+| M38 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
+| M39 | Build and test records, only on click in trusted projects (ADR-0015) |
+| Last | Final Phase 7 check (§6) |
+
+## 4. Disk sizes (M34)
+- **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
+- **Measuring starts with a click,** for all projects or one, and can be cancelled. Rust walks each project's folder on a background thread and reports progress (`health://progress`). Sizes are file sizes in bytes, not the space that the disk allocates. A folder that can't be read is skipped and counted, so the result says it's incomplete.
+- **Rust gets only project paths** and the relative paths of their build folders. Each one is checked (§1.1). A build folder that isn't inside its project, or isn't a folder, is refused.
+- **Links aren't followed** (§1.2). A walk stops after 2,000,000 entries and says so.
+- **Results are stored** in SQLite (`project_sizes`), with when they were measured, so the page opens without measuring again. "Reset all data" deletes them. A size older than a project's last scan or activity is shown as old.
+- **The table** has the project, its size, its build folders together (each one on hover), when it was measured, and "Old" or "Incomplete" with the reason. Each row can be measured alone. While measuring, the header says which project of how many, and Cancel stops it. A project that was only partly measured when it was cancelled isn't stored. Projects that couldn't be measured are listed with the reason, and the others are still measured.
+- **The sizes are deleted with their project,** and with its scan root when its projects are removed.
+- **Nothing is changed or deleted in M34.**
+
+## 5. Later milestones
+Completed at the start of each one.
+
+## 6. Acceptance criteria
+1. Every rule in §1 has tests that try to break it, on Windows and macOS.
+2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
+3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.
+4. Phase 5's stack builder and everything before it still work, with the same results.
+5. The new screens are fully usable by keyboard, axe finds no AA problems in either theme, and they work in a 960×600 window.
+6. Lint, typecheck and all tests pass in CI on Windows and macOS, and locally before each PR. No test in CI needs the network.

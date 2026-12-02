@@ -2,11 +2,11 @@
 
 DevLab is a Tauri 2 desktop app (React 19 + TypeScript frontend, a small Rust system layer) for managing local development projects. Read these before writing code:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layout, data model, IPC, security.
-- [docs/SPEC-phase-5.md](docs/SPEC-phase-5.md): what is being built now. [Phase 1](docs/SPEC-phase-1.md), [Phase 2](docs/SPEC-phase-2.md), [Phase 3](docs/SPEC-phase-3.md) and [Phase 4](docs/SPEC-phase-4.md): what is already built.
+- [docs/SPEC-phase-7.md](docs/SPEC-phase-7.md): what is being built now. [Phase 1](docs/SPEC-phase-1.md) to [Phase 5](docs/SPEC-phase-5.md): what is already built.
 - [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): before any UI work.
 
 ## Current phase
-**Phase 5: stack builder.** Don't build features from later phases unless asked. If a task seems to need one, stop and ask.
+**Phase 7: health and triage.** Phase 6 (GitHub) is on hold. Don't build features from later phases unless asked. If a task seems to need one, stop and ask.
 
 ## Commands
 ```bash

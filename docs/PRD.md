@@ -108,7 +108,9 @@ A visual way to choose the stack of a new project. It replaces the template list
 
 Not at first: payments and hosted services, except Clerk with placeholders for its keys (they need accounts and secret keys), Cloudflare Workers, and Convex.
 
-## Phase 6 — GitHub and library sync (post-v1)
+## Phase 6 — GitHub and library sync (post-v1, on hold)
+On hold since 2026-12-02, at the user's request. Phase 7 comes first.
+
 - GitHub sign-in with the device flow; token stored in the OS keychain. No token is pasted into DevLab.
 - PR list for each project (open, merged, closed): title, author, status, checks, review state, links.
 - Create a GitHub repo for a new or existing local project and push it.
@@ -116,6 +118,8 @@ Not at first: payments and hosted services, except Clerk with placeholders for i
 - Convert between rule formats: one rule rendered as CLAUDE.md, AGENTS.md, Cursor `.mdc` or Copilot instructions.
 
 ## Phase 7 — Health and triage (post-v1)
+Detailed spec: [SPEC-phase-7.md](SPEC-phase-7.md). Dependency checks only run on click, after a confirmation ([ADR-0014](decisions/0014-registry-checks.md)). Build and test commands only run on click, in trusted projects ([ADR-0015](decisions/0015-running-project-commands.md)).
+
 - Real disk sizes of projects and build folders; total space that can be reclaimed.
 - Bulk cleanup of build folders (moved to the trash), with preview and filters (e.g. "stale for more than 90 days").
 - Dependency health: outdated and vulnerable packages (`npm outdated/audit`, `dotnet list package --outdated --vulnerable`, `cargo` equivalents when installed); end-of-life runtime warnings.
@@ -135,7 +139,7 @@ Script runner with logs and port detection · analytics (activity heatmap, stack
 | Startup | Cold start to an interactive dashboard in under 2 s (cached data first, then refresh in the background) |
 | Size | Installer under 20 MB |
 | Safety | No permanent deletes from the UI; all file-system access limited to user-added roots; confirmation for every destructive action |
-| Privacy | No telemetry in v1. Network calls by DevLab itself only to GitHub (Phase 6), and by git to the remotes of the user's projects and library. Creating a project can download its tool, after a native question |
+| Privacy | No telemetry in v1. Network calls by DevLab itself only to GitHub (Phase 6), and by git to the remotes of the user's projects and library. Creating a project can download its tool, after a native question. A dependency check asks a package registry, only on click after a confirmation (ADR-0014) |
 | Accessibility | Full keyboard navigation; visible focus; WCAG AA contrast in both themes |
 | Reliability | Git and CLI commands have timeouts and can be cancelled, and never hang waiting for a password prompt |
 
