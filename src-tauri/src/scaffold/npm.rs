@@ -102,6 +102,17 @@ pub static CREATE_TAURI_APP: Package = package!(
     &[(20, 0, 0)]
 );
 
+/// electron-vite's starter. It only copies files: it never runs a program or installs
+/// anything (M32). Electron Forge's `create-electron-app` always installs packages, with
+/// their install scripts.
+pub static CREATE_ELECTRON: Package = package!(
+    "@quick-start/create-electron",
+    "1.0.31",
+    "create-electron",
+    Some("index.js"),
+    &[(20, 0, 0)]
+);
+
 /// What Expo SDK 58 and its React Native need. npm alone could work with older ones.
 const EXPO_NODE: &[(u64, u64, u64)] = &[(22, 13, 0), (24, 3, 0), (26, 0, 0)];
 

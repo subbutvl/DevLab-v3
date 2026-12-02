@@ -4,9 +4,11 @@
 use super::basics::{self, Basic};
 use super::code_tools::{CodeTool, Web};
 use super::edits::{Edit, NewFile};
+use super::electron;
 use super::expo;
 use super::npm::{
-    Package, ANGULAR_CLI, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE, EXPO_BLANK, EXPO_DEFAULT,
+    Package, ANGULAR_CLI, CREATE_ELECTRON, CREATE_NEXT_APP, CREATE_TAURI_APP, CREATE_VITE,
+    EXPO_BLANK, EXPO_DEFAULT,
 };
 use super::package_managers::{PackageManager, Project};
 use super::styles::{self, Style, STYLES};
@@ -38,6 +40,8 @@ enum Kind {
     Next,
     Angular,
     Tauri,
+    /// electron-vite's starter, with React.
+    Electron,
     ExpoDefault,
     ExpoBlank,
 }
@@ -57,6 +61,10 @@ const EXPO_BASICS: &[Basic] = &[Basic::Editorconfig];
 const EXPO_BLANK_BASICS: &[Basic] = &[Basic::Readme, Basic::Editorconfig];
 /// The Angular CLI also creates an `.editorconfig`.
 const ANGULAR_BASICS: &[Basic] = &[Basic::License];
+/// electron-vite's starter also creates an `.editorconfig`, and writes a README.
+const ELECTRON_BASICS: &[Basic] = &[Basic::License];
+/// The MAUI template has a `.gitignore`.
+const MAUI_BASICS: &[Basic] = &[Basic::Readme, Basic::Editorconfig, Basic::License];
 
 const fn dotnet(
     id: &'static str,
@@ -158,6 +166,16 @@ pub const TEMPLATES: &[Template] = &[
         basics: NPM_BASICS,
         kind: Kind::Tauri,
     },
+    Template {
+        id: "electron-react",
+        group: "Desktop",
+        icon: "electron",
+        label: "Electron with React",
+        description: "A desktop app with Vite and TypeScript",
+        styles: &[],
+        basics: ELECTRON_BASICS,
+        kind: Kind::Electron,
+    },
     expo_app(
         "expo",
         "Expo",
@@ -184,6 +202,15 @@ pub const TEMPLATES: &[Template] = &[
         "A web app in C#, with a few sample pages",
         "blazor",
     ),
+    Template {
+        basics: MAUI_BASICS,
+        ..dotnet(
+            "dotnet-maui",
+            ".NET MAUI app",
+            "An app for Android, iOS, macOS and Windows, in C#",
+            "maui",
+        )
+    },
     dotnet(
         "dotnet-console",
         ".NET console app",
@@ -244,6 +271,9 @@ impl Template {
             Kind::Vite("svelte-ts") => Some(Web::Svelte),
             Kind::Angular => Some(Web::Angular),
             Kind::Next => Some(Web::Next),
+            Kind::Tauri => Some(Web::Tauri),
+            Kind::ExpoDefault => Some(Web::Expo),
+            Kind::ExpoBlank => Some(Web::ExpoBlank),
             _ => None,
         }
     }
@@ -305,6 +335,7 @@ impl Choice {
             Kind::Next => Some(&CREATE_NEXT_APP),
             Kind::Angular => Some(&ANGULAR_CLI),
             Kind::Tauri => Some(&CREATE_TAURI_APP),
+            Kind::Electron => Some(&CREATE_ELECTRON),
             Kind::ExpoDefault => Some(&EXPO_DEFAULT),
             Kind::ExpoBlank => Some(&EXPO_BLANK),
         }
@@ -314,6 +345,7 @@ impl Choice {
     pub fn check_name(&self, name: &str) -> AppResult<()> {
         match self.template.kind {
             Kind::ExpoDefault | Kind::ExpoBlank => expo::check_name(name),
+            Kind::Electron => electron::check_name(name),
             _ => Ok(()),
         }
     }
@@ -395,6 +427,9 @@ impl Choice {
                 &identifier,
                 "--yes",
             ],
+            // Without `--skip`, it asks questions. With it, it would empty a folder that
+            // exists, but the tool works in a new, empty one.
+            Kind::Electron => vec![name, "--template", "react-ts", "--skip"],
             // Nothing runs. DevLab copies the template.
             Kind::ExpoDefault | Kind::ExpoBlank => Vec::new(),
         };
@@ -408,8 +443,10 @@ impl Choice {
 
     /// The text of the `.gitignore`, if DevLab can add one.
     pub fn gitignore(&self) -> &'static str {
+        // The MAUI template has its own.
+        let offered = self.template.basics.contains(&Basic::Gitignore);
         match self.template.kind {
-            Kind::Dotnet(_) => basics::DOTNET_GITIGNORE,
+            Kind::Dotnet(_) if offered => basics::DOTNET_GITIGNORE,
             _ => "",
         }
     }

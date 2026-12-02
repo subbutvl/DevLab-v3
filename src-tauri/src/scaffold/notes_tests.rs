@@ -16,6 +16,12 @@ fn a_note_is_shown_if_all_its_choices_are_chosen() {
     assert_eq!(titles(&["yarn", "expo"]), [types, yarn]);
     assert_eq!(titles(&["nextjs", "tailwind", "yarn"]), [internet, yarn]);
     assert!(titles(&["expo-blank"]).is_empty());
+    assert_eq!(titles(&["dotnet-maui"]), ["Needs the .NET MAUI workload"]);
+    assert_eq!(
+        titles(&["electron-react"]),
+        ["Installing downloads Electron"]
+    );
+    assert!(titles(&["dotnet-console"]).is_empty());
     assert!(titles(&["react", "pnpm"]).is_empty());
     assert!(titles(&[]).is_empty());
 }

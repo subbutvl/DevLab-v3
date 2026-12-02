@@ -295,7 +295,7 @@ fn the_template_keeps_its_own_accent() {
 }
 
 #[test]
-fn only_react_with_its_own_css_framework() {
+fn only_react_and_tauri_with_their_own_css_framework() {
     for ui in ALL {
         let react = find("react", Some(ui.style())).unwrap();
         assert!(react.with_ui(Some(ui)).is_ok(), "{ui:?}");
@@ -309,12 +309,16 @@ fn only_react_with_its_own_css_framework() {
         for (other, style) in [
             ("vue", ui.style()),
             ("nextjs", ui.style()),
-            ("tauri-react", ""),
+            ("expo", ""),
+            ("electron-react", ""),
         ] {
             let style = (!style.is_empty()).then_some(style);
             let choice = find(other, style).unwrap();
             assert!(choice.with_ui(Some(ui)).is_err(), "{ui:?} {other}");
         }
+        // Tauri has no choice of CSS framework, so not shadcn/ui.
+        let tauri = find("tauri-react", None).unwrap().with_ui(Some(ui));
+        assert_eq!(tauri.is_ok(), ui != UiLibrary::Shadcn, "{ui:?}");
     }
     assert!(find("vue", Some(styles::NONE))
         .unwrap()
@@ -352,4 +356,74 @@ fn the_edits_come_in_order() {
         css < ui && ui < tools && tools < manager,
         "{css} {ui} {tools} {manager}"
     );
+}
+
+/// Tauri's `main.tsx` from `create-tauri-app`, which ends its lines with `\r\n` on Windows.
+const TAURI_MAIN: &str = r#"import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
+"#;
+
+#[test]
+fn tauri_gets_the_same_providers() {
+    for (ui, open, import, package) in [
+        (
+            UiLibrary::MaterialUi,
+            "<ThemeProvider theme={theme}>",
+            "@mui/material/styles",
+            "@mui/material",
+        ),
+        (
+            UiLibrary::ChakraUi,
+            "<ChakraProvider value={system}>",
+            "@chakra-ui/react",
+            "@chakra-ui/react",
+        ),
+        (
+            UiLibrary::Mantine,
+            "<MantineProvider defaultColorScheme=\"auto\">",
+            "@mantine/core",
+            "@mantine/core",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("src/main.tsx");
+        fs::create_dir_all(main.parent().unwrap()).unwrap();
+        fs::write(&main, TAURI_MAIN.replace('\n', "\r\n")).unwrap();
+        fs::write(dir.path().join("package.json"), PACKAGE_JSON).unwrap();
+        let choice = find("tauri-react", None)
+            .unwrap()
+            .with_ui(Some(ui))
+            .unwrap();
+        apply(dir.path(), choice.edits(), &choice.new_files(), "my-app").unwrap();
+        let text = read(dir.path(), "src/main.tsx");
+        assert!(
+            text.contains(&format!("    {open}\n      <App />\n")),
+            "{text}"
+        );
+        // In the template's style. Mantine's CSS comes before the app, which imports App.css.
+        if ui == UiLibrary::Mantine {
+            let css = text.find("import \"@mantine/core/styles.css\";").unwrap();
+            assert!(
+                css < text.find("import App from \"./App\";").unwrap(),
+                "{text}"
+            );
+        }
+        let library = text.find(&format!("from \"{import}\";")).unwrap();
+        assert!(
+            library < text.find("import App from \"./App\";").unwrap(),
+            "{text}"
+        );
+        assert!(
+            !text.contains("from '") && !text.contains("import '"),
+            "{text}"
+        );
+        assert!(json(dir.path(), "package.json")["dependencies"][package].is_string());
+    }
 }

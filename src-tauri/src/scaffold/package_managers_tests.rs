@@ -148,3 +148,21 @@ fn prettier_leaves_the_lockfile_alone() {
         }
     }
 }
+
+/// Tauri's also leaves out its build output, with every package manager (M32).
+#[test]
+fn prettier_leaves_tauri_s_build_output_alone() {
+    for (manager, lockfile) in [
+        (None, "package-lock.json"),
+        (Some(PackageManager::Pnpm), "pnpm-lock.yaml"),
+        (Some(PackageManager::Yarn), "package-lock.json"),
+    ] {
+        let choice = find("tauri-react", None).unwrap();
+        let choice = choice.with_tools(vec![CodeTool::Prettier]).unwrap();
+        let choice = choice.with_manager(manager).unwrap();
+        let ignore = choice.new_files()[0];
+        assert_eq!(ignore.file, ".prettierignore");
+        let wanted = format!("{lockfile}\nsrc-tauri/target\nsrc-tauri/gen\n");
+        assert_eq!(ignore.text, wanted, "{manager:?}");
+    }
+}

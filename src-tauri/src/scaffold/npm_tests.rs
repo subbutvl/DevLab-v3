@@ -1,8 +1,9 @@
 use super::*;
 use serde_json::Value;
 
-const ALL: [&Package; 6] = [
+const ALL: [&Package; 7] = [
     &CREATE_VITE,
+    &CREATE_ELECTRON,
     &CREATE_NEXT_APP,
     &ANGULAR_CLI,
     &CREATE_TAURI_APP,
