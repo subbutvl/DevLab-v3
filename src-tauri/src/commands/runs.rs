@@ -2,7 +2,7 @@
 //! and runs nothing. `run_start` needs a trusted repository, checks the plan again, and
 //! streams the output (`run://output`). `health_cancel` stops it with everything it started.
 
-use super::git_changes::trusted_repo;
+use super::git::has_git;
 use super::health::MeasureRegistry;
 use super::project_dir;
 use crate::deps::stack_dir;
@@ -10,9 +10,10 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::library::LibraryStore;
 use crate::runs::{self, Finished, Kind, Plan, RunGuard, Tool};
 use crate::security::roots::RootsStore;
+use crate::security::trusted::TrustedRepos;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const OUTPUT_EVENT: &str = "run://output";
 
@@ -42,6 +43,31 @@ fn prepare(roots: &RootsStore, request: &RunRequest) -> AppResult<(Tool, PathBuf
     Ok((tool, dir, plan))
 }
 
+/// Everything `run_start` checks before anything runs: an allowed project that is a trusted
+/// git repository itself, a stack folder inside it, and the same plan that was confirmed.
+fn checked(
+    trusted: &TrustedRepos,
+    allowed: &[PathBuf],
+    request: &RunRequest,
+    confirmed: &Plan,
+) -> AppResult<(Tool, PathBuf, Plan)> {
+    let tool = Tool::parse(&request.tool)?;
+    let project = project_dir(&request.path, allowed)?;
+    if !has_git(&project) {
+        return Err(AppError::not_found("This project isn't a git repository."));
+    }
+    trusted.check(&project)?;
+    let dir = stack_dir(&project, &request.root)?;
+    let plan = runs::plan(tool, request.kind, &dir)?;
+    if &plan != confirmed {
+        return Err(AppError::new(
+            ErrorCode::Conflict,
+            "What would run changed since you confirmed it. Look at it again.",
+        ));
+    }
+    Ok((tool, dir, plan))
+}
+
 /// What would run, for the confirmation. Needs no trust: nothing runs.
 #[tauri::command]
 pub fn run_plan(roots: State<'_, RootsStore>, request: RunRequest) -> AppResult<Plan> {
@@ -60,14 +86,12 @@ pub async fn run_start(
     request: RunRequest,
     confirmed: Plan,
 ) -> AppResult<Finished> {
-    trusted_repo(&app, &request.path)?;
-    let (tool, dir, plan) = prepare(&roots, &request)?;
-    if plan != confirmed {
-        return Err(AppError::new(
-            ErrorCode::Conflict,
-            "What would run changed since you confirmed it. Look at it again.",
-        ));
-    }
+    let (tool, dir, plan) = checked(
+        &app.state::<TrustedRepos>(),
+        &roots.allowed_paths()?,
+        &request,
+        &confirmed,
+    )?;
     let guard = RunGuard::take()?;
     let mut forbidden = roots.allowed_paths()?;
     forbidden.extend(library.saved());
@@ -95,3 +119,6 @@ pub async fn run_start(
     drop(guard);
     result
 }
+
+#[cfg(test)]
+mod tests;
