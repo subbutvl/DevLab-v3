@@ -64,14 +64,24 @@ describe("archiving projects", () => {
 
     const three = await byName("three");
     await archiveProject(db, three, { kind: "zipped", zipPath: "/archive-root/three.zip" }, NOW);
+    // Its folder went to the trash.
     expect(await byName("three")).toMatchObject({
       path: "/r/three",
+      missing: true,
       archive: { kind: "zipped", zipPath: "/archive-root/three.zip" },
     });
 
     await unarchiveProject(db, two.id);
     // The folder stays where it went.
-    expect(await byName("two")).toMatchObject({ path: "/archive-root/old/two", archive: null });
+    expect(await byName("two")).toMatchObject({
+      path: "/archive-root/old/two",
+      archive: null,
+      missing: false,
+    });
+
+    // The zip stays a zip, so the folder is still gone.
+    await unarchiveProject(db, three.id);
+    expect(await byName("three")).toMatchObject({ path: "/r/three", archive: null, missing: true });
   });
 
   it("changes nothing if the project moved or was removed meanwhile", async () => {

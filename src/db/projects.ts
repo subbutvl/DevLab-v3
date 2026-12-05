@@ -308,16 +308,26 @@ export async function archiveProject(
              path = $2, root_id = $3, missing = 0 WHERE id = $4 AND path = $5`,
           [now, record.newPath, record.rootId, id, path],
         )
-      : db.execute(
-          `UPDATE projects SET archived_at = $1, archive_kind = $2, archive_path = $3
-             WHERE id = $4 AND path = $5`,
-          [now, record.kind, record.kind === "zipped" ? record.zipPath : null, id, path],
-        );
+      : record.kind === "zipped"
+        ? // The folder went to the trash, so it's missing; Triage shows it as archived first.
+          db.execute(
+            `UPDATE projects SET archived_at = $1, archive_kind = 'zipped', archive_path = $2,
+               missing = 1 WHERE id = $3 AND path = $4`,
+            [now, record.zipPath, id, path],
+          )
+        : db.execute(
+            `UPDATE projects SET archived_at = $1, archive_kind = 'marked', archive_path = NULL
+               WHERE id = $2 AND path = $3`,
+            [now, id, path],
+          );
   const { rowsAffected } = await query;
   if (rowsAffected === 0) throw new Error("This project was removed or moved meanwhile.");
 }
 
-/** Only clears the mark: a moved folder stays where it is, and a zip stays a zip. */
+/**
+ * Only clears the mark: a moved folder stays where it is, and a zip stays a zip. A zipped
+ * project stays missing until a refresh finds its folder again, after it was unzipped.
+ */
 export async function unarchiveProject(db: SqlClient, id: string): Promise<void> {
   await db.execute(
     "UPDATE projects SET archived_at = NULL, archive_kind = NULL, archive_path = NULL WHERE id = $1",
