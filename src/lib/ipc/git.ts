@@ -13,6 +13,8 @@ const gitSummarySchema = z
     remoteUrl: z.string().nullable(),
     ahead: z.number().int(),
     behind: z.number().int(),
+    unpushedCount: z.number().int().nullable(),
+    stashCount: z.number().int(),
     newestChangeMs: z.number().nullable(),
   })
   .transform(({ lastCommitMs, newestChangeMs, ...rest }) => {

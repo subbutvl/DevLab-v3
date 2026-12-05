@@ -65,6 +65,7 @@ pub struct Status {
     /// Tracked files with changes, including conflicts.
     pub dirty: u32,
     pub untracked: u32,
+    pub stashes: u32,
     /// Changed and untracked paths, relative to the repository; folders end with `/`.
     pub changed_paths: Vec<String>,
 }
@@ -81,7 +82,13 @@ pub struct RepoInfo {
     pub last_commit: Option<Commit>,
     /// The `origin` URL without credentials.
     pub remote_url: Option<String>,
+    /// Commits on a local branch or HEAD that no remote-tracking branch has, up to
+    /// `MAX_UNPUSHED`. None if git couldn't count them.
+    pub unpushed: Option<u32>,
 }
+
+/// Counting stops here; more is shown as "1000 or more".
+pub const MAX_UNPUSHED: u32 = 1000;
 
 struct Output {
     /// None if git was stopped by a signal.
@@ -236,6 +243,7 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
             "--porcelain=v2",
             "--branch",
             "--ahead-behind",
+            "--show-stash",
             "--untracked-files=normal",
             // "dirty" would run `git status` inside each submodule, with its own config.
             "--ignore-submodules=dirty",
@@ -249,10 +257,23 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
             "--encoding=UTF-8",
             "--format=%ct%x1f%s",
         ];
-        let (status, log, remote) = tokio::try_join!(
+        let max = format!("--max-count={MAX_UNPUSHED}");
+        // Only commits that exist nowhere else: on no remote-tracking branch, as far as this
+        // repository knows from its last fetch.
+        let unpushed_args = [
+            "rev-list",
+            "--count",
+            max.as_str(),
+            "HEAD",
+            "--branches",
+            "--not",
+            "--remotes",
+        ];
+        let (status, log, remote, unpushed) = tokio::try_join!(
             run_in(repo, &status_args, &filters),
             run_in(repo, &log_args, &[]),
             run_in(repo, &["remote", "get-url", "origin"], &[]),
+            run_in(repo, &unpushed_args, &[]),
         )?;
 
         let status = parse_status(&status.ok()?);
@@ -262,9 +283,19 @@ pub async fn repo_info(repo: &Path, limit: Duration) -> AppResult<RepoInfo> {
         } else {
             None
         };
+        // `HEAD` doesn't resolve when there are no commits yet.
+        let unpushed = if status.has_commits {
+            unpushed
+                .ok()
+                .ok()
+                .and_then(|count| String::from_utf8_lossy(&count).trim().parse().ok())
+        } else {
+            Some(0)
+        };
         Ok(RepoInfo {
             status,
             last_commit,
+            unpushed,
             // Fails when there is no remote called "origin".
             remote_url: remote
                 .ok()
@@ -460,6 +491,7 @@ fn parse_header(header: &str, status: &mut Status) {
         Some(("branch.oid", "(initial)")) => status.has_commits = false,
         Some(("branch.head", "(detached)")) => status.detached = true,
         Some(("branch.head", name)) => status.branch = Some(name.to_string()),
+        Some(("stash", count)) => status.stashes = count.parse().unwrap_or(0),
         Some(("branch.ab", counts)) => {
             for count in counts.split(' ') {
                 if let Some(ahead) = count.strip_prefix('+') {

@@ -70,6 +70,13 @@ export interface GitSummary {
   remoteUrl: string | null;
   ahead: number;
   behind: number;
+  /**
+   * Commits on a local branch or HEAD that no remote has, up to 1000. Null if git couldn't
+   * count them, or the summary is from before DevLab read them (SPEC-phase-7.md §7).
+   */
+  unpushedCount: number | null;
+  /** Null if the summary is from before DevLab read it. */
+  stashCount: number | null;
 }
 
 /** Git and activity of a project when it was last read. */

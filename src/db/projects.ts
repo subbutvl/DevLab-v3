@@ -40,6 +40,9 @@ const gitSchema = z.object({
   remoteUrl: z.string().nullable(),
   ahead: z.number(),
   behind: z.number(),
+  // Stored before M37 without these.
+  unpushedCount: z.number().nullable().catch(null),
+  stashCount: z.number().nullable().catch(null),
 }) satisfies z.ZodType<GitSummary>;
 
 const projectRowSchema = z.object({
