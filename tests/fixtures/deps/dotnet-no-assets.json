@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "parameters": "--outdated",
+  "problems": [
+    {
+      "project": "/work/dn2/dn.csproj",
+      "level": "error",
+      "text": "No assets file was found for `/work/dn2/dn.csproj`. Run restore before running this command."
+    }
+  ],
+  "sources": [
+    "https://api.nuget.org/v3/index.json",
+    "/sdk/NuGetPackages/"
+  ],
+  "projects": [
+    {
+      "path": "/work/dn2/dn.csproj"
+    }
+  ]
+}

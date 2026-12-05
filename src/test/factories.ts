@@ -13,6 +13,7 @@ export function makeStack(overrides: Partial<StackInfo> = {}): StackInfo {
     manifestDescription: null,
     version: null,
     targetFramework: null,
+    runtimeVersion: null,
     monorepo: false,
     scripts: {},
     dependencies: [],

@@ -19,6 +19,11 @@ const packageJsonSchema = z.object({
   scripts: stringRecord.optional().catch(undefined),
   dependencies: stringRecord.optional().catch(undefined),
   devDependencies: stringRecord.optional().catch(undefined),
+  /** The Node.js versions it runs on, such as ">=20". */
+  engines: z
+    .object({ node: z.string().optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
   /** Such as "pnpm@11.25.0". */
   packageManager: z.string().optional().catch(undefined),
   // npm/yarn/bun: an array of globs, or { packages: [...] }.

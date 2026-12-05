@@ -6,6 +6,7 @@ const TABLES = [
   "project_stacks",
   "project_tags",
   "project_sizes",
+  "dependency_checks",
   "projects",
   "scan_roots",
   "workspaces",
