@@ -44,6 +44,16 @@ impl CodeTool {
         }
     }
 
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Eslint => "eslint",
+            Self::Prettier => "prettier",
+            Self::Biome => "biome",
+            Self::Zod => "zod",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Eslint => "ESLint",

@@ -486,7 +486,20 @@ fn the_catalog_has_no_mistakes() {
 #[test]
 fn every_icon_exists() {
     let icons = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/stack-icons");
-    for icon in catalog().choices.iter().filter_map(|choice| choice.icon) {
+    // Every choice has one, and so do the options for "none" that name a tool.
+    for choice in &catalog().choices {
+        assert!(choice.icon.is_some(), "{} has no icon", choice.id);
+    }
+    let nones = catalog()
+        .categories
+        .iter()
+        .filter_map(|category| category.none.as_ref()?.icon);
+    for icon in catalog()
+        .choices
+        .iter()
+        .filter_map(|choice| choice.icon)
+        .chain(nones)
+    {
         for theme in ["light", "dark"] {
             assert!(
                 icons.join(format!("{icon}-{theme}.svg")).is_file(),

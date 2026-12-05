@@ -31,6 +31,14 @@ impl PackageManager {
         }
     }
 
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Pnpm => "pnpm",
+            Self::Yarn => "yarn",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Pnpm => "pnpm",

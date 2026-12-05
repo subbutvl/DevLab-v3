@@ -33,6 +33,16 @@ impl UiLibrary {
         }
     }
 
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::MaterialUi => "materialui",
+            Self::ChakraUi => "chakraui",
+            Self::Mantine => "mantine",
+            Self::Shadcn => "shadcn",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::MaterialUi => "Material UI",

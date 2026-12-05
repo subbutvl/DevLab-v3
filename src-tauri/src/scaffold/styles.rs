@@ -12,6 +12,8 @@ pub struct Style {
     pub id: &'static str,
     pub label: &'static str,
     pub description: &'static str,
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub icon: &'static str,
 }
 
 pub const STYLES: &[Style] = &[
@@ -19,16 +21,19 @@ pub const STYLES: &[Style] = &[
         id: NONE,
         label: "No CSS framework",
         description: "Only the template's own CSS",
+        icon: "css3",
     },
     Style {
         id: TAILWIND,
         label: "Tailwind CSS",
         description: "Styles with small classes in the markup",
+        icon: "tailwind",
     },
     Style {
         id: BOOTSTRAP,
         label: "Bootstrap",
         description: "Ready-made styles. Only its CSS, not its JavaScript",
+        icon: "bootstrap",
     },
 ];
 

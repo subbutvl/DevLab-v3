@@ -30,7 +30,17 @@ const catalogSchema = z.object({
       multiple: z.boolean(),
       required: z.boolean(),
       /** How to show that nothing is chosen. It isn't a choice, and is never sent. */
-      none: z.object({ label: z.string(), description: z.string() }).nullable(),
+      none: z
+        .object({
+          label: z.string(),
+          description: z.string(),
+          /** As a choice's icon. */
+          icon: z
+            .string()
+            .regex(/^[a-z0-9-]+$/)
+            .nullable(),
+        })
+        .nullable(),
     }),
   ),
   choices: z.array(
