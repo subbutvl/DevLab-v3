@@ -17,7 +17,7 @@ const MAX_LINE_CHARS: usize = 500;
 const MAX_LINES: usize = 2_000;
 
 /// Plain text: without control characters, colors, or characters that hide or reorder text.
-fn clean_line(bytes: &[u8]) -> String {
+pub(crate) fn clean_line(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut clean = String::new();
     let mut chars = text.chars().peekable();

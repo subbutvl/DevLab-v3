@@ -7,6 +7,7 @@ mod archive;
 mod cleanup;
 mod commands;
 mod context;
+mod deps;
 mod desktop;
 mod error;
 mod file_edits;
@@ -104,6 +105,7 @@ pub fn run() {
             commands::archive::archive_folder_choose,
             commands::archive::archive_check,
             commands::archive::archive_run,
+            commands::deps::deps_check,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
             commands::files::files_list,

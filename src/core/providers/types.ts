@@ -27,4 +27,68 @@ export interface StackProvider {
   iconFor(stack: StackInfo): string;
   /** Details for every stack of this kind in the project, or null if there are none. */
   detect(ctx: DetectContext): Promise<StackInfo[] | null>;
+  /** The runtimes the stack asks for, with when their support ends (SPEC-phase-7.md §9). */
+  runtimes(stack: StackInfo): RuntimeUse[];
+  /** How its packages are checked against a registry (ADR-0014), or why they can't be. */
+  dependencyCheck(stack: StackInfo): DependencyCheck | { unsupported: string };
+}
+
+export interface RuntimeUse {
+  /** Such as "Node.js 20". */
+  label: string;
+  /** The day support ends (ISO date), or null if DevLab doesn't know this version. */
+  supportEnds: string | null;
+}
+
+export type Severity = "low" | "moderate" | "high" | "critical" | "unknown";
+
+export interface OutdatedPackage {
+  name: string;
+  /** Null if it isn't installed. */
+  current: string | null;
+  /** The newest version that the project's range allows, if the tool says. */
+  wanted: string | null;
+  latest: string;
+  /** Null if the tool doesn't say. */
+  dev: boolean | null;
+  /** The latest is a new major version. */
+  major: boolean;
+}
+
+export interface Advisory {
+  title: string;
+  url: string | null;
+}
+
+export interface VulnerablePackage {
+  name: string;
+  version: string | null;
+  severity: Severity;
+  /** Whether the project names it itself. Null if the tool doesn't say. */
+  direct: boolean | null;
+  advisories: Advisory[];
+}
+
+export type DependencyReport =
+  | { ok: true; outdated: OutdatedPackage[]; vulnerable: VulnerablePackage[] }
+  | { ok: false; message: string; detail: string | null };
+
+/** What one command wrote, from Rust. */
+export interface ToolOutput {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** A check that Rust runs: two commands, for outdated and for vulnerable packages. */
+export interface DependencyCheck {
+  /** Sent to Rust, which has the commands for it. */
+  tool: string;
+  /** The program, for the confirmation. */
+  program: string;
+  /** Exactly what runs, for the confirmation. */
+  commands: readonly [string, string];
+  /** The registry it asks, for the confirmation. */
+  registry: string;
+  read(outdated: ToolOutput, vulnerable: ToolOutput): DependencyReport;
 }

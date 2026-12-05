@@ -5,6 +5,7 @@ import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
 import { createMockArchive } from "./mockArchive";
+import { createMockDeps } from "./mockDeps";
 import { createMockHealth } from "./mockHealth";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
@@ -60,7 +61,8 @@ Never open [this](javascript:alert(1)).
 export const add = (a: number, b: number): number => a + b; // "text"
 \`\`\`
 `,
-  "/mock/projects/api/Api.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web" />',
+  "/mock/projects/api/Api.csproj":
+    '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net6.0</TargetFramework></PropertyGroup></Project>',
 };
 
 const HOUR = 3_600_000;
@@ -188,6 +190,7 @@ export function installMockIpc(): void {
   const library = createMockLibrary();
   const health = createMockHealth();
   const archive = createMockArchive();
+  const deps = createMockDeps();
   const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
@@ -423,7 +426,11 @@ export function installMockIpc(): void {
         case "health_measure":
           return health.measure(args);
         case "health_cancel":
-          return health.cancel(args) || archive.cancel(str(args, "measureId"));
+          return (
+            health.cancel(args) ||
+            archive.cancel(str(args, "measureId")) ||
+            deps.cancel(str(args, "measureId"))
+          );
         case "health_clean_check":
           return health.check(args);
         case "health_clean":
@@ -436,6 +443,8 @@ export function installMockIpc(): void {
           return archive.check(args);
         case "archive_run":
           return archive.run(args);
+        case "deps_check":
+          return deps.check(args);
 
         case "scaffold_catalog":
           return scaffold.catalog();
