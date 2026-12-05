@@ -82,7 +82,11 @@ export function createProjectColumns({
                 <Pin role="img" aria-label="Pinned" className="size-3 shrink-0" />
               ) : null}
               {project.isNew ? <FlagBadge label="New" tone="info" /> : null}
-              {project.missing ? <FlagBadge label="Missing" tone="warning" /> : null}
+              {project.archive ? (
+                <FlagBadge label="Archived" tone="neutral" />
+              ) : project.missing ? (
+                <FlagBadge label="Missing" tone="warning" />
+              ) : null}
             </div>
             {detail ? (
               <div

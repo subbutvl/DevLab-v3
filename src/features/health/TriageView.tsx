@@ -1,15 +1,20 @@
+import { useState } from "react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { statusFor } from "@/core/activity/status";
 import { nextSort } from "@/core/health/sorting";
 import {
   triage,
   viewTriageRows,
+  type TriageRow,
   type TriageSort,
   type TriageView as View,
 } from "@/core/health/triage";
 import type { Project } from "@/core/types";
 import { useActivitySettings } from "@/features/activity";
 import { useNow } from "@/lib/hooks/useNow";
+import { ArchiveDialog } from "./ArchiveDialog";
+import { useArchive } from "./archiveQueries";
 import { TriageSummary } from "./TriageSummary";
 import { TriageTable } from "./TriageTable";
 
@@ -33,6 +38,9 @@ export function TriageView({ projects, view, onViewChange }: TriageViewProps) {
     statusFor(project.lastActivityAt, settings.thresholds, now),
   );
   const shown = viewTriageRows(rows, view);
+  const archive = useArchive();
+  const [archiving, setArchiving] = useState<TriageRow<Project> | null>(null);
+  const busy = archive.run.isPending || archive.unarchive.isPending;
 
   return (
     <>
@@ -82,9 +90,33 @@ export function TriageView({ projects, view, onViewChange }: TriageViewProps) {
             onSort={(sort) => {
               onViewChange({ ...view, ...nextSort(view, sort, startsDescending) });
             }}
+            busy={busy}
+            onArchive={setArchiving}
+            onUnarchive={(project) => {
+              archive.unarchive.mutate(project, {
+                onSuccess: () => {
+                  toast.success(`Unarchived ${project.name}`, {
+                    description:
+                      project.archive?.kind === "zipped"
+                        ? "Its zip stays a zip. Unzip it by hand to work on it."
+                        : undefined,
+                  });
+                },
+              });
+            }}
           />
         )}
       </div>
+      {archiving ? (
+        <ArchiveDialog
+          project={archiving.project}
+          bucket={archiving.bucket}
+          archive={archive}
+          onClose={() => {
+            setArchiving(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }

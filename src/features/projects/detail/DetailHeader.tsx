@@ -64,7 +64,11 @@ export function DetailHeader({ project, status, refreshing, actions }: DetailHea
       >
         {project.name}
       </h1>
-      {project.missing ? <FlagBadge label="Missing" tone="warning" /> : null}
+      {project.archive ? (
+        <FlagBadge label="Archived" tone="neutral" />
+      ) : project.missing ? (
+        <FlagBadge label="Missing" tone="warning" />
+      ) : null}
       {status ? (
         <span className="shrink-0 text-small">
           <StatusBadge status={status} />

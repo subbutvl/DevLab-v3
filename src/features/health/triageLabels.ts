@@ -7,6 +7,7 @@ export const BUCKET_LABELS: Record<Bucket, string> = {
   "safe-to-archive": "Safe to archive",
   dormant: "Dormant",
   active: "Active",
+  archived: "Archived",
 };
 
 export const BUCKET_HINTS: Record<Bucket, string> = {
@@ -14,14 +15,16 @@ export const BUCKET_HINTS: Record<Bucket, string> = {
   "safe-to-archive": "Stale, and everything is committed and pushed to a remote.",
   dormant: "Not worked on lately, with nothing that exists only here.",
   active: "Worked on lately.",
+  archived: "Archived by you. Not in the other buckets.",
 };
 
 /** Full class names, so Tailwind can find them (DESIGN-SYSTEM.md → Semantic colors). */
 export const BUCKET_DOTS: Record<Bucket, string> = {
   "at-risk": "bg-rose-500",
-  "safe-to-archive": "bg-muted-foreground",
+  "safe-to-archive": "bg-sky-500",
   dormant: "bg-amber-500",
   active: "bg-emerald-500",
+  archived: "bg-muted-foreground",
 };
 
 /** A finding as a short phrase, with its count where git gave one. */

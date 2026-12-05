@@ -4,7 +4,7 @@ import { matchesQuery } from "./sizes";
 
 /** Health buckets, findings and score (SPEC-phase-7.md §7). Nothing here changes a project. */
 
-export const BUCKETS = ["at-risk", "safe-to-archive", "dormant", "active"] as const;
+export const BUCKETS = ["at-risk", "safe-to-archive", "dormant", "active", "archived"] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
 /** What could be lost if the folder were gone, from the worst. */
@@ -30,14 +30,15 @@ export const FINDING_WEIGHTS: Record<Finding, number> = {
 
 export type TriageProject = Pick<
   Project,
-  "id" | "name" | "path" | "missing" | "hasGit" | "git" | "lastActivityAt"
+  "id" | "name" | "path" | "missing" | "hasGit" | "git" | "lastActivityAt" | "archive"
 >;
 
 export interface TriageRow<P extends TriageProject> {
   project: P;
   bucket: Bucket;
   findings: Finding[];
-  score: number;
+  /** Null for an archived project: its folder may be gone (SPEC-phase-7.md §8). */
+  score: number | null;
   /** Null when the activity isn't known yet. */
   status: ProjectStatus | null;
 }
@@ -74,7 +75,10 @@ export interface Triage<P extends TriageProject> {
   missing: number;
 }
 
-/** Every project that isn't missing, with its bucket. Missing ones are only counted. */
+/**
+ * Every project that isn't missing, with its bucket. Missing ones are only counted, unless
+ * they were archived: a zipped project's folder is gone on purpose.
+ */
 export function triage<P extends TriageProject>(
   projects: readonly P[],
   statusOf: (project: P) => ProjectStatus | null,
@@ -84,10 +88,16 @@ export function triage<P extends TriageProject>(
     "safe-to-archive": 0,
     dormant: 0,
     active: 0,
+    archived: 0,
   };
   const rows: TriageRow<P>[] = [];
   let missing = 0;
   for (const project of projects) {
+    if (project.archive !== null) {
+      counts.archived += 1;
+      rows.push({ project, bucket: "archived", findings: [], score: null, status: null });
+      continue;
+    }
     if (project.missing) {
       missing += 1;
       continue;
@@ -128,7 +138,8 @@ export function viewTriageRows<P extends TriageProject>(
   const compare = (a: TriageRow<P>, b: TriageRow<P>): number => {
     switch (view.sort) {
       case "score":
-        return a.score - b.score;
+        // Rows without a score are put last below.
+        return (a.score ?? 0) - (b.score ?? 0);
       case "bucket":
         return BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket);
       case "activity":
@@ -139,6 +150,9 @@ export function viewTriageRows<P extends TriageProject>(
     }
   };
   const direction = view.descending ? -1 : 1;
+  // Without a score last, both ways.
+  const unscored = (a: TriageRow<P>, b: TriageRow<P>) =>
+    view.sort === "score" ? Number(a.score === null) - Number(b.score === null) : 0;
   return rows
     .filter(
       (row) =>
@@ -146,6 +160,9 @@ export function viewTriageRows<P extends TriageProject>(
         matchesQuery(view.query, row.project.name, row.project.path),
     )
     .sort(
-      (a, b) => compare(a, b) * direction || byName(a, b) * (view.sort === "name" ? direction : 1),
+      (a, b) =>
+        unscored(a, b) ||
+        compare(a, b) * direction ||
+        byName(a, b) * (view.sort === "name" ? direction : 1),
     );
 }

@@ -132,6 +132,14 @@ export interface ScanRoot {
   addedAt: string;
 }
 
+/** How a project was archived (SPEC-phase-7.md §8). */
+export interface ProjectArchive {
+  kind: "marked" | "moved" | "zipped";
+  /** The zip, for a zipped project. A moved one has its new `path`. */
+  zipPath: string | null;
+  archivedAt: string;
+}
+
 /**
  * An imported project. Its status is worked out from `lastActivityAt` when shown
  * (core/activity/status.ts).
@@ -159,6 +167,8 @@ export interface Project extends ProjectActivity {
   editorId: string | null;
   /** The folder is gone from disk; never removed automatically. */
   missing: boolean;
+  /** Null unless the user archived it. */
+  archive: ProjectArchive | null;
   /** Part of the most recent import into its workspace. */
   isNew: boolean;
   addedAt: string;

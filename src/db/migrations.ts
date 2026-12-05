@@ -136,4 +136,14 @@ CREATE TABLE project_sizes (
 );
 `,
   },
+  {
+    version: 7,
+    name: "project-archive",
+    sql: `
+-- Archived by the user (SPEC-phase-7.md §8). All null when the project isn't archived.
+ALTER TABLE projects ADD COLUMN archived_at TEXT;
+ALTER TABLE projects ADD COLUMN archive_kind TEXT;  -- 'marked', 'moved' or 'zipped'
+ALTER TABLE projects ADD COLUMN archive_path TEXT;  -- the zip; null when only marked or moved
+`,
+  },
 ];
