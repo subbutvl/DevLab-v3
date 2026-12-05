@@ -14,8 +14,13 @@ async function importProjects(page: Page, folders: 1 | 2) {
   await expect(
     page.getByRole("grid", { name: "Projects" }).getByText("web-app", { exact: true }),
   ).toBeVisible({ timeout });
-  await page.getByRole("link", { name: "Health" }).click();
-  await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
+  // Right after the import a click can get lost while the app settles, so click again.
+  await expect(async () => {
+    await page.getByRole("link", { name: "Health" }).click();
+    await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass();
 }
 
 /** What the tests use of an element in the page; the tests have no DOM types. */
@@ -45,7 +50,12 @@ test("sorts by a column, searches and filters", async ({ page }) => {
   );
   await expect(links(page)).toHaveText(["api", "web-app"]);
   await page.getByRole("button", { name: "Project", exact: true }).click();
-  await expect(links(page)).toHaveText(["web-app", "api"]);
+  await expect(page.getByRole("columnheader", { name: "Project" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
+  // A project without a size stays last either way.
+  await expect(links(page)).toHaveText(["api", "web-app"]);
 
   await page.getByRole("searchbox", { name: "Search projects" }).fill("WEB");
   await expect(links(page)).toHaveText(["web-app"]);

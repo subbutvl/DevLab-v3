@@ -226,11 +226,8 @@ export function viewSizeRows<P extends SizedProject>(
         shown(row, view.show) && matchesQuery(view.query, row.project.name, row.project.path),
     )
     .sort((a, b) => {
-      if (view.sort !== "name") {
-        if (a.size === null || b.size === null) {
-          if (a.size !== b.size) return a.size === null ? 1 : -1;
-          return byName(a, b);
-        }
+      if ((a.size === null) !== (b.size === null)) return a.size === null ? 1 : -1;
+      if (view.sort !== "name" && a.size !== null) {
         const [x, y] = [value(a), value(b)];
         if (x !== y) return (x < y ? -1 : 1) * direction;
       }

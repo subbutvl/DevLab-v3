@@ -155,7 +155,15 @@ describe("sorting, filtering and searching sizes", () => {
       "waiting-a",
       "waiting-b",
     ]);
-    expect(ids({ sort: "name" })[0]).toBe("waiting-b");
+    // Without a size still last, in the order of the names.
+    expect(ids({ sort: "name" })).toEqual([
+      "old",
+      "gamma",
+      "beta",
+      "alpha",
+      "waiting-b",
+      "waiting-a",
+    ]);
   });
 
   it("filters by what is known and searches the name and path", () => {

@@ -79,7 +79,10 @@ export function cleanupCandidates<P extends CleanupProject>(
     if (matching.length === 0) continue;
     const size = byProject.get(project.id);
     if (!size) {
-      unmeasured.push(project);
+      const found = matching.some((a) =>
+        matchesQuery(filters.query, project.name, project.path, a.path),
+      );
+      if (found) unmeasured.push(project);
       continue;
     }
     for (const artifact of matching) {

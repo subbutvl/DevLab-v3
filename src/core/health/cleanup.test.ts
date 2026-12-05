@@ -108,6 +108,19 @@ describe("cleanup candidates", () => {
     expect(search("nothing")).toEqual([]);
   });
 
+  it("offers to measure only the projects that match the search", () => {
+    const waiting = (query: string) =>
+      cleanupCandidates(projects, sizes, statusOf, {
+        ...DEFAULT_CLEANUP_FILTERS,
+        query,
+      }).unmeasured.map((p) => p.id);
+    expect(waiting("")).toEqual(["new"]);
+    // The project's name or path, or one of its build folders.
+    expect(waiting("NEW")).toEqual(["new"]);
+    expect(waiting("obj")).toEqual(["new"]);
+    expect(waiting("target")).toEqual([]);
+  });
+
   it("sorts by size, name or activity, both ways", () => {
     const { candidates } = cleanupCandidates(projects, sizes, statusOf, {
       ...DEFAULT_CLEANUP_FILTERS,
