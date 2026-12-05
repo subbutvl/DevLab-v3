@@ -1,7 +1,7 @@
 import { relDirname, relJoin } from "../../paths";
 import type { StackInfo } from "../../types";
 import type { DetectContext, StackProvider } from "../types";
-import { npmCheck, nodeRuntimes, readRuntimeVersion } from "./dependencies";
+import { npmCheck, npmRunCommands, nodeRuntimes, readRuntimeVersion } from "./dependencies";
 import {
   declaredManager,
   dependenciesOf,
@@ -108,4 +108,5 @@ export const nodeProvider: StackProvider = {
   detect,
   runtimes: nodeRuntimes,
   dependencyCheck: npmCheck,
+  runCommands: npmRunCommands,
 };

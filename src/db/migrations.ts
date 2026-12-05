@@ -164,4 +164,24 @@ CREATE TABLE dependency_checks (
 );
 `,
   },
+  {
+    version: 9,
+    name: "project-runs",
+    sql: `
+-- The last build and the last test of each stack, only after the user asked (ADR-0015).
+CREATE TABLE project_runs (
+  project_id    TEXT NOT NULL REFERENCES projects(id),
+  root          TEXT NOT NULL,  -- the stack's folder, relative to the project
+  stack         TEXT NOT NULL,
+  kind          TEXT NOT NULL,  -- 'build' or 'test'
+  command_line  TEXT NOT NULL,
+  started_at    TEXT NOT NULL,
+  duration_ms   INTEGER,
+  outcome       TEXT NOT NULL,  -- 'passed', 'failed', 'stopped', 'timed-out' or 'error'
+  exit_code     INTEGER,
+  output        TEXT NOT NULL,  -- JSON array of the last lines
+  PRIMARY KEY (project_id, root, stack, kind)
+);
+`,
+  },
 ];

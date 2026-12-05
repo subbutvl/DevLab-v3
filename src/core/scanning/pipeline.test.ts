@@ -58,6 +58,7 @@ describe("detectProject", () => {
       detect: () => Promise.reject(new Error("parse failed")),
       runtimes: () => [],
       dependencyCheck: () => ({ unsupported: "none" }),
+      runCommands: () => ({ unsupported: "none" }),
     };
     const draft = await detectProject(candidate("/p"), memoryIO({}), [broken]);
     expect(draft.stacks).toEqual([]);

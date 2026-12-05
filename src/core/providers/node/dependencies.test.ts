@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeStack } from "@/test/factories";
 import { nodeProvider } from "./index";
-import { NPM_CHECK, nodeMajor, nodeRuntimes, npmCheck } from "./dependencies";
+import { NPM_CHECK, nodeMajor, nodeRuntimes, npmCheck, npmRunCommands } from "./dependencies";
 
 const out = (stdout: string, exitCode = 0, stderr = "") => ({ exitCode, stdout, stderr });
 
@@ -156,5 +156,27 @@ describe("reading npm's answers", () => {
       message: "request failed",
       detail: "ENOTFOUND",
     });
+  });
+});
+
+describe("npmRunCommands", () => {
+  it("runs the build and test scripts that npm projects have", () => {
+    const scripts = { build: "vite build", test: "vitest", dev: "vite" };
+    expect(npmRunCommands(makeStack({ scripts }))).toEqual({
+      tool: "npm",
+      kinds: ["build", "test"],
+    });
+    expect(npmRunCommands(makeStack({ packageManager: "npm", scripts: { test: "x" } }))).toEqual({
+      tool: "npm",
+      kinds: ["test"],
+    });
+  });
+
+  it("says why it can't run, without a script or with another package manager", () => {
+    expect(npmRunCommands(makeStack({ scripts: { dev: "vite" } }))).toEqual({
+      unsupported: "It has no build or test script.",
+    });
+    const pnpm = npmRunCommands(makeStack({ packageManager: "pnpm", scripts: { build: "x" } }));
+    expect(pnpm).toEqual({ unsupported: "pnpm projects can't run builds yet. npm projects can." });
   });
 });

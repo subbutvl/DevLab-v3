@@ -31,7 +31,15 @@ export interface StackProvider {
   runtimes(stack: StackInfo): RuntimeUse[];
   /** How its packages are checked against a registry (ADR-0014), or why they can't be. */
   dependencyCheck(stack: StackInfo): DependencyCheck | { unsupported: string };
+  /** Its build and test commands, which Rust has (ADR-0015), or why it has none. */
+  runCommands(stack: StackInfo): RunSupport;
 }
+
+export type RunKind = "build" | "test";
+
+export type RunSupport =
+  /** `tool` is sent to Rust; `kinds` are the commands this stack has. */
+  { tool: string; kinds: RunKind[] } | { unsupported: string };
 
 export interface RuntimeUse {
   /** Such as "Node.js 20". */
