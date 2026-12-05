@@ -33,9 +33,9 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M36 | Health page fixes from use: search, filters and sorting, opening a project or a folder, keeping the scroll position, and projects with many build folders (§6) |
 | M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk (§7) |
 | M38 | Archiving: mark as archived, move to an archive folder, or zip and move (§8) |
-| M39 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
+| M39 | Dependency health: end-of-life runtimes, and outdated and vulnerable packages, only on click (ADR-0014) (§9) |
 | M40 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§10) |
+| Last | Final Phase 7 check (§11) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -87,10 +87,21 @@ Rules in [ADR-0016](decisions/0016-archiving-projects.md).
 - **Afterwards** the project is marked as archived, with how and where (migration 7: `archived_at`, `archive_kind`, `archive_path`). A moved project gets its new path and scan root. A zipped one keeps its old path, and its folder is gone, so it's also marked missing: nothing opens it, and cleanup skips it. Triage shows it as archived, not missing.
 - **Archived projects** are a fifth bucket in Triage, "Archived", and aren't in the others. Each row says where the project went, and has "Unarchive", which only clears the mark: a moved folder stays where it is, and a zip stays a zip, so that project stays missing until it's unzipped to its old place and refreshed. The projects list shows an "ARCHIVED" badge instead of "MISSING".
 
-## 9. Later milestones
+## 9. Dependencies (M39)
+Rules in [ADR-0014](decisions/0014-registry-checks.md).
+- **The Health page gets a fourth view, "Dependencies",** after Cleanup. It has a row for each project that isn't missing or archived and has a stack: the runtimes it asks for and when their support ends, its outdated and vulnerable packages from the last check, and when that was.
+- **Runtimes need no network.** The stack providers read what a project asks for: Node.js from `.nvmrc`, `.node-version` or `engines.node` in `package.json` (the lowest major version it allows), .NET from its target frameworks. The dates when support ends are a table in each provider, as of DevLab's release; a version it doesn't know is "Unknown". Support that has ended is shown in red, one that ends within 180 days in amber. The version is read when the project is scanned (migration 8: `project_stacks.runtime_version`), so projects scanned before M39 need a rescan.
+- **What can be checked:** npm and .NET projects. npm runs `npm outdated --json --long` and `npm audit --json`, through Node.js with npm's own file (ADR-0011), with scripts off, no update notice, and only the system's programs on its PATH. .NET runs `dotnet list package --outdated` and `--vulnerable --include-transitive`, with `--format json` and `--no-restore`, so it only reads the project and its last restore, and builds and restores nothing; it needs the .NET SDK 9 or later. pnpm, Yarn, Bun and Cargo projects say that they can't be checked yet.
+- **A check starts with a click.** Each checkable row has a checkbox; "Check…" opens **a confirmation** that lists, for each tool, the program and its commands, the registry it asks ("npm's registry, usually registry.npmjs.org", "NuGet, usually nuget.org"), that the project's or the user's settings can name another one, what is sent (the names and versions of the project's packages), and the projects. Projects that can't be checked are listed with why. Nothing runs before it's confirmed (§1.5).
+- **Rust has the commands** (`deps_check`, in `src-tauri/src/deps/`). The webview sends the project, the stack's folder and the tool's id, never a program or arguments. The folder must be a folder inside the project (§1.1). Each command has 2 minutes and up to 16 MB of output; Cancel (`health_cancel`) stops the whole process tree, and the projects after it aren't checked. Rust returns what the tool wrote; the provider reads it. A tool that says it failed, such as without a lockfile, a restore or the network, is shown with its message.
+- **Results are stored** in SQLite (`dependency_checks`, per project and stack folder) with when they were checked, and deleted with their project and by "Reset all data". A check older than 7 days, or than the project's last scan, is shown as "Old". Nothing is checked again by itself.
+- **The list** has a search box (name and path), a "Show" filter (all, with findings, not checked, runtime ended or ending) and sortable headers (name, outdated, vulnerable, checked). "Packages…" on a checked row opens them: outdated ones with the version used, wanted and latest, and "Major" when the latest is a new major version; vulnerable ones with their severity, whether the project uses them directly, and the advisories. Links in advisories are shown as text, not opened.
+- **Nothing installs, updates or fixes packages.**
+
+## 10. Later milestones
 Completed at the start of each one.
 
-## 10. Acceptance criteria
+## 11. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.
