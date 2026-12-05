@@ -7,15 +7,20 @@ import { statusFor } from "@/core/activity/status";
 import {
   cleanupCandidates,
   DEFAULT_CLEANUP_FILTERS,
+  sortCandidates,
+  type CleanupSort,
   type CleanupFilters as Filters,
   type CleanupReview,
 } from "@/core/health/cleanup";
 import type { ProjectSize } from "@/core/health/sizes";
+import { nextSort } from "@/core/health/sorting";
 import type { Project } from "@/core/types";
 import { useActivitySettings } from "@/features/activity";
+import { revealFile } from "@/lib/ipc/files";
 import { useNow } from "@/lib/hooks/useNow";
 import { formatBytes, pluralize } from "@/lib/utils/format";
 import { TRASH_NAME } from "@/lib/utils/platform";
+import { toastError } from "@/lib/utils/toast";
 import { CleanupConfirm } from "./CleanupConfirm";
 import { CleanupFilters } from "./CleanupFilters";
 import type { useCleanup } from "./cleanupQueries";
@@ -37,6 +42,10 @@ export function CleanupView({ projects, sizes, cleanup, measuring, onMeasure }: 
   const [filters, setFilters] = useState<Filters>(DEFAULT_CLEANUP_FILTERS);
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
   const [review, setReview] = useState<CleanupReview<Project> | null>(null);
+  const [sorting, setSorting] = useState<{ sort: CleanupSort; descending: boolean }>({
+    sort: "size",
+    descending: true,
+  });
   const [stayed, setStayed] = useState<{ name: string; reason: string }[]>([]);
   const { check, clean, progress, cancel } = cleanup;
 
@@ -133,7 +142,17 @@ export function CleanupView({ projects, sizes, cleanup, measuring, onMeasure }: 
           />
         ) : (
           <CleanupTable
-            candidates={list.candidates}
+            candidates={sortCandidates(list.candidates, sorting.sort, sorting.descending)}
+            sort={sorting.sort}
+            descending={sorting.descending}
+            onSort={(sort) => {
+              setSorting(nextSort(sorting, sort, (value) => value === "size"));
+            }}
+            onReveal={({ project, path }) => {
+              revealFile(project.path, path).catch((error: unknown) => {
+                toastError(`Couldn't show ${project.name}/${path}`, error);
+              });
+            }}
             unchecked={unchecked}
             onCheck={(keys, on) => {
               const next = new Set(unchecked);

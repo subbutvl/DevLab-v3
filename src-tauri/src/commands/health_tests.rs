@@ -108,11 +108,26 @@ fn refuses_requests_that_are_too_large() {
         .map(|i| request(PathBuf::from(format!("/p{i}")), &[]))
         .collect();
     assert!(check("id", &many).is_err());
-    let folders: Vec<String> = (0..=MAX_ARTIFACTS).map(|i| format!("f{i}")).collect();
-    let wide = [MeasureRequest {
-        path: "/p".into(),
-        artifacts: folders,
-    }];
+    // Many build folders in one project are fine (a monorepo), too many together aren't.
+    let folders = |count: usize| -> Vec<String> { (0..count).map(|i| format!("f{i}")).collect() };
+    let monorepo = [
+        request(PathBuf::from("/p"), &[]),
+        MeasureRequest {
+            path: "/q".into(),
+            artifacts: folders(500),
+        },
+    ];
+    assert!(check("id", &monorepo).is_ok());
+    let wide = [
+        MeasureRequest {
+            path: "/p".into(),
+            artifacts: folders(MAX_ARTIFACTS / 2),
+        },
+        MeasureRequest {
+            path: "/q".into(),
+            artifacts: folders(MAX_ARTIFACTS / 2 + 1),
+        },
+    ];
     assert!(check("id", &wide).is_err());
     assert!(check("", &[]).is_err());
     assert!(check(&"x".repeat(65), &[]).is_err());
@@ -128,4 +143,34 @@ fn only_one_measurement_with_the_same_id() {
     assert!(flag.load(Ordering::Relaxed));
     registry.finish("m");
     assert!(!registry.cancel("m").unwrap());
+}
+
+#[test]
+fn measures_a_monorepo_with_many_build_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let project = root.join("mono");
+    let mut artifacts = Vec::new();
+    for i in 0..120 {
+        let folder = project.join("packages").join(format!("p{i}")).join("dist");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("index.js"), "x".repeat(i + 1)).unwrap();
+        artifacts.push(format!("packages/p{i}/dist"));
+    }
+    let request = MeasureRequest {
+        path: project.display().to_string(),
+        artifacts,
+    };
+    check("id", std::slice::from_ref(&request)).unwrap();
+    let cancel = AtomicBool::new(false);
+    let results = run(
+        std::slice::from_ref(&request),
+        &[root],
+        &cancel,
+        health::MAX_ENTRIES,
+        &mut |_, _| {},
+    );
+    let measured = results[0].measurement.as_ref().unwrap();
+    let sizes: Vec<u64> = measured.artifacts.iter().map(|a| a.bytes).collect();
+    assert_eq!(sizes, (1..=120).collect::<Vec<u64>>());
 }

@@ -1,34 +1,42 @@
+import { Link } from "@tanstack/react-router";
+import { FolderOpen } from "lucide-react";
 import { FlagBadge } from "@/components/common/FlagBadge";
 import { Button } from "@/components/ui/button";
-import type { SizeRow } from "@/core/health/sizes";
+import type { SizeRow, SizeSort } from "@/core/health/sizes";
 import type { Project } from "@/core/types";
 import { formatBytes, formatRelativeTime } from "@/lib/utils/format";
+import { SortHeader } from "./SortHeader";
 
 export interface SizeTableProps {
+  /** Already sorted and filtered. */
   rows: readonly SizeRow<Project>[];
+  sort: SizeSort;
+  descending: boolean;
+  onSort: (sort: SizeSort) => void;
   busy: boolean;
   onMeasure: (project: Project) => void;
+  onReveal: (project: Project) => void;
 }
 
-/** Every project with its size, the largest first. */
-export function SizeTable({ rows, busy, onMeasure }: SizeTableProps) {
+/** Every project with its size. */
+export function SizeTable(props: SizeTableProps) {
+  const { rows, busy, onMeasure, onReveal } = props;
+  const sorting = { sort: props.sort, descending: props.descending, onSort: props.onSort };
   return (
     <table className="w-full text-small">
       <caption className="sr-only">Disk size of each project</caption>
-      <thead className="sticky top-0 bg-background text-left text-caption text-muted-foreground">
+      <thead className="sticky top-0 z-10 bg-background text-left text-caption text-muted-foreground">
         <tr className="border-b">
-          <th scope="col" className="w-1/2 px-4 py-1.5 font-medium">
-            Project
-          </th>
-          <th scope="col" className="px-2 py-1.5 text-right font-medium">
-            Size
-          </th>
-          <th scope="col" className="px-2 py-1.5 text-right font-medium">
-            Build folders
-          </th>
-          <th scope="col" className="px-2 py-1.5 font-medium">
-            Measured
-          </th>
+          <SortHeader label="Project" value="name" className="w-1/2 px-4" {...sorting} />
+          <SortHeader label="Size" value="size" align="right" className="px-2" {...sorting} />
+          <SortHeader
+            label="Build folders"
+            value="artifacts"
+            align="right"
+            className="px-2"
+            {...sorting}
+          />
+          <SortHeader label="Measured" value="measured" className="px-2" {...sorting} />
           <th scope="col" className="px-4 py-1.5">
             <span className="sr-only">Actions</span>
           </th>
@@ -38,7 +46,13 @@ export function SizeTable({ rows, busy, onMeasure }: SizeTableProps) {
         {rows.map(({ project, size, artifactBytes, old, incomplete }) => (
           <tr key={project.id} className="border-b last:border-b-0">
             <th scope="row" className="max-w-0 px-4 py-1.5 text-left font-normal">
-              <div className="truncate font-medium">{project.name}</div>
+              <Link
+                to="/projects/$projectId"
+                params={{ projectId: project.id }}
+                className="block truncate rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {project.name}
+              </Link>
               <div className="truncate text-caption text-muted-foreground">{project.path}</div>
             </th>
             <td className="px-2 py-1.5 text-right tabular-nums">
@@ -80,18 +94,31 @@ export function SizeTable({ rows, busy, onMeasure }: SizeTableProps) {
                 ) : null}
               </div>
             </td>
-            <td className="px-4 py-1.5 text-right">
-              <Button
-                variant="ghost"
-                size="xs"
-                aria-disabled={busy}
-                aria-label={`Measure ${project.name}`}
-                onClick={() => {
-                  if (!busy) onMeasure(project);
-                }}
-              >
-                Measure
-              </Button>
+            <td className="px-4 py-1.5">
+              <div className="flex items-center justify-end gap-0.5">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Show the folder of ${project.name}`}
+                  title="Show the folder"
+                  onClick={() => {
+                    onReveal(project);
+                  }}
+                >
+                  <FolderOpen aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-disabled={busy}
+                  aria-label={`Measure ${project.name}`}
+                  onClick={() => {
+                    if (!busy) onMeasure(project);
+                  }}
+                >
+                  Measure
+                </Button>
+              </div>
             </td>
           </tr>
         ))}

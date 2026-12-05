@@ -14,7 +14,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const PROGRESS_EVENT: &str = "health://progress";
 const MAX_ID_LEN: usize = 64;
 const MAX_PROJECTS: usize = 5_000;
-const MAX_ARTIFACTS: usize = 50;
+/// Build folders of all projects of one request together. A monorepo can have hundreds.
+const MAX_ARTIFACTS: usize = 100_000;
 
 /// Cancellation flags of running measurements, by the caller's id.
 #[derive(Default)]
@@ -135,10 +136,8 @@ pub(super) fn check(id: &str, projects: &[MeasureRequest]) -> AppResult<()> {
     if projects.len() > MAX_PROJECTS {
         return Err(AppError::invalid_input("Too many projects at once."));
     }
-    if projects.iter().any(|p| p.artifacts.len() > MAX_ARTIFACTS) {
-        return Err(AppError::invalid_input(
-            "Too many build folders in one project.",
-        ));
+    if projects.iter().map(|p| p.artifacts.len()).sum::<usize>() > MAX_ARTIFACTS {
+        return Err(AppError::invalid_input("Too many build folders at once."));
     }
     Ok(())
 }

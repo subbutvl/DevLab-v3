@@ -71,7 +71,11 @@ test("can be cancelled, and keeps what it had before", async ({ page }) => {
   await page.getByRole("button", { name: "Measure all" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Measuring…" })).toBeVisible();
   // Measuring again isn't possible while it runs.
-  await expect(rows(page).first().getByRole("button")).toHaveCount(0);
+  await expect(
+    rows(page)
+      .first()
+      .getByRole("button", { name: /^Measure / }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Measure / }).first()).toHaveAttribute(
     "aria-disabled",
     "true",

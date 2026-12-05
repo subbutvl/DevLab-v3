@@ -6,14 +6,15 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { Button } from "@/components/ui/button";
-import { sizeRows, sizeTotals } from "@/core/health/sizes";
+import { DEFAULT_SIZE_VIEW, sizeRows, sizeTotals, type SizeView } from "@/core/health/sizes";
 import type { Project } from "@/core/types";
+import { useLauncher } from "@/features/launch";
 import { useProjects } from "@/features/projects";
 import { formatBytes, pluralize } from "@/lib/utils/format";
 import { useCleanup } from "./cleanupQueries";
 import { CleanupView } from "./CleanupView";
 import { useMeasureSizes, useProjectSizes, type MeasureOutcome } from "./queries";
-import { SizeTable } from "./SizeTable";
+import { DiskView } from "./DiskView";
 
 type View = "disk" | "cleanup";
 
@@ -32,6 +33,8 @@ export function HealthPage() {
   const { measure, progress, cancel } = useMeasureSizes();
   const cleanup = useCleanup();
   const [view, setView] = useState<View>("disk");
+  const [sizeView, setSizeView] = useState<SizeView>(DEFAULT_SIZE_VIEW);
+  const { reveal } = useLauncher();
   const [lastFailed, setLastFailed] = useState<MeasureOutcome["failed"]>([]);
   const list = projects.data ?? [];
   const rows = sizeRows(list, sizes.data ?? []);
@@ -123,7 +126,7 @@ export function HealthPage() {
         ) : null}
       </div>
       {/* Both stay mounted, so a cleanup finishes even in the other view. */}
-      <div hidden={view !== "disk"} className="min-h-0 flex-1 overflow-y-auto">
+      <div hidden={view !== "disk"} className="flex min-h-0 flex-1 flex-col">
         {projects.isSuccess && list.length === 0 ? (
           <EmptyState
             icon={HardDrive}
@@ -131,19 +134,16 @@ export function HealthPage() {
             hint="Import projects first. Then DevLab can measure how much space they and their build folders take."
           />
         ) : (
-          <>
-            <p className="px-4 pt-3 pb-2 text-caption text-muted-foreground">
-              Sizes of the files, without links. Build folders, such as node_modules, can be created
-              again by building the project. Nothing is changed here.
-            </p>
-            <SizeTable
-              rows={rows}
-              busy={busy || cleaning}
-              onMeasure={(project) => {
-                start([project]);
-              }}
-            />
-          </>
+          <DiskView
+            rows={rows}
+            view={sizeView}
+            onViewChange={setSizeView}
+            busy={busy || cleaning}
+            onMeasure={(project) => {
+              start([project]);
+            }}
+            onReveal={reveal}
+          />
         )}
       </div>
       <div hidden={view !== "cleanup"} className="flex min-h-0 flex-1 flex-col">

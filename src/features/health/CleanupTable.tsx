@@ -1,18 +1,27 @@
+import { FolderOpen } from "lucide-react";
 import { STATUS_LABELS } from "@/components/common/statusLabels";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { CleanupCandidate } from "@/core/health/cleanup";
+import type { CleanupCandidate, CleanupSort } from "@/core/health/cleanup";
 import type { Project } from "@/core/types";
 import { formatBytes } from "@/lib/utils/format";
+import { SortHeader } from "./SortHeader";
 
 export interface CleanupTableProps {
   candidates: readonly CleanupCandidate<Project>[];
   /** Keys of the folders that are not checked. */
   unchecked: ReadonlySet<string>;
   onCheck: (keys: readonly string[], checked: boolean) => void;
+  sort: CleanupSort;
+  descending: boolean;
+  onSort: (sort: CleanupSort) => void;
+  onReveal: (candidate: CleanupCandidate<Project>) => void;
 }
 
 /** The build folders that match the filters, each with a checkbox. */
-export function CleanupTable({ candidates, unchecked, onCheck }: CleanupTableProps) {
+export function CleanupTable(props: CleanupTableProps) {
+  const { candidates, unchecked, onCheck, onReveal } = props;
+  const sorting = { sort: props.sort, descending: props.descending, onSort: props.onSort };
   const checkedCount = candidates.filter((c) => !unchecked.has(c.key)).length;
   const all = candidates.map((c) => c.key);
   return (
@@ -35,14 +44,11 @@ export function CleanupTable({ candidates, unchecked, onCheck }: CleanupTablePro
               }}
             />
           </th>
-          <th scope="col" className="w-1/2 px-2 py-1.5 font-medium">
-            Folder
-          </th>
-          <th scope="col" className="px-2 py-1.5 text-right font-medium">
-            Size
-          </th>
-          <th scope="col" className="px-4 py-1.5 font-medium">
-            Activity
+          <SortHeader label="Folder" value="name" className="w-1/2 px-2" {...sorting} />
+          <SortHeader label="Size" value="size" align="right" className="px-2" {...sorting} />
+          <SortHeader label="Activity" value="activity" className="px-2" {...sorting} />
+          <th scope="col" className="px-4 py-1.5">
+            <span className="sr-only">Actions</span>
           </th>
         </tr>
       </thead>
@@ -69,7 +75,20 @@ export function CleanupTable({ candidates, unchecked, onCheck }: CleanupTablePro
               </div>
             </th>
             <td className="px-2 py-1.5 text-right tabular-nums">{formatBytes(candidate.bytes)}</td>
-            <td className="px-4 py-1.5 text-muted-foreground">{STATUS_LABELS[candidate.status]}</td>
+            <td className="px-2 py-1.5 text-muted-foreground">{STATUS_LABELS[candidate.status]}</td>
+            <td className="px-4 py-1.5 text-right">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Show ${candidate.project.name}/${candidate.path}`}
+                title="Show the folder"
+                onClick={() => {
+                  onReveal(candidate);
+                }}
+              >
+                <FolderOpen aria-hidden />
+              </Button>
+            </td>
           </tr>
         ))}
       </tbody>

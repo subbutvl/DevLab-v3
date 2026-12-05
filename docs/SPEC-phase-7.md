@@ -30,11 +30,12 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 |---|---|
 | M34 | This spec, ADR-0014 and ADR-0015. Measuring the disk size of projects and their build folders, and the new Health page (§4) |
 | M35 | Cleaning up build folders: filters, a preview, and moving them to the trash |
-| M36 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk |
-| M37 | Archiving: mark as archived, move to an archive folder, or zip and move |
-| M38 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
-| M39 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§7) |
+| M36 | Health page fixes from use: search, filters and sorting, opening a project or a folder, keeping the scroll position, and projects with many build folders (§6) |
+| M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk |
+| M38 | Archiving: mark as archived, move to an archive folder, or zip and move |
+| M39 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
+| M40 | Build and test records, only on click in trusted projects (ADR-0015) |
+| Last | Final Phase 7 check (§8) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -55,10 +56,17 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 - **Moving (`health_clean`) checks each folder again,** right before it moves it, and moves its real (canonical) path, so a folder on the way that became a link meanwhile isn't followed. It moves only folders. It reports progress (`health://clean-progress`), and Cancel stops before the next folder; the folder being moved finishes. A folder that can't be moved stays where it is (§1.3), with the reason, and the others still move.
 - **Afterwards,** DevLab measures the cleaned projects again, so the sizes are current, and says how much space was freed and what couldn't be moved. The folders can be restored from the Recycle Bin or Trash, and building the project creates them again.
 
-## 6. Later milestones
+## 6. Health page fixes (M36)
+Added after using M34 and M35.
+- **Many build folders.** A monorepo can have hundreds of build folders. A request may have up to 100,000 build folders over all its projects, with no limit for one project. Before, a project with more than 50 made "Measure all" fail for every project.
+- **Search, filters and sorting.** The Disk view has a search box (name and path; every word must match, in any case), a "Show" filter (all, measured, not measured, old sizes, incomplete) and the number shown. Its column headers sort by name, size, build folders or when measured; clicking again flips the order. Projects without a size always come last, by name. The Cleanup view also has a search box (project and folder), and its headers sort by folder, size or activity.
+- **Opening.** A project's name opens its page. Each row has a button that shows the project's folder, and in the Cleanup view the build folder, in Explorer or Finder (`reveal_path`, `files_reveal`).
+- **The scroll position stays** when one project is measured. Before, the list jumped to the top, because the measured row moved to its place.
+
+## 7. Later milestones
 Completed at the start of each one.
 
-## 7. Acceptance criteria
+## 8. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.

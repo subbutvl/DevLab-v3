@@ -6,7 +6,9 @@ import {
   cleanupRequest,
   DEFAULT_CLEANUP_FILTERS,
   reviewCleanup,
+  sortCandidates,
   type CleanupProject,
+  type CleanupSort,
 } from "./cleanup";
 import type { ProjectSize } from "./sizes";
 
@@ -84,6 +86,7 @@ describe("cleanup candidates", () => {
       statuses: ["active", "stale"],
       hiddenNames: ["bin"],
       minBytes: 100 * MB,
+      query: "",
     });
     expect(list.candidates.map((c) => `${c.project.id}/${c.path}`)).toEqual(["old/node_modules"]);
     const none = cleanupCandidates(projects, sizes, statusOf, {
@@ -92,6 +95,30 @@ describe("cleanup candidates", () => {
     });
     expect(none.candidates).toEqual([]);
     expect(none.unmeasured).toEqual([]);
+  });
+
+  it("searches the project's name and path, and the folder", () => {
+    const search = (query: string) =>
+      cleanupCandidates(projects, sizes, statusOf, {
+        ...DEFAULT_CLEANUP_FILTERS,
+        query,
+      }).candidates.map((c) => `${c.project.id}/${c.path}`);
+    expect(search("TARGET")).toEqual(["quiet/target"]);
+    expect(search("/p/old node")).toEqual(["old/node_modules"]);
+    expect(search("nothing")).toEqual([]);
+  });
+
+  it("sorts by size, name or activity, both ways", () => {
+    const { candidates } = cleanupCandidates(projects, sizes, statusOf, {
+      ...DEFAULT_CLEANUP_FILTERS,
+      statuses: ["active", "dormant", "stale"],
+    });
+    const order = (sort: CleanupSort, descending: boolean) =>
+      sortCandidates(candidates, sort, descending).map((c) => c.project.id);
+    expect(order("size", true)).toEqual(["quiet", "old", "busy", "unknown"]);
+    expect(order("size", false)).toEqual(["unknown", "busy", "old", "quiet"]);
+    expect(order("name", false)).toEqual(["busy", "old", "quiet", "unknown"]);
+    expect(order("activity", false)).toEqual(["busy", "quiet", "old", "unknown"]);
   });
 });
 
