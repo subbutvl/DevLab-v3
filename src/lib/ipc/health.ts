@@ -62,3 +62,52 @@ export function onMeasureProgress(
     if (parsed.success) handler(parsed.data);
   });
 }
+
+/** Cleaning up build folders (SPEC-phase-7.md §5). */
+
+const folderResultSchema = z.object({
+  path: z.string(),
+  bytes: bytes.nullable(),
+  error: appErrorSchema.nullable(),
+});
+
+const projectFoldersSchema = z.object({
+  path: z.string(),
+  error: appErrorSchema.nullable(),
+  folders: z.array(folderResultSchema),
+});
+
+export type ProjectFolders = z.infer<typeof projectFoldersSchema>;
+
+export const cleanProgressSchema = z.object({
+  cleanId: z.string(),
+  done: z.number().int(),
+  total: z.number().int(),
+});
+
+export type CleanProgress = z.infer<typeof cleanProgressSchema>;
+
+export const CLEAN_PROGRESS_EVENT = "health://clean-progress";
+
+export interface CleanInput {
+  /** Caller-chosen id, used to cancel with `cancelMeasure` and to match progress events. */
+  cleanId: string;
+  projects: { path: string; artifacts: string[] }[];
+}
+
+/** Checks the folders again and measures them, for the confirmation. Changes nothing. */
+export function checkCleanup(input: CleanInput): Promise<ProjectFolders[]> {
+  return call("health_clean_check", z.array(projectFoldersSchema), { ...input });
+}
+
+/** Moves the folders to the Recycle Bin or Trash, each checked again first. Ask first. */
+export function cleanFolders(input: CleanInput): Promise<ProjectFolders[]> {
+  return call("health_clean", z.array(projectFoldersSchema), { ...input });
+}
+
+export function onCleanProgress(handler: (progress: CleanProgress) => void): Promise<UnlistenFn> {
+  return listen<unknown>(CLEAN_PROGRESS_EVENT, (event) => {
+    const parsed = cleanProgressSchema.safeParse(event.payload);
+    if (parsed.success) handler(parsed.data);
+  });
+}

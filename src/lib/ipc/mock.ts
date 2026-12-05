@@ -96,6 +96,14 @@ function mockGitSummary(path: string) {
   return { ...base, lastCommitMs: Date.now() - (Number(number) + 10) * 24 * HOUR };
 }
 
+/** Build folders of the mock projects, so the scan finds some (SPEC-phase-7.md §5). */
+const MOCK_DIRS = new Set([
+  "/mock/projects/api/bin",
+  "/mock/projects/api/obj",
+  "/mock/projects/web-app/node_modules",
+  "/mock/projects/web-app/dist",
+]);
+
 /** Set this in localStorage to the path of a project whose folder should be gone. */
 const MISSING_KEY = "devlab.mock.missing";
 
@@ -402,6 +410,10 @@ export function installMockIpc(): void {
           return health.measure(args);
         case "health_cancel":
           return health.cancel(args);
+        case "health_clean_check":
+          return health.check(args);
+        case "health_clean":
+          return health.clean(args);
 
         case "scaffold_catalog":
           return scaffold.catalog();
@@ -502,6 +514,16 @@ export function installMockIpc(): void {
             const path = String(raw);
             if (!isInside(path, roots)) rejectWith("NOT_ALLOWED", "Outside the allowed folders.");
             const content = MOCK_FILES[path];
+            if (MOCK_DIRS.has(path)) {
+              return {
+                path,
+                exists: true,
+                isDir: true,
+                isFile: false,
+                sizeBytes: null,
+                modifiedMs: Date.now() - HOUR,
+              };
+            }
             return {
               path,
               exists: content !== undefined,
