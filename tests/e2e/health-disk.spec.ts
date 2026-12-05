@@ -36,11 +36,16 @@ test("measures every project, the largest first, and changes nothing", async ({ 
   await expect(table(page)).not.toContainText("Not yet");
 
   const sizes = await rows(page).locator("td:nth-child(2)").allInnerTexts();
-  const mb = sizes.map((text) => Number(text.replace(" MB", "")));
+  const units: Record<string, number> = { MB: 1, GB: 1024 };
+  const mb = sizes.map((text) => {
+    const [number = "", unit = ""] = text.split(" ");
+    return Number(number) * (units[unit] ?? Number.NaN);
+  });
   expect(mb).toHaveLength(2);
+  expect(mb.every((size) => size > 0)).toBe(true);
   expect(mb[0]).toBeGreaterThanOrEqual(mb[1] ?? 0);
   await expect(page.getByRole("banner").or(page.locator("header")).first()).toContainText(
-    /MB in 2 measured projects · .* in build folders/,
+    /B in 2 measured projects · .* in build folders/,
   );
 
   // The sizes are stored: they're still there on the next visit.

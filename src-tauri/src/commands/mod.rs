@@ -1,6 +1,7 @@
 //! IPC commands. Each is small and specific; every path goes through
 //! `security::paths::ensure_allowed` (AGENTS.md → Where code goes).
 
+pub mod cleanup;
 pub mod context;
 pub mod data;
 pub mod desktop;

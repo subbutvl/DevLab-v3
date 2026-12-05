@@ -25,7 +25,7 @@ fn project() -> (TempDir, PathBuf, PathBuf) {
 }
 
 /// A junction on Windows, because symlinks need extra rights there.
-fn link_dir(target: &Path, link: &Path) {
+pub(crate) fn link_dir(target: &Path, link: &Path) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
     #[cfg(windows)]

@@ -344,6 +344,20 @@ pub async fn ignored(repo: &Path, paths: &[String], limit: Duration) -> AppResul
     .await
 }
 
+/// Whether git tracks any file in the `/`-separated folder `path` of `repo`, which must be
+/// the repository's top folder. Only reads the index, so no filter can run.
+pub async fn tracks_any(repo: &Path, path: &str, limit: Duration) -> AppResult<bool> {
+    with_timeout(limit, async {
+        let top = run_in(repo, &["rev-parse", "--show-toplevel"], &[]).await?;
+        ensure_top_level(repo, &top.ok()?)?;
+        // Literal, so `*` or `:(…)` in a name has no special meaning. One file is enough.
+        let args = ["--literal-pathspecs", "ls-files", "-z", "--", path];
+        let output = run_limited(command_in(repo, &args, &[]), None, 4096).await?;
+        Ok(!output.ok()?.is_empty())
+    })
+    .await
+}
+
 /// `core.worktree` can point git at any folder. Only accept the project folder itself.
 fn ensure_top_level(repo: &Path, output: &[u8]) -> AppResult<()> {
     let text = String::from_utf8_lossy(output);
