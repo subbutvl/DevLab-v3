@@ -2,7 +2,7 @@
 
 **Goal:** see which projects take space, which ones are at risk or dormant, and clean up or archive them safely. Check dependencies and record builds, only when the user asks.
 
-Covers Phase 7 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0014](decisions/0014-registry-checks.md) and [ADR-0015](decisions/0015-running-project-commands.md) first. Phase 6 (GitHub) is on hold since 2026-12-02, so nothing here needs a sign-in. Each section from §4 on is completed at the start of its milestone.
+Covers Phase 7 in the [PRD](PRD.md). Read [ADR-0007](decisions/0007-security-model.md), [ADR-0014](decisions/0014-registry-checks.md), [ADR-0015](decisions/0015-running-project-commands.md) and [ADR-0016](decisions/0016-archiving-projects.md) first. Phase 6 (GitHub) is on hold since 2026-12-02, so nothing here needs a sign-in. Each section from §4 on is completed at the start of its milestone.
 
 ## Out of scope for Phase 7
 GitHub (Phase 6). Installing, updating or removing packages. Fixing vulnerabilities. Running a project's other scripts, such as `dev` or `start` (Phase 8, script runner). Anything automatic: every check that uses the network, every command that runs a project's code, and every cleanup or archive starts with a click.
@@ -32,10 +32,10 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M35 | Cleaning up build folders: filters, a preview, and moving them to the trash |
 | M36 | Health page fixes from use: search, filters and sorting, opening a project or a folder, keeping the scroll position, and projects with many build folders (§6) |
 | M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk (§7) |
-| M38 | Archiving: mark as archived, move to an archive folder, or zip and move |
+| M38 | Archiving: mark as archived, move to an archive folder, or zip and move (§8) |
 | M39 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
 | M40 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§9) |
+| Last | Final Phase 7 check (§10) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -75,10 +75,22 @@ Added after using M34 and M35.
 - **The score,** from 0 to 100, says how safe the work is, whatever the activity: 100 minus 40 for no git, 30 for git that couldn't be read or counted, 25 for no remote, 25 for commits only here, 20 for uncommitted files, 10 for a stash; never below 0.
 - **The view** shows the four buckets with their counts; each one filters the list, and more than one can be on. Missing projects are counted beside them. The list has the project (it opens the project's page), its bucket, score, findings and last activity, a search box (name and path) and sortable headers (name, bucket, score, activity); the lowest score comes first. The git facts are from the last activity refresh.
 
-## 8. Later milestones
+## 8. Archiving (M38)
+Rules in [ADR-0016](decisions/0016-archiving-projects.md).
+- **"Archive…"** is a button on each row of the Triage view. A dialog offers three ways, and says which one fits:
+  - **Mark as archived:** only DevLab's list changes. Nothing on disk changes, so there's no confirmation.
+  - **Move to the archive folder:** the folder is renamed into it, on the same drive only.
+  - **Zip and move to the archive folder:** a zip is written there and checked, then the original folder moves to the Recycle Bin or Trash. Build folders are left out unless "Include build folders" is checked.
+- **The archive folder** is shown in the dialog, with "Choose…". It opens the native folder picker from Rust, and must be inside a scan root and not a scan root itself (`archive_folder_choose`). A project can't be archived into a folder inside it, or one that it's already in. It's kept by Rust (`archive.json`).
+- **"Check…"** asks Rust what would happen (`archive_check`): where the project goes, its size and number of files, what's left out, and why it can't be done (another drive, links a zip can't keep, a scan root, an open file). **The confirmation** lists exactly that (§1.4). Nothing moves before it's confirmed.
+- **Archiving** (`archive_run`) checks everything again first. Zipping reports progress (`archive://progress`) and can be cancelled until the zip is checked; then the zip is removed to the trash and nothing else changes. Moving is one rename.
+- **Afterwards** the project is marked as archived, with how and where (migration 7: `archived_at`, `archive_kind`, `archive_path`). A moved project gets its new path and scan root. A zipped one keeps its old path, and its folder is gone, so it's also marked missing: nothing opens it, and cleanup skips it. Triage shows it as archived, not missing.
+- **Archived projects** are a fifth bucket in Triage, "Archived", and aren't in the others. Each row says where the project went, and has "Unarchive", which only clears the mark: a moved folder stays where it is, and a zip stays a zip, so that project stays missing until it's unzipped to its old place and refreshed. The projects list shows an "ARCHIVED" badge instead of "MISSING".
+
+## 9. Later milestones
 Completed at the start of each one.
 
-## 9. Acceptance criteria
+## 10. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.

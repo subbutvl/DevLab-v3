@@ -18,6 +18,7 @@ const project = (
   git: Partial<GitSummary> | null | "none",
   lastActivityAt: string | null = "2026-01-01T00:00:00.000Z",
   missing = false,
+  archive: TriageProject["archive"] = null,
 ): TriageProject => ({
   id,
   name: id,
@@ -26,6 +27,7 @@ const project = (
   hasGit: git !== "none",
   git: git === "none" || git === null ? null : makeGit(git),
   lastActivityAt,
+  archive,
 });
 
 describe("findings", () => {
@@ -100,8 +102,39 @@ describe("buckets", () => {
       ["old", "safe-to-archive", 100],
       ["lost", "at-risk", 75],
     ]);
-    expect(result.counts).toEqual({ "at-risk": 1, "safe-to-archive": 1, dormant: 1, active: 1 });
+    expect(result.counts).toEqual({
+      "at-risk": 1,
+      "safe-to-archive": 1,
+      dormant: 1,
+      active: 1,
+      archived: 0,
+    });
     expect(result.missing).toBe(1);
+  });
+
+  it("puts archived projects in their own bucket, also when their folder is gone", () => {
+    const zipped = { kind: "zipped", zipPath: "/a/z.zip", archivedAt: "2026-12-05" } as const;
+    const marked = { kind: "marked", zipPath: null, archivedAt: "2026-12-05" } as const;
+    const result = triage(
+      [
+        project("zipped", {}, null, true, zipped),
+        project("marked", { remoteUrl: null }, null, false, marked),
+        project("open", {}),
+      ],
+      () => "stale",
+    );
+    expect(result.rows.map((row) => [row.project.id, row.bucket, row.score])).toEqual([
+      ["zipped", "archived", null],
+      ["marked", "archived", null],
+      ["open", "safe-to-archive", 100],
+    ]);
+    expect(result.counts.archived).toBe(2);
+    expect(result.missing).toBe(0);
+    // Without a score last, both ways.
+    const ids = (descending: boolean) =>
+      viewTriageRows(result.rows, { ...DEFAULT_TRIAGE_VIEW, descending }).map((r) => r.project.id);
+    expect(ids(false)).toEqual(["open", "marked", "zipped"]);
+    expect(ids(true)).toEqual(["open", "marked", "zipped"]);
   });
 });
 

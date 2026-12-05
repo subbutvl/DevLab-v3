@@ -4,6 +4,7 @@ import { findMockContext } from "./mockContext";
 import { createMockDesktop } from "./mockDesktop";
 import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
+import { createMockArchive } from "./mockArchive";
 import { createMockHealth } from "./mockHealth";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
@@ -186,6 +187,7 @@ export function installMockIpc(): void {
   const desktop = createMockDesktop();
   const library = createMockLibrary();
   const health = createMockHealth();
+  const archive = createMockArchive();
   const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
@@ -421,11 +423,19 @@ export function installMockIpc(): void {
         case "health_measure":
           return health.measure(args);
         case "health_cancel":
-          return health.cancel(args);
+          return health.cancel(args) || archive.cancel(str(args, "measureId"));
         case "health_clean_check":
           return health.check(args);
         case "health_clean":
           return health.clean(args);
+        case "archive_folder_get":
+          return archive.getFolder();
+        case "archive_folder_choose":
+          return archive.chooseFolder();
+        case "archive_check":
+          return archive.check(args);
+        case "archive_run":
+          return archive.run(args);
 
         case "scaffold_catalog":
           return scaffold.catalog();
@@ -465,6 +475,7 @@ export function installMockIpc(): void {
         case "data_folder_reveal":
           return recordLaunch("reveal data folder");
         case "data_reset":
+          archive.reset();
           roots = [];
           customApps = [];
           git.reset();

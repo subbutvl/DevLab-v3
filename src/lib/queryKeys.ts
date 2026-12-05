@@ -13,6 +13,8 @@ export const queryKeys = {
   /** Disk sizes and other health data (Phase 7). */
   health: {
     sizes: ["health", "sizes"] as const,
+    /** Kept by Rust (ADR-0016). */
+    archiveFolder: ["health", "archiveFolder"] as const,
   },
   context: {
     all: ["context"] as const,

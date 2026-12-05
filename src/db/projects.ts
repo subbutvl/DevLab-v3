@@ -6,6 +6,7 @@ import type {
   GitSummary,
   Project,
   ProjectActivity,
+  ProjectArchive,
   ProjectDraft,
   StackId,
   StackInfo,
@@ -69,7 +70,15 @@ const projectRowSchema = z.object({
   is_new: z.number(),
   added_at: z.string(),
   scanned_at: z.string(),
+  archived_at: z.string().nullable(),
+  archive_kind: z.enum(["marked", "moved", "zipped"]).nullable().catch(null),
+  archive_path: z.string().nullable(),
 });
+
+function toArchive(row: z.infer<typeof projectRowSchema>): ProjectArchive | null {
+  if (row.archived_at === null || row.archive_kind === null) return null;
+  return { kind: row.archive_kind, zipPath: row.archive_path, archivedAt: row.archived_at };
+}
 
 const stackRowSchema = z.object({
   project_id: z.string(),
@@ -154,6 +163,7 @@ export async function listProjects(db: SqlClient): Promise<Project[]> {
     lastOpenedAt: row.last_opened_at,
     editorId: row.editor_id,
     missing: row.missing === 1,
+    archive: toArchive(row),
     isNew: row.is_new === 1,
     addedAt: row.added_at,
     scannedAt: row.scanned_at,
@@ -274,6 +284,55 @@ export async function setProjectNotes(db: SqlClient, id: string, notes: string):
 /** Remembered to rank recently opened projects higher in the command palette. */
 export async function markProjectOpened(db: SqlClient, id: string, now: string): Promise<void> {
   await db.execute("UPDATE projects SET last_opened_at = $1 WHERE id = $2", [now, id]);
+}
+
+/**
+ * Archiving (SPEC-phase-7.md §8). `path` is where the project was, so a project that moved
+ * meanwhile isn't changed. A moved project gets its new folder and scan root.
+ */
+export type ArchiveRecord =
+  | { kind: "marked" }
+  | { kind: "moved"; newPath: string; rootId: string | null }
+  | { kind: "zipped"; zipPath: string };
+
+export async function archiveProject(
+  db: SqlClient,
+  { id, path }: ReadFrom,
+  record: ArchiveRecord,
+  now: string,
+): Promise<void> {
+  const query =
+    record.kind === "moved"
+      ? db.execute(
+          `UPDATE projects SET archived_at = $1, archive_kind = 'moved', archive_path = NULL,
+             path = $2, root_id = $3, missing = 0 WHERE id = $4 AND path = $5`,
+          [now, record.newPath, record.rootId, id, path],
+        )
+      : record.kind === "zipped"
+        ? // The folder went to the trash, so it's missing; Triage shows it as archived first.
+          db.execute(
+            `UPDATE projects SET archived_at = $1, archive_kind = 'zipped', archive_path = $2,
+               missing = 1 WHERE id = $3 AND path = $4`,
+            [now, record.zipPath, id, path],
+          )
+        : db.execute(
+            `UPDATE projects SET archived_at = $1, archive_kind = 'marked', archive_path = NULL
+               WHERE id = $2 AND path = $3`,
+            [now, id, path],
+          );
+  const { rowsAffected } = await query;
+  if (rowsAffected === 0) throw new Error("This project was removed or moved meanwhile.");
+}
+
+/**
+ * Only clears the mark: a moved folder stays where it is, and a zip stays a zip. A zipped
+ * project stays missing until a refresh finds its folder again, after it was unzipped.
+ */
+export async function unarchiveProject(db: SqlClient, id: string): Promise<void> {
+  await db.execute(
+    "UPDATE projects SET archived_at = NULL, archive_kind = NULL, archive_path = NULL WHERE id = $1",
+    [id],
+  );
 }
 
 export async function markMissing(db: SqlClient, { id, path }: ReadFrom): Promise<void> {

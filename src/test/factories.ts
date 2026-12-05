@@ -81,6 +81,7 @@ export function makeProject(name: string, overrides: Partial<Project> = {}): Pro
     lastOpenedAt: null,
     editorId: null,
     missing: false,
+    archive: null,
     isNew: false,
     addedAt: "2026-01-01T00:00:00.000Z",
     scannedAt: "2026-01-01T00:00:00.000Z",

@@ -1,6 +1,7 @@
 //! DevLab's own data folder (Settings → About).
 
 use super::blocking;
+use crate::archive::ArchiveStore;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::launch::{self, custom::CustomApps};
 use crate::library::LibraryStore;
@@ -35,7 +36,7 @@ pub async fn data_folder_reveal(app: AppHandle) -> AppResult<()> {
 }
 
 /// The Rust half of "Reset all data": forgets every scan root, custom program and
-/// trusted repository, forgets where the library is (its folder stays), and turns off the shortcut, the tray icon and watching. It only
+/// trusted repository, forgets where the library and the archive folder are (its folder stays), and turns off the shortcut, the tray icon and watching. It only
 /// takes permissions away. The webview clears the database.
 #[tauri::command]
 pub fn data_reset(
@@ -45,9 +46,11 @@ pub fn data_reset(
     roots: State<'_, RootsStore>,
     apps: State<'_, CustomApps>,
     trusted: State<'_, TrustedRepos>,
+    archive: State<'_, ArchiveStore>,
 ) -> AppResult<()> {
     watching.stop_all();
     library.set(None)?;
+    archive.set(None)?;
     crate::desktop::reset(&app)?;
     trusted.clear()?;
     roots.clear()?;
