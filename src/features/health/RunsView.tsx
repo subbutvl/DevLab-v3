@@ -1,38 +1,15 @@
 import { useState } from "react";
 import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Input } from "@/components/ui/input";
-import { runRows, viewRunRows, type RunRow, type StoredRun } from "@/core/health/runs";
-import type { RunKind } from "@/core/providers/types";
+import { runRows, viewRunRows } from "@/core/health/runs";
 import type { Project } from "@/core/types";
-import type { RunPlan } from "@/lib/ipc/runs";
 import { PATHS_IGNORE_CASE } from "@/lib/utils/platform";
-import { toastError } from "@/lib/utils/toast";
-import { RunConfirm } from "./RunConfirm";
+import { useProjectRuns, useTrustedPaths } from "./runQueries";
 import { RunsTable } from "./RunsTable";
-import { RunOutput } from "./RunOutput";
-import { KIND_LABELS } from "./runLabels";
-import {
-  usePlanRun,
-  useProjectRuns,
-  useRunCommand,
-  useTrust,
-  useTrustedPaths,
-  type RunTarget,
-} from "./runQueries";
+import { useRunFlow } from "./useRunFlow";
 
 export interface RunsViewProps {
   projects: readonly Project[];
-}
-
-interface Active {
-  target: RunTarget;
-  plan: RunPlan;
-  /** Null while it runs. */
-  result: StoredRun | null;
-}
-
-function runTitle(target: Pick<RunTarget, "kind" | "project">): string {
-  return `${KIND_LABELS[target.kind]} of ${target.project.name}`;
 }
 
 /**
@@ -42,45 +19,10 @@ function runTitle(target: Pick<RunTarget, "kind" | "project">): string {
 export function RunsView({ projects }: RunsViewProps) {
   const runs = useProjectRuns();
   const trusted = useTrustedPaths();
-  const trust = useTrust();
-  const planRun = usePlanRun();
-  const { run, lines, stop } = useRunCommand();
+  const flow = useRunFlow();
   const [query, setQuery] = useState("");
-  const [confirming, setConfirming] = useState<{ target: RunTarget; plan: RunPlan } | null>(null);
-  const [active, setActive] = useState<Active | null>(null);
-  const [stored, setStored] = useState<{ row: RunRow<Project>; run: StoredRun } | null>(null);
   const rows = runRows(projects, runs.data ?? [], trusted.data ?? [], PATHS_IGNORE_CASE);
   const shown = viewRunRows(rows, query);
-  const busy = run.isPending || planRun.isPending || trust.isPending;
-
-  const prepare = (row: RunRow<Project>, kind: RunKind) => {
-    if (row.stack === null || row.tool === null) return;
-    const target: RunTarget = { project: row.project, stack: row.stack, tool: row.tool, kind };
-    planRun.mutate(target, {
-      onSuccess: (plan) => {
-        setConfirming({ target, plan });
-      },
-      onError: (error) => {
-        toastError(`Couldn't prepare the ${kind}`, error);
-      },
-    });
-  };
-
-  const start = (target: RunTarget, plan: RunPlan) => {
-    setActive({ target, plan, result: null });
-    run.mutate(
-      { target, plan },
-      {
-        onSuccess: (result) => {
-          setActive({ target, plan, result });
-        },
-        onError: (error) => {
-          setActive(null);
-          toastError(`Couldn't run the ${target.kind}`, error);
-        },
-      },
-    );
-  };
 
   return (
     <>
@@ -127,52 +69,14 @@ export function RunsView({ projects }: RunsViewProps) {
         ) : (
           <RunsTable
             rows={shown}
-            busy={busy}
-            onRun={prepare}
-            onTrust={(row) => {
-              trust.mutate(row.project);
-            }}
-            onOutput={(row, last) => {
-              setStored({ row, run: last });
-            }}
+            busy={flow.busy}
+            onRun={flow.prepare}
+            onTrust={flow.trust}
+            onOutput={flow.showOutput}
           />
         )}
       </div>
-      {confirming ? (
-        <RunConfirm
-          target={confirming.target}
-          plan={confirming.plan}
-          onClose={() => {
-            setConfirming(null);
-          }}
-          onConfirm={() => {
-            start(confirming.target, confirming.plan);
-          }}
-        />
-      ) : null}
-      {active ? (
-        <RunOutput
-          title={runTitle(active.target)}
-          commandLine={active.plan.commandLine}
-          lines={lines}
-          run={active.result}
-          onStop={stop}
-          onClose={() => {
-            setActive(null);
-          }}
-        />
-      ) : null}
-      {stored ? (
-        <RunOutput
-          title={runTitle({ kind: stored.run.kind, project: stored.row.project })}
-          commandLine={stored.run.commandLine}
-          lines={stored.run.output}
-          run={stored.run}
-          onClose={() => {
-            setStored(null);
-          }}
-        />
-      ) : null}
+      {flow.dialogs}
     </>
   );
 }

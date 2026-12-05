@@ -1,17 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { FlagBadge } from "@/components/common/FlagBadge";
 import { Button } from "@/components/ui/button";
-import type {
-  DependencyRow,
-  DependencySort,
-  RuntimeRow,
-  RuntimeState,
-} from "@/core/health/dependencies";
+import type { DependencyRow, DependencySort } from "@/core/health/dependencies";
 import type { Severity } from "@/core/providers/types";
 import type { Project } from "@/core/types";
 import { cn } from "@/lib/utils";
-import { formatDate, formatRelativeTime } from "@/lib/utils/format";
+import { formatRelativeTime } from "@/lib/utils/format";
 import { SEVERITY_LABELS } from "./dependencyLabels";
+import { Runtimes } from "./RuntimeList";
 import { SortHeader } from "./SortHeader";
 
 export interface DependenciesTableProps {
@@ -26,40 +22,6 @@ export interface DependenciesTableProps {
   onDetails: (row: DependencyRow<Project>) => void;
   /** Checks are running, so the selection can't change. */
   busy: boolean;
-}
-
-const RUNTIME_TEXT: Record<RuntimeState, string> = {
-  ended: "text-rose-700 dark:text-rose-400",
-  ending: "text-amber-700 dark:text-amber-400",
-  supported: "",
-  unknown: "text-muted-foreground",
-};
-
-function runtimeText(runtime: RuntimeRow): string {
-  const date = runtime.supportEnds === null ? null : formatDate(runtime.supportEnds);
-  switch (runtime.state) {
-    case "ended":
-      return `${runtime.label}: support ended ${date ?? ""}`;
-    case "ending":
-      return `${runtime.label}: support ends ${date ?? ""}`;
-    case "supported":
-      return `${runtime.label}: supported until ${date ?? ""}`;
-    case "unknown":
-      return `${runtime.label}: unknown`;
-  }
-}
-
-function Runtimes({ runtimes }: { runtimes: readonly RuntimeRow[] }) {
-  if (runtimes.length === 0) return <span className="text-muted-foreground">–</span>;
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {runtimes.map((runtime) => (
-        <li key={runtime.label} className={RUNTIME_TEXT[runtime.state]}>
-          {runtimeText(runtime)}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** What the last checks found, or why the project can't be checked. */
