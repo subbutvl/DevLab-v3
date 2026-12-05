@@ -42,7 +42,7 @@ Before saying a task is done: lint, typecheck and tests pass (and the Rust check
    - Deletes go to the OS trash, never permanent removal.
    - No raw HTML in the markdown renderer.
 2. **Never destructive without confirmation.** Any UI action that deletes, overwrites, moves or archives shows a confirmation listing what changes.
-3. **Stack-agnostic core.** Code outside `src/core/providers/<stack>/` must not mention a specific stack (npm, dotnet, cargo…). Add capability to the `StackProvider` interface instead. The only exceptions are `src-tauri/src/scaffold/`, where Rust has the tools that create projects ([ADR-0011](docs/decisions/0011-running-scaffolding-tools.md)), and `src-tauri/src/deps/`, where Rust has the commands that check dependencies ([ADR-0014](docs/decisions/0014-registry-checks.md)).
+3. **Stack-agnostic core.** Code outside `src/core/providers/<stack>/` must not mention a specific stack (npm, dotnet, cargo…). Add capability to the `StackProvider` interface instead. The only exceptions are `src-tauri/src/scaffold/`, where Rust has the tools that create projects ([ADR-0011](docs/decisions/0011-running-scaffolding-tools.md)), `src-tauri/src/deps/`, where Rust has the commands that check dependencies ([ADR-0014](docs/decisions/0014-registry-checks.md)), and `src-tauri/src/runs/`, where Rust has the build and test commands ([ADR-0015](docs/decisions/0015-running-project-commands.md)).
 4. **Git** uses the system `git` through `src-tauri/src/commands/git.rs`, with `GIT_TERMINAL_PROMPT=0` and a timeout. Never shell out to git from TS.
 5. **Secrets** (tokens) never reach the webview, logs or SQLite.
 6. **No placeholders shipped.** Unfinished UI is hidden, or disabled with a "Phase N" tooltip. No buttons that do nothing.

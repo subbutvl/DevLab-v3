@@ -48,11 +48,11 @@ Neutral OKLCH palette (shadcn "neutral"). Defined as CSS variables on `:root` (l
 
 | Meaning | Color | Used for |
 |---|---|---|
-| Active / success / in sync | emerald | status `active`, git clean, kit `in-sync` |
+| Active / success / in sync | emerald | status `active`, git clean, kit `in-sync`, a build or test that passed |
 | Recent / info / new | sky | status `recent`, `NEW` badge, kit `update-available` |
-| Dormant / warning | amber | status `dormant`, `MISSING`, uncommitted changes, kit `local-changes`, a runtime whose support ends within 180 days, a failed dependency check, a `Major` update |
+| Dormant / warning | amber | status `dormant`, `MISSING`, uncommitted changes, kit `local-changes`, a runtime whose support ends within 180 days, a failed dependency check, a `Major` update, a build or test that took too long or couldn't run |
 | Stale | orange | status `stale` |
-| Danger / at risk | rose | destructive actions, "no remote", unpushed work, kit `diverged`, a runtime whose support ended, high or critical vulnerabilities |
+| Danger / at risk | rose | destructive actions, "no remote", unpushed work, kit `diverged`, a runtime whose support ended, high or critical vulnerabilities, a build or test that failed |
 | Archived / neutral | muted-foreground | status `archived`, "not a repo" |
 
 **Workspace colors** (8 swatches, the -500 shade for dots): slate, blue, violet, pink, red, amber, green, teal.
