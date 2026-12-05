@@ -62,7 +62,7 @@ impl<'a> Budget<'a> {
 /// Whether this entry is a link: a symbolic link, or on Windows a junction, which Rust's
 /// `is_symlink` also reports. Other reparse points, such as OneDrive's placeholders, are
 /// files or folders like any other, so they're measured.
-fn is_link(metadata: &fs::Metadata) -> bool {
+pub(crate) fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 

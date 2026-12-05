@@ -3,6 +3,7 @@
 
 mod activity;
 mod apply;
+mod archive;
 mod cleanup;
 mod commands;
 mod context;
@@ -58,6 +59,7 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(RootsStore::load(data_dir.join("roots.json")));
+            app.manage(archive::ArchiveStore::load(data_dir.join("archive.json")));
             app.manage(CustomApps::load(data_dir.join("apps.json")));
             app.manage(TrustedRepos::load(data_dir.join("trusted-repos.json")));
             app.manage(LibraryStore::load(data_dir.join("library.json")));
@@ -98,6 +100,10 @@ pub fn run() {
             commands::health::health_cancel,
             commands::cleanup::health_clean_check,
             commands::cleanup::health_clean,
+            commands::archive::archive_folder_get,
+            commands::archive::archive_folder_choose,
+            commands::archive::archive_check,
+            commands::archive::archive_run,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
             commands::files::files_list,

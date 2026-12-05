@@ -33,6 +33,9 @@ tokio = { version = "1", features = ["process", "time", "io-util", "macros", "sy
 # Opens web links. Without this feature, it starts PowerShell on Windows. Never enable "insecure".
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 base64 = "0.22"
+# Zip and move (src/archive.rs, ADR-0016 §7). Deflate in pure Rust only; no encryption or
+# other formats.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # Only for the Recycle Bin (src/trash/windows.rs). Both are already part of tauri.
 [target.'cfg(windows)'.dependencies]
