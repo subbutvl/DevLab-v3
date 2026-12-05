@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CopyButton } from "@/components/common/CopyButton";
 import { Input } from "@/components/ui/input";
 import type { Dependency, StackInfo } from "@/core/types";
-import { CollapsiblePanel } from "./Panel";
+import { CollapsiblePanel } from "@/components/common/Panel";
 import { stackTitle } from "../stackLabel";
 
 export interface ManifestPanelProps {

@@ -27,6 +27,16 @@ const basicsSchema = z.object({
 });
 const ALL_BASICS = ["readme", "gitignore", "editorconfig", "license"];
 
+/** Icons from public/stack-icons/, as the real catalog has for every choice. */
+const ICONS: Record<string, string> = {
+  "mock-web": "react",
+  "mock-css": "tailwind",
+  "mock-paint": "bootstrap",
+  "mock-check": "eslint",
+  "mock-format": "prettier",
+  "mock-all": "biome",
+};
+
 const category = (id: string, label: string, required: boolean) => {
   return { id, label, multiple: false, required, none: null };
 };
@@ -38,7 +48,7 @@ const choice = (id: string, label: string, description: string, basics: string[]
     group,
     label,
     description,
-    icon: id === "mock-web" ? "react" : null,
+    icon: ICONS[id] ?? null,
     basics,
     needs: base ? [] : [{ anyOf: ["mock-web"], reason: `${label} needs Mock web.` }],
     conflicts: [],
@@ -64,15 +74,18 @@ const CATALOG = {
     category("base", "Project", true),
     {
       ...category("style", "Style", false),
-      none: { label: "No style", description: "Only the template's own style" },
+      none: { label: "No style", description: "Only the template's own style", icon: "css3" },
     },
     {
       ...category("tools", "Tools", false),
       multiple: true,
-      none: { label: "No tools", description: "Only the template's own tools" },
+      none: { label: "No tools", description: "Only the template's own tools", icon: null },
     },
     // Without choices, so it isn't shown.
-    { ...category("empty", "Empty", false), none: { label: "No empty", description: "Hidden" } },
+    {
+      ...category("empty", "Empty", false),
+      none: { label: "No empty", description: "Hidden", icon: null },
+    },
   ],
   choices: [
     choice("mock-api", "Mock API", "An API for tests", ALL_BASICS, "Servers"),

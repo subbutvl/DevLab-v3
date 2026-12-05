@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { Project } from "@/core/types";
 import { useReadme } from "../queries";
 import { whyUnavailable } from "../unavailable";
-import { Panel } from "./Panel";
+import { Panel } from "@/components/common/Panel";
 
 const Markdown = lazy(async () => {
   const { Markdown: component } = await import("@/components/common/Markdown");

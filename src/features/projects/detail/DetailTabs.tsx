@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import { UnsavedDot } from "@/components/common/UnsavedDot";
 import { cn } from "@/lib/utils";
 
-export type DetailTab = "overview" | "files" | "git" | "context";
+export type DetailTab = "overview" | "files" | "git" | "context" | "health";
 
 const tabClass =
   "flex h-8 items-center gap-1.5 border-b-2 px-2.5 text-small font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -12,6 +12,7 @@ const TABS: readonly { id: DetailTab; label: string }[] = [
   { id: "files", label: "Files" },
   { id: "git", label: "Git" },
   { id: "context", label: "AI Context" },
+  { id: "health", label: "Health" },
 ];
 
 export interface DetailTabsProps {

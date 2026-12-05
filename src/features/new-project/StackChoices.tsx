@@ -54,7 +54,7 @@ export function StackChoices({ id, catalog, selected, disabled, onChange }: Stac
                 {none !== null && index === 0 ? (
                   <ChoiceCard
                     id={`${id}-none-${category.id}`}
-                    choice={{ ...none, icon: null }}
+                    choice={none}
                     state={{ kind: empty ? "chosen" : "available" }}
                     disabled={disabled}
                     onToggle={() => {

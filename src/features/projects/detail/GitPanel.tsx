@@ -4,7 +4,7 @@ import { remoteWebUrl } from "@/core/links";
 import type { GitSummary, Project } from "@/core/types";
 import { useDates } from "@/features/preferences";
 import { formatDateTime, pluralize } from "@/lib/utils/format";
-import { Fact, Panel } from "./Panel";
+import { Fact, Panel } from "@/components/common/Panel";
 
 export interface GitPanelProps {
   project: Project;

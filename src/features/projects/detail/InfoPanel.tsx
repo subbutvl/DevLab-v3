@@ -4,7 +4,7 @@ import type { WorkspaceWithCount } from "@/db/workspaces";
 import { useDates } from "@/features/preferences";
 import { WorkspaceSelect } from "@/features/workspaces";
 import { formatDateTime } from "@/lib/utils/format";
-import { Fact, Panel } from "./Panel";
+import { Fact, Panel } from "@/components/common/Panel";
 
 export interface InfoPanelProps {
   project: Project;

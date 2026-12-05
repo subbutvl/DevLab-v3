@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Project } from "@/core/types";
 import { useSaveNotes } from "../edits";
-import { Panel } from "./Panel";
+import { Panel } from "@/components/common/Panel";
 
 export interface NotesPanelProps {
   /** Give each project its own `key`: the text is only read once. */

@@ -298,3 +298,14 @@ test("without code tools, no created files are listed", async ({ page }) => {
   await expect(question(page)).toContainText("create-mock 4.5.6");
   await expect(question(page).getByRole("list", { name: "Created files" })).toHaveCount(0);
 });
+
+test("shows an icon for each choice that has one", async ({ page }) => {
+  await openForm(page);
+  await card(page, "Mock web").click();
+  // The card is the element around its name's button, with the icon before it.
+  const icon = (name: string) =>
+    card(page, name).locator("xpath=ancestor::div[contains(@class, 'relative')][1]//img").first();
+  await expect(icon("Mock CSS")).toHaveAttribute("src", "/stack-icons/tailwind-light.svg");
+  await expect(icon("No style")).toHaveAttribute("src", "/stack-icons/css3-light.svg");
+  await expect(icon("Mock check")).toHaveAttribute("src", "/stack-icons/eslint-light.svg");
+});

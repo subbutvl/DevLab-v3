@@ -48,6 +48,8 @@ pub struct Category {
 pub struct Nothing {
     pub label: &'static str,
     pub description: &'static str,
+    /// The base name of a pair of files in `public/stack-icons/`.
+    pub icon: Option<&'static str>,
 }
 
 /// At least one of them has to be chosen.
@@ -146,6 +148,7 @@ fn build() -> Catalog {
             none: Some(Nothing {
                 label: "No CSS framework",
                 description: "Only the template's own CSS",
+                icon: Some("css3"),
             }),
         },
         Category {
@@ -156,6 +159,7 @@ fn build() -> Catalog {
             none: Some(Nothing {
                 label: "No UI library",
                 description: "Only the template's own components",
+                icon: None,
             }),
         },
         Category {
@@ -166,6 +170,7 @@ fn build() -> Catalog {
             none: Some(Nothing {
                 label: "No code tools",
                 description: "Only the ones that the template has",
+                icon: None,
             }),
         },
         Category {
@@ -176,6 +181,7 @@ fn build() -> Catalog {
             none: Some(Nothing {
                 label: "npm",
                 description: "The default for projects that use Node.js",
+                icon: Some("npm"),
             }),
         },
     ];
@@ -197,7 +203,7 @@ fn build() -> Catalog {
         group: "",
         label: style.label,
         description: style.description,
-        icon: None,
+        icon: Some(style.icon),
         basics: &[],
         needs: vec![needs_base(style.label, "", |template| {
             template.styles.iter().any(|item| item.id == style.id)
@@ -210,7 +216,7 @@ fn build() -> Catalog {
         group: "",
         label: ui.label(),
         description: ui.description(),
-        icon: None,
+        icon: Some(ui.icon()),
         basics: &[],
         needs: std::iter::once(needs_base(ui.label(), ui.limits(), |template| {
             template.web().is_some_and(|web| ui.works_with(web))
@@ -225,7 +231,7 @@ fn build() -> Catalog {
         group: "",
         label: tool.label(),
         description: tool.description(),
-        icon: None,
+        icon: Some(tool.icon()),
         basics: &[],
         needs: vec![needs_base(tool.label(), tool.limits(), |template| {
             template.web().is_some_and(|web| tool.works_with(web))
@@ -246,7 +252,7 @@ fn build() -> Catalog {
         group: "",
         label: manager.label(),
         description: manager.description(),
-        icon: None,
+        icon: Some(manager.icon()),
         basics: &[],
         needs: vec![needs_base(manager.label(), "", |template| {
             template.package_managers().is_some()

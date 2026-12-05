@@ -26,3 +26,6 @@ export function outcomeText(run: Pick<StoredRun, "outcome" | "exitCode">): strin
     ? `${label} (exit code ${String(run.exitCode)})`
     : label;
 }
+
+/** Build first, then test. */
+export const RUN_KINDS: readonly RunKind[] = ["build", "test"];

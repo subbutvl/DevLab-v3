@@ -5,6 +5,7 @@ import type { Project } from "@/core/types";
 import type { WorkspaceWithCount } from "@/db/workspaces";
 import { useWatchProject } from "@/features/desktop";
 import { FilesTab } from "@/features/files";
+import { ProjectHealth } from "@/features/health";
 import { GitTab, type GitView } from "@/features/git";
 import { useMarkOpened } from "@/features/launch";
 import { ContextTab } from "@/features/library";
@@ -144,6 +145,15 @@ export function ProjectDetail(props: ProjectDetailProps) {
               refreshQuietly(project);
             }}
           />
+        </div>
+      ) : tab === "health" ? (
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-label="Health"
+          className="flex min-h-0 flex-1 flex-col overflow-auto p-4"
+        >
+          <ProjectHealth project={project} unavailable={unavailable} />
         </div>
       ) : tab === "context" ? (
         <div

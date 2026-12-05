@@ -4,7 +4,7 @@ import type { Project } from "@/core/types";
 import { useAddTag, useRemoveTag } from "../edits";
 import { TagInput } from "../TagInput";
 import { useNewTag } from "../useNewTag";
-import { Panel } from "./Panel";
+import { Panel } from "@/components/common/Panel";
 
 export interface TagsPanelProps {
   project: Project;
