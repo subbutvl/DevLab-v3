@@ -111,11 +111,32 @@ async fn read_lines(mut source: impl AsyncRead + Unpin, report: &Reporter<'_>) {
 /// everything that it started is stopped, also after it succeeded. It fails unless the
 /// tool says that it succeeded.
 pub async fn run(
-    mut command: Command,
+    command: Command,
     cancel: &Notify,
     limit: Duration,
     on_line: &(dyn Fn(String) + Send + Sync),
 ) -> AppResult<()> {
+    let status = run_to_end(command, cancel, limit, on_line).await?;
+    if status.success() {
+        return Ok(());
+    }
+    let code = status
+        .code()
+        .map_or_else(|| "a signal".to_string(), |code| code.to_string());
+    Err(AppError::new(
+        ErrorCode::LaunchFailed,
+        "The tool didn't finish successfully. Its output says why.",
+    )
+    .with_detail(format!("It ended with {code}.")))
+}
+
+/// Like [`run`], but returns how the tool ended instead of failing when it says it failed.
+pub async fn run_to_end(
+    mut command: Command,
+    cancel: &Notify,
+    limit: Duration,
+    on_line: &(dyn Fn(String) + Send + Sync),
+) -> AppResult<std::process::ExitStatus> {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -159,17 +180,7 @@ pub async fn run(
         // The tool's last lines can say what went wrong.
         let _ = tokio::time::timeout(OUTPUT_GRACE, read).await;
     }
-    let status = result?;
-    if status.success() {
-        return Ok(());
-    }
-    let code = status
-        .code()
-        .map_or_else(|| "a signal".to_string(), |code| code.to_string());
-    Err(
-        failed("The tool didn't finish successfully. Its output says why.")
-            .with_detail(format!("It ended with {code}.")),
-    )
+    result
 }
 
 #[cfg(test)]

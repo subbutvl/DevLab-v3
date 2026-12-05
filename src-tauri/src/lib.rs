@@ -18,6 +18,7 @@ mod launch;
 mod library;
 mod menu;
 mod running;
+mod runs;
 mod scaffold;
 mod scanner;
 mod security;
@@ -106,6 +107,8 @@ pub fn run() {
             commands::archive::archive_check,
             commands::archive::archive_run,
             commands::deps::deps_check,
+            commands::runs::run_plan,
+            commands::runs::run_start,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
             commands::files::files_list,

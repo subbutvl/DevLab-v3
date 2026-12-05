@@ -126,10 +126,11 @@ impl TrustedRepos {
 pub fn confirmation(repo: &Path) -> String {
     let path = super::text::readable(&repo.display().to_string(), 400);
     format!(
-        "{path}\n\nDevLab will be able to change this repository with git, when you ask for \
-         it. That can run programs: its hooks, and what its git settings choose. They can do \
-         anything that you can do on this computer.\n\nOnly trust it if you know where it \
-         came from. You can change this in Settings."
+        "{path}\n\nDevLab will be able to change this repository with git, and run its build \
+         and test commands, when you ask for it. That runs programs: its hooks, its scripts, \
+         and what its git settings choose. They can do anything that you can do on this \
+         computer.\n\nOnly trust it if you know where it came from. You can change this in \
+         Settings."
     )
 }
 
