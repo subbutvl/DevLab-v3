@@ -1,4 +1,4 @@
-import { HardDrive, Square, Trash2 } from "lucide-react";
+import { HardDrive, ListChecks, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_SIZE_VIEW, sizeRows, sizeTotals, type SizeView } from "@/core/health/sizes";
+import { DEFAULT_TRIAGE_VIEW, type TriageView as TriageViewState } from "@/core/health/triage";
 import type { Project } from "@/core/types";
 import { useLauncher } from "@/features/launch";
 import { useProjects } from "@/features/projects";
@@ -15,24 +16,28 @@ import { useCleanup } from "./cleanupQueries";
 import { CleanupView } from "./CleanupView";
 import { useMeasureSizes, useProjectSizes, type MeasureOutcome } from "./queries";
 import { DiskView } from "./DiskView";
+import { TriageView } from "./TriageView";
 
-type View = "disk" | "cleanup";
+type View = "triage" | "disk" | "cleanup";
 
 const VIEWS = [
+  { value: "triage", label: "Triage", icon: ListChecks },
   { value: "disk", label: "Disk", icon: HardDrive },
   { value: "cleanup", label: "Cleanup", icon: Trash2 },
 ] as const;
 
 /**
- * Health (SPEC-phase-7.md §4, §5): how much space each project takes, and cleaning up build
- * folders. Only the cleanup changes anything, after a confirmation.
+ * Health (SPEC-phase-7.md §4, §5, §7): which projects are at risk or safe to archive, how much
+ * space each one takes, and cleaning up build folders. Only the cleanup changes anything,
+ * after a confirmation.
  */
 export function HealthPage() {
   const projects = useProjects();
   const sizes = useProjectSizes();
   const { measure, progress, cancel } = useMeasureSizes();
   const cleanup = useCleanup();
-  const [view, setView] = useState<View>("disk");
+  const [view, setView] = useState<View>("triage");
+  const [triageView, setTriageView] = useState<TriageViewState>(DEFAULT_TRIAGE_VIEW);
   const [sizeView, setSizeView] = useState<SizeView>(DEFAULT_SIZE_VIEW);
   const { reveal } = useLauncher();
   const [lastFailed, setLastFailed] = useState<MeasureOutcome["failed"]>([]);
@@ -125,7 +130,18 @@ export function HealthPage() {
           </div>
         ) : null}
       </div>
-      {/* Both stay mounted, so a cleanup finishes even in the other view. */}
+      {/* All stay mounted, so a cleanup finishes even in another view. */}
+      <div hidden={view !== "triage"} className="flex min-h-0 flex-1 flex-col">
+        {projects.isSuccess && list.length === 0 ? (
+          <EmptyState
+            icon={ListChecks}
+            title="No projects yet"
+            hint="Import projects first. Then DevLab shows which ones are at risk and which ones are safe to archive."
+          />
+        ) : (
+          <TriageView projects={list} view={triageView} onViewChange={setTriageView} />
+        )}
+      </div>
       <div hidden={view !== "disk"} className="flex min-h-0 flex-1 flex-col">
         {projects.isSuccess && list.length === 0 ? (
           <EmptyState

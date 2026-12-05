@@ -38,6 +38,9 @@ pub struct GitSummary {
     pub remote_url: Option<String>,
     pub ahead: u32,
     pub behind: u32,
+    /// Commits that exist only on this machine, up to `git::MAX_UNPUSHED`. None if unknown.
+    pub unpushed_count: Option<u32>,
+    pub stash_count: u32,
     /// Newest uncommitted change. Used for activity.
     pub newest_change_ms: Option<u64>,
 }
@@ -51,6 +54,7 @@ async fn summarize(dir: PathBuf, skip: SkipDirs, limit: Duration) -> AppResult<O
         status,
         last_commit,
         remote_url,
+        unpushed,
     } = git::repo_info(&dir, limit).await?;
 
     let changed = status.changed_paths;
@@ -76,6 +80,8 @@ async fn summarize(dir: PathBuf, skip: SkipDirs, limit: Duration) -> AppResult<O
         remote_url,
         ahead: status.ahead,
         behind: status.behind,
+        unpushed_count: unpushed,
+        stash_count: status.stashes,
         newest_change_ms,
     }))
 }

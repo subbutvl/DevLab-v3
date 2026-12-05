@@ -165,6 +165,96 @@ fn counts_commits_ahead_and_behind() {
 }
 
 #[test]
+fn counts_commits_that_exist_only_here_and_stashes() {
+    let repo = Repo::new();
+    assert_eq!(repo.info().unwrap().unpushed, Some(0), "no commits yet");
+    repo.write("a.txt", "1");
+    repo.commit("first");
+    repo.write("a.txt", "2");
+    repo.commit("second");
+    // Without a remote, every commit exists only here.
+    assert_eq!(repo.info().unwrap().unpushed, Some(2));
+
+    let remote = repo.base.join("remote.git");
+    let output = std::process::Command::new(program())
+        .args(["init", "-q", "--bare"])
+        .arg(&remote)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    repo.git(&["remote", "add", "origin", &remote.to_string_lossy()]);
+    repo.git(&["push", "-q", "origin", "main"]);
+    let info = repo.info().unwrap();
+    assert_eq!(info.unpushed, Some(0));
+    assert_eq!(info.status.stashes, 0);
+
+    // A branch without an upstream counts too, even when it isn't checked out.
+    repo.git(&["checkout", "-q", "-b", "idea"]);
+    repo.write("b.txt", "1");
+    repo.commit("on a branch that was never pushed");
+    repo.git(&["checkout", "-q", "main"]);
+    assert_eq!(repo.info().unwrap().unpushed, Some(1));
+
+    // And so does a commit on a detached HEAD.
+    repo.git(&["checkout", "-q", "--detach"]);
+    repo.write("c.txt", "1");
+    repo.commit("detached");
+    assert_eq!(repo.info().unwrap().unpushed, Some(2));
+    repo.git(&["checkout", "-q", "main"]);
+
+    repo.write("a.txt", "3");
+    repo.git(&["stash", "-q"]);
+    repo.write("a.txt", "4");
+    repo.git(&["stash", "-q"]);
+    assert_eq!(repo.info().unwrap().status.stashes, 2);
+}
+
+#[test]
+fn stops_counting_commits_that_exist_only_here_at_the_maximum() {
+    use std::io::Write;
+    let repo = Repo::new();
+    // One fast-import, so a thousand and one commits stay quick.
+    let mut stream = String::new();
+    for i in 0..=MAX_UNPUSHED {
+        let from = if i > 0 {
+            format!(
+                "from :{i}
+"
+            )
+        } else {
+            String::new()
+        };
+        stream.push_str(&format!(
+            "commit refs/heads/main
+mark :{}
+committer T <t@example.com> {} +0000
+data 1
+{}
+{from}
+",
+            i + 1,
+            1_700_000_000 + i,
+            i % 10
+        ));
+    }
+    let mut child = std::process::Command::new(program())
+        .arg("-C")
+        .arg(&repo.path)
+        .args(["fast-import", "--quiet"])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stream.as_bytes())
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(repo.info().unwrap().unpushed, Some(MAX_UNPUSHED));
+}
+
+#[test]
 fn never_returns_credentials_in_the_remote_url() {
     let repo = Repo::new();
     repo.git(&[
@@ -310,6 +400,7 @@ fn parses_every_kind_of_status_record() {
             behind: 12,
             dirty: 3,
             untracked: 1,
+            stashes: 2,
             changed_paths: ["dir/a file.txt", "new name.txt", "both.txt", "new dir/"]
                 .map(String::from)
                 .to_vec(),

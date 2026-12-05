@@ -77,6 +77,8 @@ function mockGitSummary(path: string) {
     remoteUrl: null,
     ahead: 0,
     behind: 0,
+    unpushedCount: 0,
+    stashCount: 0,
     newestChangeMs: null,
   };
   if (path === "/mock/projects/web-app") {
@@ -88,12 +90,22 @@ function mockGitSummary(path: string) {
       untrackedCount: 2,
       remoteUrl: "https://example.com/web-app.git",
       ahead: 2,
+      unpushedCount: 2,
       newestChangeMs: Date.now() - 2 * HOUR,
     };
   }
   const number = /^\/mock\/many\/project-(\d+)$/.exec(path)?.[1];
   if (number === undefined) return null;
-  return { ...base, lastCommitMs: Date.now() - (Number(number) + 10) * 24 * HOUR };
+  // Some of each kind for the Triage view (SPEC-phase-7.md §7): no remote, commits only
+  // here, a stash, and clean ones that are pushed.
+  const n = Number(number);
+  return {
+    ...base,
+    lastCommitMs: Date.now() - (n + 10) * 24 * HOUR,
+    remoteUrl: n % 4 === 0 ? null : `https://example.com/project-${number}.git`,
+    unpushedCount: n % 5 === 1 ? 3 : 0,
+    stashCount: n % 7 === 3 ? 1 : 0,
+  };
 }
 
 /** Build folders of the mock projects, so the scan finds some (SPEC-phase-7.md §5). */

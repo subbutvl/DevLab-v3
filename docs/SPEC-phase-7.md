@@ -31,11 +31,11 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M34 | This spec, ADR-0014 and ADR-0015. Measuring the disk size of projects and their build folders, and the new Health page (§4) |
 | M35 | Cleaning up build folders: filters, a preview, and moving them to the trash |
 | M36 | Health page fixes from use: search, filters and sorting, opening a project or a folder, keeping the scroll position, and projects with many build folders (§6) |
-| M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk |
+| M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk (§7) |
 | M38 | Archiving: mark as archived, move to an archive folder, or zip and move |
 | M39 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
 | M40 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§8) |
+| Last | Final Phase 7 check (§9) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -63,10 +63,22 @@ Added after using M34 and M35.
 - **Opening.** A project's name opens its page. Each row has a button that shows the project's folder, and in the Cleanup view the build folder, in Explorer or Finder (`reveal_path`, `files_reveal`).
 - **The scroll position stays** when one project is measured. Before, the list jumped to the top, because the measured row moved to its place.
 
-## 7. Later milestones
+## 7. Triage: buckets and score (M37)
+- **The Health page gets a third view, "Triage",** first and shown when the page opens. It sorts every project that isn't missing into one bucket, says why, and gives it a score. Nothing is changed here.
+- **What DevLab reads from git** (`git_summary`, with the activity refresh): besides uncommitted and untracked files and the remote, the number of **commits that exist only here** (`git rev-list --count HEAD --branches --not --remotes`, on any local branch or a detached HEAD, up to 1,000), and the number of **stashes** (`git status --show-stash`). Only what the repository knows from its last fetch; DevLab doesn't fetch. Summaries stored before M37 don't have them, so they count as unknown until the next refresh.
+- **Findings** are what could be lost if the folder were gone: not a git repository; git couldn't be read, or the commits couldn't be counted; no remote called "origin"; commits only here; uncommitted or untracked files; a stash.
+- **Buckets**, from the activity status (§2) and the findings:
+  - **Active:** Active or Recent. Its findings are shown, but they're normal while working.
+  - **At risk:** Dormant or Stale, or activity not known yet, with at least one finding.
+  - **Dormant:** Dormant, or activity not known yet, with no finding.
+  - **Safe to archive:** Stale, with no finding: a repository with a remote, nothing uncommitted, no commits only here, no stash. Activity that isn't known yet is never safe.
+- **The score,** from 0 to 100, says how safe the work is, whatever the activity: 100 minus 40 for no git, 30 for git that couldn't be read or counted, 25 for no remote, 25 for commits only here, 20 for uncommitted files, 10 for a stash; never below 0.
+- **The view** shows the four buckets with their counts; each one filters the list, and more than one can be on. Missing projects are counted beside them. The list has the project (it opens the project's page), its bucket, score, findings and last activity, a search box (name and path) and sortable headers (name, bucket, score, activity); the lowest score comes first. The git facts are from the last activity refresh.
+
+## 8. Later milestones
 Completed at the start of each one.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.

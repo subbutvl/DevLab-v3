@@ -21,6 +21,8 @@ async function importProjects(page: Page, folders: 1 | 2) {
       timeout: 2_000,
     });
   }).toPass();
+  // The page opens on Triage.
+  await page.getByRole("radio", { name: "Disk" }).check();
 }
 
 /** What the tests use of an element in the page; the tests have no DOM types. */

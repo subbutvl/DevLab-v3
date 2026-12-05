@@ -26,6 +26,8 @@ async function openHealth(page: Page, setup?: Record<string, string>) {
       timeout: 2_000,
     });
   }).toPass();
+  // The page opens on Triage.
+  await page.getByRole("radio", { name: "Disk" }).check();
 }
 
 const table = (page: Page) => page.getByRole("table", { name: "Disk size of each project" });
@@ -56,6 +58,7 @@ test("measures every project, the largest first, and changes nothing", async ({ 
   // The sizes are stored: they're still there on the next visit.
   await page.getByRole("link", { name: "Projects" }).click();
   await page.getByRole("link", { name: "Health" }).click();
+  await page.getByRole("radio", { name: "Disk" }).check();
   await expect(table(page)).not.toContainText("Not yet");
 });
 

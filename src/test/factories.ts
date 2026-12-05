@@ -32,6 +32,8 @@ export function makeGit(overrides: Partial<GitSummary> = {}): GitSummary {
     remoteUrl: "https://example.com/app.git",
     ahead: 0,
     behind: 0,
+    unpushedCount: 0,
+    stashCount: 0,
     ...overrides,
   };
 }
