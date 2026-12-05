@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatRelativeTime, pluralize } from "./format";
+import {
+  formatBytes,
+  formatDateTime,
+  formatDuration,
+  formatRelativeTime,
+  pluralize,
+} from "./format";
 
 const NOW = new Date("2026-03-10T12:00:00.000Z");
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
@@ -41,5 +47,14 @@ describe("formatBytes", () => {
     [3000 * 1024 ** 3, "3000 GB"],
   ])("formats %d as %s", (bytes, text) => {
     expect(formatBytes(bytes)).toBe(text);
+  });
+});
+
+describe("formatDuration", () => {
+  it("uses milliseconds, seconds, then minutes", () => {
+    expect(formatDuration(850)).toBe("850 ms");
+    expect(formatDuration(42_400)).toBe("42 s");
+    expect(formatDuration(120_000)).toBe("2 min");
+    expect(formatDuration(185_000)).toBe("3 min 5 s");
   });
 });
