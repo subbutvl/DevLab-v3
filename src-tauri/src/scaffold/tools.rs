@@ -134,7 +134,7 @@ fn is_unsafe_variable(name: &str) -> bool {
 
 /// Without variables that can load other code, and without first-run steps, such as a
 /// certificate for HTTPS, or telemetry.
-fn clean_command(program: &Path) -> Command {
+pub(crate) fn clean_command(program: &Path) -> Command {
     let mut command = Command::new(program);
     for (name, _) in std::env::vars_os() {
         if is_unsafe_variable(&name.to_string_lossy()) {
