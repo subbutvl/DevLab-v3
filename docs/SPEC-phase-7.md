@@ -34,7 +34,7 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M37 | Archiving: mark as archived, move to an archive folder, or zip and move |
 | M38 | Dependency health: outdated and vulnerable packages, only on click (ADR-0014), and end-of-life runtimes |
 | M39 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§6) |
+| Last | Final Phase 7 check (§7) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -46,10 +46,19 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 - **The sizes are deleted with their project,** and with its scan root when its projects are removed.
 - **Nothing is changed or deleted in M34.**
 
-## 5. Later milestones
+## 5. Cleaning up build folders (M35)
+- **The Health page gets a second view, "Cleanup",** next to "Disk". It lists the build folders of measured projects, with their project, size and activity status, the largest first.
+- **Filters:** the activity status (Dormant and Stale are on at first; a project whose activity isn't known yet counts as Stale only when that one is on), the build folder's name (all names the scanner found, all on at first), and a minimum size (any, 10 MB, 100 MB or 1 GB). Missing projects and empty or gone folders aren't listed. Projects that match but have no size yet are counted under the list, with a button to measure them.
+- **Each folder has a checkbox,** all checked at first, and the footer says how many are checked and how much space they take.
+- **"Clean up…" checks the checked folders again first** (`health_clean_check`): each one must still be a real folder inside its project (§1.1, §1.2), and git must not track any file in it. In a repository, that's asked with `git ls-files`; a project that is inside a larger repository, or whose repository git can't read, keeps its folders, because DevLab can't tell. Each folder is measured again.
+- **The confirmation lists every folder that will move to the Recycle Bin or Trash,** with its size and the total, and separately the ones that stay, with why (§1.4). Nothing is moved before it's confirmed.
+- **Moving (`health_clean`) checks each folder again,** right before it moves it, and moves only folders. It reports progress (`health://clean-progress`), and Cancel stops before the next folder; the folder being moved finishes. A folder that can't be moved stays where it is (§1.3), with the reason, and the others still move.
+- **Afterwards,** DevLab measures the cleaned projects again, so the sizes are current, and says how much space was freed and what couldn't be moved. The folders can be restored from the Recycle Bin or Trash, and building the project creates them again.
+
+## 6. Later milestones
 Completed at the start of each one.
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.
