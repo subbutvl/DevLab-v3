@@ -152,3 +152,85 @@ export function collectSizes(
   }
   return collected;
 }
+
+/** How the Disk view sorts and filters its rows (SPEC-phase-7.md §6). */
+export type SizeSort = "size" | "artifacts" | "name" | "measured";
+export type SizeShow = "all" | "measured" | "unmeasured" | "old" | "incomplete";
+
+export interface SizeView {
+  /** Matches the name or the path, ignoring case. */
+  query: string;
+  show: SizeShow;
+  sort: SizeSort;
+  descending: boolean;
+}
+
+export const DEFAULT_SIZE_VIEW: SizeView = {
+  query: "",
+  show: "all",
+  sort: "size",
+  descending: true,
+};
+
+/** Whether the text matches a search: every word, in the name or the path, any case. */
+export function matchesQuery(query: string, ...texts: readonly string[]): boolean {
+  const haystack = texts.join("\n").toLocaleLowerCase();
+  return query
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .every((word) => haystack.includes(word));
+}
+
+function shown(row: SizeRow<SizedProject>, show: SizeShow): boolean {
+  switch (show) {
+    case "all":
+      return true;
+    case "measured":
+      return row.size !== null;
+    case "unmeasured":
+      return row.size === null;
+    case "old":
+      return row.old;
+    case "incomplete":
+      return row.incomplete;
+  }
+}
+
+/**
+ * Filters and sorts rows. Projects without a size always come last, by name, so measuring
+ * one doesn't reorder the ones still waiting.
+ */
+export function viewSizeRows<P extends SizedProject>(
+  rows: readonly SizeRow<P>[],
+  view: SizeView,
+): SizeRow<P>[] {
+  const byName = (a: SizeRow<P>, b: SizeRow<P>) =>
+    a.project.name.localeCompare(b.project.name) || a.project.path.localeCompare(b.project.path);
+  const value = (row: SizeRow<P>): number | string => {
+    switch (view.sort) {
+      case "size":
+        return row.size?.totalBytes ?? 0;
+      case "artifacts":
+        return row.artifactBytes;
+      case "measured":
+        return row.size?.measuredAt ?? "";
+      case "name":
+        return "";
+    }
+  };
+  const direction = view.descending ? -1 : 1;
+  return rows
+    .filter(
+      (row) =>
+        shown(row, view.show) && matchesQuery(view.query, row.project.name, row.project.path),
+    )
+    .sort((a, b) => {
+      if ((a.size === null) !== (b.size === null)) return a.size === null ? 1 : -1;
+      if (view.sort !== "name" && a.size !== null) {
+        const [x, y] = [value(a), value(b)];
+        if (x !== y) return (x < y ? -1 : 1) * direction;
+      }
+      return byName(a, b) * (view.sort === "name" ? direction : 1);
+    });
+}

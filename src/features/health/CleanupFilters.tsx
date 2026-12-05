@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { STATUS_LABELS } from "@/components/common/statusLabels";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -28,6 +29,16 @@ export function CleanupFilters({ filters, names, onChange }: CleanupFiltersProps
   const sizeLabel = `${id}-size`;
   return (
     <div className="flex flex-col gap-2 border-b px-4 py-3 text-small">
+      <Input
+        type="search"
+        aria-label="Search build folders"
+        placeholder="Search projects and folders…"
+        className="h-8"
+        value={filters.query}
+        onChange={(event) => {
+          onChange({ ...filters, query: event.target.value });
+        }}
+      />
       <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <legend className="float-left mr-2 text-muted-foreground">Activity</legend>
         {PROJECT_STATUSES.map((status) => (

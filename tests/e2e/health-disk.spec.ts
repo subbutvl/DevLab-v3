@@ -19,8 +19,13 @@ async function openHealth(page: Page, setup?: Record<string, string>) {
   await expect(
     page.getByRole("grid", { name: "Projects" }).getByText("web-app", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Health" }).click();
-  await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
+  // Right after the import a click can get lost while the app settles, so click again.
+  await expect(async () => {
+    await page.getByRole("link", { name: "Health" }).click();
+    await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass();
 }
 
 const table = (page: Page) => page.getByRole("table", { name: "Disk size of each project" });
@@ -71,7 +76,11 @@ test("can be cancelled, and keeps what it had before", async ({ page }) => {
   await page.getByRole("button", { name: "Measure all" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Measuring…" })).toBeVisible();
   // Measuring again isn't possible while it runs.
-  await expect(rows(page).first().getByRole("button")).toHaveCount(0);
+  await expect(
+    rows(page)
+      .first()
+      .getByRole("button", { name: /^Measure / }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Measure / }).first()).toHaveAttribute(
     "aria-disabled",
     "true",

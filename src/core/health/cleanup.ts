@@ -2,8 +2,8 @@
  * Cleaning up build folders (SPEC-phase-7.md §5). Pure: the sizes and statuses are passed
  * in, and Rust checks and moves the folders.
  */
-import type { ProjectStatus } from "@/core/activity/status";
-import type { ProjectSize, SizedProject } from "./sizes";
+import { PROJECT_STATUSES, type ProjectStatus } from "@/core/activity/status";
+import { matchesQuery, type ProjectSize, type SizedProject } from "./sizes";
 
 export interface CleanupProject extends SizedProject {
   missing: boolean;
@@ -15,12 +15,15 @@ export interface CleanupFilters {
   /** Build folder names that are left out. New names are in until they're turned off. */
   hiddenNames: readonly string[];
   minBytes: number;
+  /** Matches the project's name or path, or the folder, ignoring case. */
+  query: string;
 }
 
 export const DEFAULT_CLEANUP_FILTERS: CleanupFilters = {
   statuses: ["dormant", "stale"],
   hiddenNames: [],
   minBytes: 0,
+  query: "",
 };
 
 export const MIN_SIZES = [
@@ -76,12 +79,16 @@ export function cleanupCandidates<P extends CleanupProject>(
     if (matching.length === 0) continue;
     const size = byProject.get(project.id);
     if (!size) {
-      unmeasured.push(project);
+      const found = matching.some((a) =>
+        matchesQuery(filters.query, project.name, project.path, a.path),
+      );
+      if (found) unmeasured.push(project);
       continue;
     }
     for (const artifact of matching) {
       const bytes = size.artifacts.find((a) => a.path === artifact.path)?.bytes ?? 0;
       if (bytes === 0 || bytes < filters.minBytes) continue;
+      if (!matchesQuery(filters.query, project.name, project.path, artifact.path)) continue;
       candidates.push({
         key: candidateKey(project.id, artifact.path),
         project,
@@ -99,6 +106,25 @@ export function cleanupCandidates<P extends CleanupProject>(
       a.path.localeCompare(b.path),
   );
   return { candidates, unmeasured, names: [...names].sort((a, b) => a.localeCompare(b)) };
+}
+
+export type CleanupSort = "size" | "name" | "activity";
+
+/** Sorts a copy. Ties go by project name and folder. */
+export function sortCandidates<P extends CleanupProject>(
+  candidates: readonly CleanupCandidate<P>[],
+  sort: CleanupSort,
+  descending: boolean,
+): CleanupCandidate<P>[] {
+  const byName = (a: CleanupCandidate<P>, b: CleanupCandidate<P>) =>
+    a.project.name.localeCompare(b.project.name) || a.path.localeCompare(b.path);
+  const key = (c: CleanupCandidate<P>) =>
+    sort === "size" ? c.bytes : sort === "activity" ? PROJECT_STATUSES.indexOf(c.status) : 0;
+  const direction = descending ? -1 : 1;
+  return [...candidates].sort((a, b) => {
+    if (sort === "name") return byName(a, b) * direction;
+    return (key(a) - key(b)) * direction || byName(a, b);
+  });
 }
 
 export interface CleanupRequest {

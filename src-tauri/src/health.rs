@@ -134,6 +134,14 @@ pub fn measure_folder(folder: &Path, budget: &mut Budget) -> Measurement {
 fn walk(start: &Path, folders: &[(String, PathBuf)], budget: &mut Budget) -> Measurement {
     let mut result = Measurement::default();
     let mut sizes = vec![0_u64; folders.len()];
+    // A lookup, because a monorepo can have hundreds of build folders.
+    let index: std::collections::HashMap<&Path, usize> = folders
+        .iter()
+        .enumerate()
+        // Reversed, so the first of two equal paths counts, as before.
+        .rev()
+        .map(|(i, (_, path))| (path.as_path(), i))
+        .collect();
     // Each entry with the build folder that it's in, if any.
     let mut stack: Vec<(PathBuf, Option<usize>)> = vec![(start.to_path_buf(), None)];
     while let Some((dir, inside)) = stack.pop() {
@@ -168,7 +176,7 @@ fn walk(start: &Path, folders: &[(String, PathBuf)], budget: &mut Budget) -> Mea
                 result.unreadable += 1;
                 continue;
             };
-            let folder = inside.or_else(|| folders.iter().position(|(_, f)| *f == path));
+            let folder = inside.or_else(|| index.get(path.as_path()).copied());
             if is_link(&metadata) {
                 result.links += 1;
                 add(&mut result, &mut sizes, folder, metadata.len());

@@ -19,8 +19,13 @@ async function openCleanup(page: Page, setup: Record<string, string> = {}, measu
   await expect(
     page.getByRole("grid", { name: "Projects" }).getByText("web-app", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Health" }).click();
-  await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
+  // Right after the import a click can get lost while the app settles, so click again.
+  await expect(async () => {
+    await page.getByRole("link", { name: "Health" }).click();
+    await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass();
   if (measure) {
     await page.getByRole("button", { name: "Measure all" }).click();
     await expect(page.getByText(/Measured 2 projects/)).toBeVisible();

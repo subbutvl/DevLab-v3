@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { collectSizes, sizeRows, sizeTotals, type ProjectSize, type SizedProject } from "./sizes";
+import {
+  collectSizes,
+  DEFAULT_SIZE_VIEW,
+  sizeRows,
+  sizeTotals,
+  viewSizeRows,
+  type ProjectSize,
+  type SizedProject,
+  type SizeView,
+} from "./sizes";
 
 const project = (id: string, changed: string | null = null): SizedProject => ({
   id,
@@ -96,5 +105,74 @@ describe("collecting what was measured", () => {
     expect(collected.cancelled).toBe(true);
     // Missing results also mean that it was cancelled.
     expect(collectSizes(projects, [measured(5)], NOW).cancelled).toBe(true);
+  });
+});
+
+describe("sorting, filtering and searching sizes", () => {
+  const rows = sizeRows(
+    [
+      { ...project("beta"), path: "/work/beta" },
+      { ...project("alpha"), path: "/home/alpha" },
+      { ...project("gamma"), path: "/work/gamma" },
+      project("waiting-b"),
+      project("waiting-a"),
+      { ...project("old"), lastActivityAt: "2026-12-03T00:00:00.000Z" },
+    ],
+    [
+      size("beta", 300, [10]),
+      { ...size("alpha", 200, [150]), measuredAt: "2026-12-02T11:00:00.000Z" },
+      { ...size("gamma", 100, [50]), unreadable: 1 },
+      size("old", 50),
+    ],
+  );
+  const ids = (view: Partial<SizeView>) =>
+    viewSizeRows(rows, { ...DEFAULT_SIZE_VIEW, ...view }).map((row) => row.project.id);
+
+  it("sorts each way, and keeps projects without a size last, by name", () => {
+    expect(ids({})).toEqual(["beta", "alpha", "gamma", "old", "waiting-a", "waiting-b"]);
+    expect(ids({ descending: false })).toEqual([
+      "old",
+      "gamma",
+      "alpha",
+      "beta",
+      "waiting-a",
+      "waiting-b",
+    ]);
+    expect(ids({ sort: "artifacts" })).toEqual([
+      "alpha",
+      "gamma",
+      "beta",
+      "old",
+      "waiting-a",
+      "waiting-b",
+    ]);
+    expect(ids({ sort: "measured" })[0]).toBe("alpha");
+    expect(ids({ sort: "name", descending: false })).toEqual([
+      "alpha",
+      "beta",
+      "gamma",
+      "old",
+      "waiting-a",
+      "waiting-b",
+    ]);
+    // Without a size still last, in the order of the names.
+    expect(ids({ sort: "name" })).toEqual([
+      "old",
+      "gamma",
+      "beta",
+      "alpha",
+      "waiting-b",
+      "waiting-a",
+    ]);
+  });
+
+  it("filters by what is known and searches the name and path", () => {
+    expect(ids({ show: "measured" })).toHaveLength(4);
+    expect(ids({ show: "unmeasured" })).toEqual(["waiting-a", "waiting-b"]);
+    expect(ids({ show: "old" })).toEqual(["old"]);
+    expect(ids({ show: "incomplete" })).toEqual(["gamma"]);
+    expect(ids({ query: "WORK" })).toEqual(["beta", "gamma"]);
+    expect(ids({ query: "work gam" })).toEqual(["gamma"]);
+    expect(ids({ query: "  " })).toHaveLength(6);
   });
 });
