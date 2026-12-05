@@ -226,7 +226,7 @@ describe("activity", () => {
       INSERT INTO projects (id, path, workspace_id, name, notes, added_at, scanned_at)
         VALUES ('p', '/r/a', 'w', 'a', 'my notes', '${NOW}', '${NOW}');`);
 
-    expect(await runMigrations(old)).toEqual([2, 3, 4, 5, 6, 7, 8].slice(version - 1));
+    expect(await runMigrations(old)).toEqual([2, 3, 4, 5, 6, 7, 8, 9].slice(version - 1));
     expect(await listProjects(old)).toMatchObject([
       {
         id: "p",

@@ -132,6 +132,10 @@ async function detachScanRootNow(
       "DELETE FROM dependency_checks WHERE project_id IN (SELECT id FROM projects WHERE root_id = $1)",
       [id],
     );
+    await db.execute(
+      "DELETE FROM project_runs WHERE project_id IN (SELECT id FROM projects WHERE root_id = $1)",
+      [id],
+    );
     await db.execute("DELETE FROM projects WHERE root_id = $1", [id]);
   } else {
     await db.execute("UPDATE projects SET root_id = NULL WHERE root_id = $1", [id]);

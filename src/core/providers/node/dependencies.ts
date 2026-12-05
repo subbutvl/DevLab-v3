@@ -7,6 +7,7 @@ import type {
   DependencyReport,
   DetectContext,
   OutdatedPackage,
+  RunSupport,
   RuntimeUse,
   ToolOutput,
   VulnerablePackage,
@@ -221,4 +222,16 @@ export function npmCheck(stack: StackInfo): DependencyCheck | { unsupported: str
   if (stack.packageManager === "npm" || stack.packageManager === null) return NPM_CHECK;
   const name = MANAGER_NAMES[stack.packageManager] ?? stack.packageManager;
   return { unsupported: `${name} projects can't be checked yet. npm projects can.` };
+}
+
+/** npm's own `build` and `test` scripts (SPEC-phase-7.md §10). */
+export function npmRunCommands(stack: StackInfo): RunSupport {
+  if (stack.packageManager !== "npm" && stack.packageManager !== null) {
+    const name = MANAGER_NAMES[stack.packageManager] ?? stack.packageManager;
+    return { unsupported: `${name} projects can't run builds yet. npm projects can.` };
+  }
+  const kinds = (["build", "test"] as const).filter((kind) => kind in stack.scripts);
+  return kinds.length === 0
+    ? { unsupported: "It has no build or test script." }
+    : { tool: "npm", kinds };
 }

@@ -6,6 +6,7 @@ import { createMockFiles } from "./mockFiles";
 import { createMockGit } from "./mockGit";
 import { createMockArchive } from "./mockArchive";
 import { createMockDeps } from "./mockDeps";
+import { createMockRuns } from "./mockRuns";
 import { createMockHealth } from "./mockHealth";
 import { LIBRARY_PROJECT } from "./library";
 import { createMockLibrary } from "./mockLibrary";
@@ -191,6 +192,7 @@ export function installMockIpc(): void {
   const health = createMockHealth();
   const archive = createMockArchive();
   const deps = createMockDeps();
+  const runs = createMockRuns((path) => git.isTrusted(path));
   const scaffold = createMockScaffold((id) => roots.find((root) => root.id === id)?.path);
   // Tests send the events that Rust would send, such as from the tray.
   window.addEventListener("devlab-mock-event", (event) => {
@@ -429,7 +431,8 @@ export function installMockIpc(): void {
           return (
             health.cancel(args) ||
             archive.cancel(str(args, "measureId")) ||
-            deps.cancel(str(args, "measureId"))
+            deps.cancel(str(args, "measureId")) ||
+            runs.cancel(str(args, "measureId"))
           );
         case "health_clean_check":
           return health.check(args);
@@ -445,6 +448,10 @@ export function installMockIpc(): void {
           return archive.run(args);
         case "deps_check":
           return deps.check(args);
+        case "run_plan":
+          return runs.plan(args);
+        case "run_start":
+          return runs.start(args);
 
         case "scaffold_catalog":
           return scaffold.catalog();

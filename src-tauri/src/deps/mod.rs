@@ -179,7 +179,7 @@ fn npm_command(node: &tools::Node, args: &[&str], dir: &Path) -> Command {
 /// The file that `dotnet list` should use in `dir`: its only solution, or else its only
 /// project. Without one, .NET looks itself and fails if it finds more than one, and that
 /// message is shown. Links are never chosen.
-fn dotnet_target(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn dotnet_target(dir: &Path) -> Option<PathBuf> {
     let mut solutions = Vec::new();
     let mut projects = Vec::new();
     for entry in std::fs::read_dir(dir).ok()?.flatten() {

@@ -16,6 +16,7 @@ export const queryKeys = {
     /** Kept by Rust (ADR-0016). */
     archiveFolder: ["health", "archiveFolder"] as const,
     dependencyChecks: ["health", "dependencyChecks"] as const,
+    projectRuns: ["health", "projectRuns"] as const,
   },
   context: {
     all: ["context"] as const,

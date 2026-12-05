@@ -16,7 +16,7 @@ On 2026-12-02 the user chose: on click, in trusted projects only.
 3. **Only the stack's known commands.** Rust has the list for each stack, such as the `build` and `test` scripts of `package.json` through the project's package manager, or `dotnet build` and `dotnet test`. The webview sends the project, the stack and which command, never a program or arguments. The confirmation shows exactly what runs, also what the script contains.
 4. **Arguments as an array,** never through a shell (ADR-0007 §3). On Windows, package managers that are only `.cmd` files are started through their JavaScript file with `node`, as in ADR-0011.
 5. **A timeout and a Stop button.** Stopping ends the whole process tree. The output is streamed to the page and kept, shortened if it's very long.
-6. **The result is stored:** the command, when it ran, how long it took, the exit code, and the end of the output. Secrets in the output aren't looked for, so the output stays on this computer and is never sent anywhere.
+6. **The result is stored:** the command, when it ran, how long it took, the exit code, and the end of the output. The output stays on this computer and is never sent anywhere. Before it reaches the webview or the database, Rust hides what looks secret: the values of environment variables with secret names, known kinds of tokens, and passwords in URLs (amended in M40, after review).
 7. **Every path is checked** (ADR-0007), and the command starts in the project's folder.
 
 ## Consequences

@@ -71,4 +71,5 @@ export const dotnetProvider: StackProvider = {
   detect,
   runtimes: dotnetRuntimes,
   dependencyCheck: dotnetCheck,
+  runCommands: () => ({ tool: "dotnet", kinds: ["build", "test"] }),
 };

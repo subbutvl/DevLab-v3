@@ -1,3 +1,7 @@
+/** Windows and macOS ignore the case of paths by default; Linux doesn't. */
+export const PATHS_IGNORE_CASE =
+  typeof navigator === "undefined" || !/Linux/i.test(navigator.userAgent);
+
 export const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
 /** Where deleted files go. */

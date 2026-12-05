@@ -623,6 +623,7 @@ async function removeProjectsNow(db: SqlClient, ids: readonly string[]): Promise
     await db.execute(`DELETE FROM project_tags WHERE project_id IN (${list})`, chunk);
     await db.execute(`DELETE FROM project_sizes WHERE project_id IN (${list})`, chunk);
     await db.execute(`DELETE FROM dependency_checks WHERE project_id IN (${list})`, chunk);
+    await db.execute(`DELETE FROM project_runs WHERE project_id IN (${list})`, chunk);
     const { rowsAffected } = await db.execute(`DELETE FROM projects WHERE id IN (${list})`, chunk);
     removed += rowsAffected;
   }

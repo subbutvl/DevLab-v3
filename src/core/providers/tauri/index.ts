@@ -64,4 +64,5 @@ export const tauriProvider: StackProvider = {
   detect,
   runtimes: () => [],
   dependencyCheck: () => ({ unsupported: "Cargo packages can't be checked yet." }),
+  runCommands: () => ({ unsupported: "Cargo projects can't run builds yet." }),
 };

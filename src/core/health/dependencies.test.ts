@@ -25,6 +25,7 @@ const provider: StackProvider = {
     stack.runtimeVersion === null
       ? []
       : [{ label: `Runtime ${stack.runtimeVersion}`, supportEnds: stack.runtimeVersion }],
+  runCommands: () => ({ unsupported: "none" }),
   dependencyCheck: (stack) =>
     stack.packageManager === "other"
       ? { unsupported: "Other projects can't be checked yet." }

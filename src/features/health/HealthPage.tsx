@@ -1,4 +1,4 @@
-import { HardDrive, ListChecks, Package, Square, Trash2 } from "lucide-react";
+import { Hammer, HardDrive, ListChecks, Package, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -16,24 +16,26 @@ import { formatBytes, pluralize } from "@/lib/utils/format";
 import { useCleanup } from "./cleanupQueries";
 import { CleanupView } from "./CleanupView";
 import { DependenciesView } from "./DependenciesView";
+import { RunsView } from "./RunsView";
 import { useMeasureSizes, useProjectSizes, type MeasureOutcome } from "./queries";
 import { DiskView } from "./DiskView";
 import { TriageView } from "./TriageView";
 
-type View = "triage" | "disk" | "cleanup" | "dependencies";
+type View = "triage" | "disk" | "cleanup" | "dependencies" | "builds";
 
 const VIEWS = [
   { value: "triage", label: "Triage", icon: ListChecks },
   { value: "disk", label: "Disk", icon: HardDrive },
   { value: "cleanup", label: "Cleanup", icon: Trash2 },
   { value: "dependencies", label: "Dependencies", icon: Package },
+  { value: "builds", label: "Builds", icon: Hammer },
 ] as const;
 
 /**
- * Health (SPEC-phase-7.md §4 to §9): which projects are at risk or safe to archive, how much
- * space each one takes, cleaning up build folders, and dependencies. Only cleaning up and
- * archiving change anything, and only checking dependencies uses the network, each after a
- * confirmation.
+ * Health (SPEC-phase-7.md §4 to §10): which projects are at risk or safe to archive, how much
+ * space each one takes, cleaning up build folders, dependencies, and builds and tests. Only
+ * cleaning up, archiving and builds change anything, and only checking dependencies uses the
+ * network, each after a confirmation.
  */
 export function HealthPage() {
   const projects = useProjects();
@@ -178,6 +180,9 @@ export function HealthPage() {
       </div>
       <div hidden={view !== "dependencies"} className="flex min-h-0 flex-1 flex-col">
         <DependenciesView projects={list} view={depsView} onViewChange={setDepsView} />
+      </div>
+      <div hidden={view !== "builds"} className="flex min-h-0 flex-1 flex-col">
+        <RunsView projects={list} />
       </div>
     </div>
   );

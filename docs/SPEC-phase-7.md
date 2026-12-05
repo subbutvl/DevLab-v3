@@ -34,8 +34,8 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M37 | Health buckets and score: Active, Dormant, Abandoned but safe to archive, and At risk (§7) |
 | M38 | Archiving: mark as archived, move to an archive folder, or zip and move (§8) |
 | M39 | Dependency health: end-of-life runtimes, and outdated and vulnerable packages, only on click (ADR-0014) (§9) |
-| M40 | Build and test records, only on click in trusted projects (ADR-0015) |
-| Last | Final Phase 7 check (§11) |
+| M40 | Build and test records, only on click in trusted projects (ADR-0015) (§10) |
+| Last | Final Phase 7 check (§12) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -98,10 +98,22 @@ Rules in [ADR-0014](decisions/0014-registry-checks.md).
 - **The list** has a search box (name and path), a "Show" filter (all, with findings, not checked, runtime ended or ending) and sortable headers (name, outdated, vulnerable, checked). "Packages…" on a checked row opens them: outdated ones with the version used, wanted and latest, and "Major" when the latest is a new major version; vulnerable ones with their severity, whether the project uses them directly, and the advisories. Links in advisories are shown as text, not opened.
 - **Nothing installs, updates or fixes packages.**
 
-## 10. Later milestones
+## 10. Build and test records (M40)
+Rules in [ADR-0015](decisions/0015-running-project-commands.md).
+- **The Health page gets a fifth view, "Builds",** after Dependencies. It has a row for each project that isn't missing or archived and has a stack: its last build and its last test (passed, failed with the exit code, stopped, took over 20 minutes, or couldn't run), when they ran, and "Output…" for what they wrote.
+- **What can run:** the `build` and `test` scripts of npm projects, as `npm run build` and `npm run test`, through Node.js with npm's own file (ADR-0011), and `dotnet build` and `dotnet test` in .NET projects, with the folder's only solution, or else its only project, named. The first stack of a project that can run something is used. A project without the scripts, and pnpm, Yarn, Bun and Cargo projects, say why they can't run yet.
+- **Only in trusted repositories.** The trust is the same as for git (ADR-0008), and the native question about it now also says that DevLab can run the repository's build and test commands. A project that isn't trusted has "Trust…"; one that isn't a git repository can't be trusted, and says so.
+- **A run starts with a click** on "Build…" or "Test…", which opens **a confirmation** with the command, the folder, what the npm scripts contain (also `pre<kind>` and `post<kind>`, which npm runs around it), and that this runs the project's own code, which can do anything the user can. Rust reads what would run (`run_plan`), and runs it only if it's still exactly what was confirmed (`run_start`); otherwise it asks again.
+- **Rust has the commands** (`src-tauri/src/runs/`). The webview sends the project, the stack's folder, the tool's id and build or test, never a program or arguments. The folder must be a folder inside the project, and the project must be trusted. The command gets the user's own environment, so the build finds its tools as in a terminal. One runs at a time in the whole app.
+- **Secrets are hidden** in the output before it reaches the page or the database: the values of environment variables whose names say they are secret (such as `GITHUB_TOKEN` or `NPM_CONFIG__AUTH`), text that looks like a known kind of token or a bearer token, and passwords in URLs. This can't find every secret.
+- **While it runs,** a dialog streams the first 2,000 lines of its output (`run://output`) and has Stop, which ends the whole process tree (`health_cancel`). It can't be closed while it runs. After 20 minutes it is stopped.
+- **The result is stored** in SQLite (`project_runs`, the last build and the last test of each stack folder): the command, when it started, how long it took, the outcome, the exit code and the last 200 lines of output, which Rust keeps however long the output is. A run whose program couldn't be found, such as without Node.js, is stored as "Couldn't run". It is deleted with its project and by "Reset all data". The output stays on this computer.
+- **The list** has a search box (name and path) and is sorted by name.
+
+## 11. Later milestones
 Completed at the start of each one.
 
-## 11. Acceptance criteria
+## 12. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.
