@@ -28,7 +28,13 @@ fn clean_now(project: &Path, artifacts: &[&str]) -> Vec<FolderResult> {
 
 fn check_now(project: &Path, artifacts: &[&str]) -> Vec<FolderResult> {
     let cancel = Arc::new(AtomicBool::new(false));
-    block_on(check(project, &strings(artifacts), &cancel, &mut || {}))
+    block_on(check(
+        project,
+        &strings(artifacts),
+        &cancel,
+        health::MAX_ENTRIES,
+        &mut || {},
+    ))
 }
 
 fn codes(results: &[FolderResult]) -> Vec<Option<ErrorCode>> {
@@ -219,4 +225,42 @@ fn a_failed_move_keeps_the_folder_and_goes_on() {
     let results = block_on(clean(&project, &artifacts, &cancel, refuse, &mut || {}));
     assert_eq!(codes(&results), [Some(ErrorCode::Io), None]);
     assert!(project.join("node_modules").exists() && !project.join("dist").exists());
+}
+
+#[test]
+fn moves_the_real_path_and_refuses_one_that_became_a_link() {
+    let (_dir, project, outside) = project();
+    fs::create_dir_all(project.join("app").join("target")).unwrap();
+    assert_eq!(
+        target(&project, "app/target").unwrap(),
+        dunce::canonicalize(project.join("app/target")).unwrap()
+    );
+    // As if `app` became a link to outside after the first check.
+    fs::create_dir_all(outside.join("target")).unwrap();
+    fs::remove_dir_all(project.join("app")).unwrap();
+    link_dir(&outside, &project.join("app"));
+    assert_eq!(
+        target(&project, "app/target").unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    let results = clean_now(&project, &["app/target"]);
+    assert_eq!(codes(&results), [Some(ErrorCode::InvalidInput)]);
+    assert!(outside.join("target").exists());
+}
+
+#[test]
+fn keeps_a_folder_too_big_to_measure() {
+    let (_dir, project, _) = project();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let artifacts = strings(&["node_modules", "dist"]);
+    // node_modules has 2 entries, dist 1.
+    let results = block_on(check(&project, &artifacts, &cancel, 1, &mut || {}));
+    assert_eq!(codes(&results), [Some(ErrorCode::Conflict), None]);
+    assert!(results[0]
+        .error
+        .as_ref()
+        .unwrap()
+        .message
+        .contains("2,000,000"));
+    assert_eq!(results[1].bytes, Some(3));
 }

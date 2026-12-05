@@ -5,6 +5,7 @@
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::git;
 use crate::health::{self, Budget};
+use crate::security::paths;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,12 +81,29 @@ async fn may_move(project: &Path, artifact: &str) -> AppResult<PathBuf> {
     Ok(path)
 }
 
-/// Checks each folder and measures it again. Changes nothing. Stops when cancelled, and
-/// leaves the rest out.
+/// The real path of a build folder, checked again right before it moves: the check can wait
+/// for git, and meanwhile a folder on the way could have become a link. Moving the canonical
+/// path means no link on the way is followed.
+pub fn target(project: &Path, artifact: &str) -> AppResult<PathBuf> {
+    let path = health::build_folder(project, artifact)?
+        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "It's gone already."))?;
+    let real = paths::resolve(&path)?;
+    if real == project || !paths::is_within(&real, project) {
+        return Err(
+            AppError::invalid_input("This build folder isn't inside its project.")
+                .with_detail(artifact.to_string()),
+        );
+    }
+    Ok(real)
+}
+
+/// Checks each folder and measures it again, each with up to `limit` entries. Changes
+/// nothing. Stops when cancelled, and leaves the rest out.
 pub async fn check(
     project: &Path,
     artifacts: &[String],
     cancel: &Arc<AtomicBool>,
+    limit: u64,
     on_folder: &mut (dyn FnMut() + Send),
 ) -> Vec<FolderResult> {
     let mut results = Vec::new();
@@ -98,11 +116,21 @@ pub async fn check(
                 let flag = Arc::clone(cancel);
                 let measured = tauri::async_runtime::spawn_blocking(move || {
                     let mut ignore = |_| {};
-                    health::measure_folder(&path, &mut Budget::new(&flag, &mut ignore))
+                    let mut budget = Budget::new(&flag, &mut ignore);
+                    budget.entries_left = limit;
+                    health::measure_folder(&path, &mut budget)
                 })
                 .await;
                 match measured {
                     Ok(measurement) if measurement.cancelled => break,
+                    // Its size would be too small, and the confirmation would say so.
+                    Ok(measurement) if measurement.truncated => FolderResult {
+                        path: artifact.clone(),
+                        bytes: None,
+                        error: Some(stays(
+                            "It has more than 2,000,000 files and folders, so DevLab can't tell how much space it takes.",
+                        )),
+                    },
                     Ok(measurement) => FolderResult {
                         path: artifact.clone(),
                         bytes: Some(measurement.total_bytes),
@@ -138,14 +166,17 @@ pub async fn clean(
             break;
         }
         let moved = match may_move(project, artifact).await {
-            Ok(path) => tauri::async_runtime::spawn_blocking(move || trash(&path))
-                .await
-                .unwrap_or_else(|error| {
-                    Err(
-                        AppError::new(ErrorCode::Io, "The move stopped unexpectedly.")
-                            .with_detail(error.to_string()),
-                    )
-                }),
+            Ok(_) => {
+                let (project, artifact) = (project.to_path_buf(), artifact.clone());
+                tauri::async_runtime::spawn_blocking(move || trash(&target(&project, &artifact)?))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(
+                            AppError::new(ErrorCode::Io, "The move stopped unexpectedly.")
+                                .with_detail(error.to_string()),
+                        )
+                    })
+            }
             Err(error) => Err(error),
         };
         results.push(FolderResult {

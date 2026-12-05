@@ -75,7 +75,10 @@ pub async fn run(
             progress(done);
         };
         let folders = match action {
-            Action::Check => cleanup::check(&dir, &request.artifacts, cancel, &mut on_folder).await,
+            Action::Check => {
+                let limit = crate::health::MAX_ENTRIES;
+                cleanup::check(&dir, &request.artifacts, cancel, limit, &mut on_folder).await
+            }
             Action::Move(trash) => {
                 cleanup::clean(&dir, &request.artifacts, cancel, trash, &mut on_folder).await
             }
