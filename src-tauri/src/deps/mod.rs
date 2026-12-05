@@ -144,9 +144,10 @@ pub async fn check(
         }
         Tool::Dotnet => {
             let (program, _) = tools::dotnet(forbidden).await?;
+            let target = dotnet_target(dir);
             [
-                dotnet_command(&program, first, dir),
-                dotnet_command(&program, second, dir),
+                dotnet_command(&program, first, dir, target.as_deref()),
+                dotnet_command(&program, second, dir, target.as_deref()),
             ]
         }
     };
@@ -175,10 +176,50 @@ fn npm_command(node: &tools::Node, args: &[&str], dir: &Path) -> Command {
     command
 }
 
-/// The user's NuGet settings apply, so the user's home stays as it is.
-fn dotnet_command(program: &Path, args: &[&str], dir: &Path) -> Command {
+/// The file that `dotnet list` should use in `dir`: its only solution, or else its only
+/// project. Without one, .NET looks itself and fails if it finds more than one, and that
+/// message is shown. Links are never chosen.
+fn dotnet_target(dir: &Path) -> Option<PathBuf> {
+    let mut solutions = Vec::new();
+    let mut projects = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        if !metadata.is_file() || crate::health::is_link(&metadata) {
+            continue;
+        }
+        let path = entry.path();
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match extension.as_str() {
+            "sln" | "slnx" => solutions.push(path),
+            "csproj" | "fsproj" | "vbproj" => projects.push(path),
+            _ => {}
+        }
+    }
+    match (solutions.len(), projects.len()) {
+        (1, _) => solutions.pop(),
+        (0, 1) => projects.pop(),
+        _ => None,
+    }
+}
+
+/// The user's NuGet settings apply, so the user's home stays as it is. `target` comes right
+/// after `list`.
+fn dotnet_command(program: &Path, args: &[&str], dir: &Path, target: Option<&Path>) -> Command {
     let mut command = tools::clean_command(program);
-    command.args(args).current_dir(dir);
+    match (args.split_first(), target) {
+        (Some((list, rest)), Some(target)) => {
+            command.arg(list).arg(target).args(rest);
+        }
+        _ => {
+            command.args(args);
+        }
+    }
+    command.current_dir(dir);
     command
 }
 

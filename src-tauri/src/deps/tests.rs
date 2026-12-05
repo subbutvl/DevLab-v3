@@ -259,7 +259,7 @@ fn npm_runs_through_node_without_scripts_and_with_only_system_programs() {
 #[test]
 fn dotnet_keeps_the_users_home_and_settings() {
     let dir = Path::new("project");
-    let command = dotnet_command(Path::new("dotnet-program"), DOTNET_VULNERABLE, dir);
+    let command = dotnet_command(Path::new("dotnet-program"), DOTNET_VULNERABLE, dir, None);
     let std = command.as_std();
     let args: Vec<&OsStr> = std.get_args().collect();
     assert_eq!(
@@ -273,4 +273,48 @@ fn dotnet_keeps_the_users_home_and_settings() {
         env(&all, "DOTNET_CLI_TELEMETRY_OPTOUT"),
         Some(&Some("1".into()))
     );
+
+    let file = Path::new("project").join("App.sln");
+    let command = dotnet_command(
+        Path::new("dotnet-program"),
+        DOTNET_OUTDATED,
+        dir,
+        Some(&file),
+    );
+    let args: Vec<&OsStr> = command.as_std().get_args().collect();
+    assert_eq!(args[0], OsStr::new("list"));
+    assert_eq!(args[1], file.as_os_str());
+    assert_eq!(args[2], OsStr::new("package"));
+    assert_eq!(args.len(), DOTNET_OUTDATED.len() + 1);
+}
+
+#[test]
+fn dotnet_gets_the_only_solution_or_else_the_only_project() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = dunce::canonicalize(temp.path()).unwrap();
+    assert_eq!(dotnet_target(&dir), None);
+
+    fs::write(dir.join("Api.csproj"), "<Project />").unwrap();
+    assert_eq!(dotnet_target(&dir), Some(dir.join("Api.csproj")));
+
+    // A solution and a project in one folder, which .NET alone can't choose from.
+    fs::write(dir.join("App.sln"), "").unwrap();
+    assert_eq!(dotnet_target(&dir), Some(dir.join("App.sln")));
+
+    // Two solutions: .NET's own message says why.
+    fs::write(dir.join("Other.slnx"), "").unwrap();
+    assert_eq!(dotnet_target(&dir), None);
+
+    // Two projects and no solution.
+    let two = dir.join("two");
+    fs::create_dir(&two).unwrap();
+    fs::write(two.join("A.csproj"), "").unwrap();
+    fs::write(two.join("B.fsproj"), "").unwrap();
+    assert_eq!(dotnet_target(&two), None);
+
+    // A folder with a project's name isn't one.
+    let folder = dir.join("folder");
+    fs::create_dir_all(folder.join("Fake.csproj")).unwrap();
+    fs::write(folder.join("Real.CSPROJ"), "").unwrap();
+    assert_eq!(dotnet_target(&folder), Some(folder.join("Real.CSPROJ")));
 }
