@@ -3,6 +3,7 @@
 
 mod activity;
 mod apply;
+mod cleanup;
 mod commands;
 mod context;
 mod desktop;
@@ -95,6 +96,8 @@ pub fn run() {
             commands::scan::scan_cancel,
             commands::health::health_measure,
             commands::health::health_cancel,
+            commands::cleanup::health_clean_check,
+            commands::cleanup::health_clean,
             commands::fs::fs_read_text,
             commands::fs::fs_stat,
             commands::files::files_list,

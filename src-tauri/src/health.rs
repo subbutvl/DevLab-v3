@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// A walk stops after this many entries, over all projects of one request.
+/// A walk stops after this many entries in one project.
 pub const MAX_ENTRIES: u64 = 2_000_000;
 /// Progress after this many entries.
 const PROGRESS_EVERY: u64 = 5_000;
@@ -93,31 +93,49 @@ pub fn measure(
     }
     let mut folders = Vec::new();
     for artifact in artifacts {
-        let refused = || {
-            AppError::invalid_input("This build folder isn't inside its project.")
-                .with_detail(artifact.clone())
-        };
-        let relative = plain_relative(artifact).ok_or_else(refused)?;
-        let path = project.join(&relative);
-        match fs::symlink_metadata(&path) {
-            // Gone since the scan: it simply takes no space.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(AppError::io("Couldn't read a build folder.", &error)),
-            // Also refuses a link, as above.
-            Ok(found) if !found.is_dir() => return Err(refused()),
-            Ok(_) => {}
+        if let Some(path) = build_folder(project, artifact)? {
+            folders.push((artifact.clone(), path));
         }
-        // Also no link on the way to it.
-        if !paths::is_within(&paths::resolve(&path)?, project) {
-            return Err(refused());
-        }
-        folders.push((artifact.clone(), path));
     }
+    Ok(walk(project, &folders, budget))
+}
 
+/// Checks a build folder from the webview: a plain relative path to a real folder inside
+/// `project`, which must be canonical, with no link on the way. None if it doesn't exist.
+pub fn build_folder(project: &Path, artifact: &str) -> AppResult<Option<PathBuf>> {
+    let refused = || {
+        AppError::invalid_input("This build folder isn't inside its project.")
+            .with_detail(artifact.to_string())
+    };
+    let relative = plain_relative(artifact).ok_or_else(refused)?;
+    let path = project.join(&relative);
+    match fs::symlink_metadata(&path) {
+        // Gone since the scan: it simply takes no space.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(AppError::io("Couldn't read a build folder.", &error)),
+        // `symlink_metadata` never says that a link is a folder, so this also refuses links.
+        Ok(found) if !found.is_dir() => return Err(refused()),
+        Ok(_) => {}
+    }
+    // Also no link on the way to it.
+    if !paths::is_within(&paths::resolve(&path)?, project) {
+        return Err(refused());
+    }
+    Ok(Some(path))
+}
+
+/// Measures one folder that [`build_folder`] returned. Nothing is changed.
+pub fn measure_folder(folder: &Path, budget: &mut Budget) -> Measurement {
+    walk(folder, &[], budget)
+}
+
+/// Walks `start` without following links. `folders` are build folders inside it, each
+/// measured on its own too.
+fn walk(start: &Path, folders: &[(String, PathBuf)], budget: &mut Budget) -> Measurement {
     let mut result = Measurement::default();
     let mut sizes = vec![0_u64; folders.len()];
     // Each entry with the build folder that it's in, if any.
-    let mut stack: Vec<(PathBuf, Option<usize>)> = vec![(project.to_path_buf(), None)];
+    let mut stack: Vec<(PathBuf, Option<usize>)> = vec![(start.to_path_buf(), None)];
     while let Some((dir, inside)) = stack.pop() {
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
@@ -129,11 +147,11 @@ pub fn measure(
         for entry in entries {
             if budget.cancel.load(Ordering::Relaxed) {
                 result.cancelled = true;
-                return Ok(finish(result, &folders, sizes));
+                return finish(result, folders, sizes);
             }
             if budget.entries_left == 0 {
                 result.truncated = true;
-                return Ok(finish(result, &folders, sizes));
+                return finish(result, folders, sizes);
             }
             budget.entries_left -= 1;
             budget.counted += 1;
@@ -162,7 +180,7 @@ pub fn measure(
             }
         }
     }
-    Ok(finish(result, &folders, sizes))
+    finish(result, folders, sizes)
 }
 
 fn add(result: &mut Measurement, sizes: &mut [u64], folder: Option<usize>, bytes: u64) {
@@ -186,4 +204,4 @@ fn finish(mut result: Measurement, folders: &[(String, PathBuf)], sizes: Vec<u64
 
 #[cfg(test)]
 #[path = "health_tests.rs"]
-mod tests;
+pub(crate) mod tests;

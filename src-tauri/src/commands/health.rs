@@ -23,7 +23,7 @@ pub struct MeasureRegistry {
 }
 
 impl MeasureRegistry {
-    fn start(&self, id: &str) -> AppResult<Arc<AtomicBool>> {
+    pub(super) fn start(&self, id: &str) -> AppResult<Arc<AtomicBool>> {
         let mut running = self.lock()?;
         if running.contains_key(id) {
             return Err(AppError::invalid_input(
@@ -35,7 +35,7 @@ impl MeasureRegistry {
         Ok(flag)
     }
 
-    fn finish(&self, id: &str) {
+    pub(super) fn finish(&self, id: &str) {
         if let Ok(mut running) = self.running.lock() {
             running.remove(id);
         }
@@ -128,7 +128,7 @@ pub fn run(
     results
 }
 
-fn check(id: &str, projects: &[MeasureRequest]) -> AppResult<()> {
+pub(super) fn check(id: &str, projects: &[MeasureRequest]) -> AppResult<()> {
     if id.is_empty() || id.len() > MAX_ID_LEN {
         return Err(AppError::invalid_input("Invalid measurement id."));
     }
