@@ -35,7 +35,8 @@ These apply to every milestone, with those of the earlier phases. Each one needs
 | M38 | Archiving: mark as archived, move to an archive folder, or zip and move (§8) |
 | M39 | Dependency health: end-of-life runtimes, and outdated and vulnerable packages, only on click (ADR-0014) (§9) |
 | M40 | Build and test records, only on click in trusted projects (ADR-0015) (§10) |
-| Last | Final Phase 7 check (§12) |
+| Last | Final Phase 7 check (§13) |
+| M41 | Added after Phase 7, from use: a Health tab on each project's page, explanations of "at risk" and the score, and icons for every stack builder choice (§11) |
 
 ## 4. Disk sizes (M34)
 - **A new page, "Health",** in the sidebar after Library. In M34 it has one view, "Disk": every project with its size and the size of its build folders, the largest first, and above it the total that build folders take.
@@ -110,10 +111,22 @@ Rules in [ADR-0015](decisions/0015-running-project-commands.md).
 - **The result is stored** in SQLite (`project_runs`, the last build and the last test of each stack folder): the command, when it started, how long it took, the outcome, the exit code and the last 200 lines of output, which Rust keeps however long the output is. A run whose program couldn't be found, such as without Node.js, is stored as "Couldn't run". It is deleted with its project and by "Reset all data". The output stays on this computer.
 - **The list** has a search box (name and path) and is sorted by name.
 
-## 11. Later milestones
+## 11. Project health and choice icons (M41)
+Asked for by the user after Phase 7.
+- **Each project's page gets a Health tab,** after AI Context (`?tab=health`). It shows that project's part of each Health view, with the same rules and confirmations as the Health page:
+  - **Triage:** its bucket with what it means, and its score worked out: 100, each finding with what it means and the points it takes off, and the result. An active project with findings says why it isn't called at risk yet; an at-risk one says what would be lost and how to make it safe.
+  - **Disk usage:** the total, the files, the build folders, and when it was measured, with "Measure" (only reads).
+  - **Cleanup:** each measured build folder with its size and a checkbox; "Clean up…" checks them and shows the same confirmation before they move to the trash. It measures again afterwards.
+  - **Dependencies:** its runtimes, what the last check found, "Check packages…" with the same confirmation that names the registry, and "Packages…".
+  - **Builds and tests:** the last build and test, "Trust…", "Build…" and "Test…" with the same confirmation, and their output.
+  - A project whose folder can't be used (its scan root was removed, or it was zipped) only shows Triage, with why.
+- **The Triage view explains itself:** "What “at risk” and the score mean" opens the buckets with what each means, and the score: it starts at 100, each finding takes points off (not in git 40, git not checked 30, no remote 25, commits only here 25, uncommitted files 20, stashes 10), and it doesn't go below 0. The same explanation is on each project's Triage panel.
+- **Every stack builder choice has an icon,** from `public/stack-icons/`: Tailwind CSS and Bootstrap, Material UI, Chakra UI, Mantine and shadcn/ui, ESLint, Prettier, Biome and Zod, pnpm and Yarn. "No CSS framework" shows CSS3 and "npm", the default package manager, shows npm. A Rust test checks that every choice has an icon and that both files exist.
+
+## 12. Later milestones
 Completed at the start of each one.
 
-## 12. Acceptance criteria
+## 13. Acceptance criteria
 1. Every rule in §1 has tests that try to break it, on Windows and macOS.
 2. Measuring 500 projects with their build folders doesn't block the app, can be cancelled, and never follows a link.
 3. Nothing is deleted, moved or sent without a confirmation that says exactly what happens.

@@ -126,6 +126,7 @@ Detailed spec: [SPEC-phase-7.md](SPEC-phase-7.md). Dependency checks only run on
 - "Last build / last test" records (run the stack's build or test command and store the result).
 - **Health score** and buckets: Active · Dormant · Abandoned but safe to archive · **At risk** (uncommitted or unpushed work, no remote).
 - Archive actions: mark archived, move to an archive folder, or zip and move. Never automatic.
+- Each project's page shows its own health (triage with the score explained, disk usage, cleanup, dependencies, builds), and every stack builder choice has an icon (M41, added after use).
 
 ## Phase 8 — Extras (post-v1)
 Script runner with logs and port detection · analytics (activity heatmap, stack breakdown) · AI-drafted specs and README summaries · GitLab and Azure DevOps · more stacks (Python, Go, Rust, Java) · settings sync across machines.
