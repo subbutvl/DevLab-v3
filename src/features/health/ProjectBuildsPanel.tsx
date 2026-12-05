@@ -1,3 +1,4 @@
+import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { Fact, Panel } from "@/components/common/Panel";
 import { runRows } from "@/core/health/runs";
 import type { Project } from "@/core/types";
@@ -17,17 +18,33 @@ export function ProjectBuildsPanel({ project }: ProjectBuildsPanelProps) {
   const trusted = useTrustedPaths();
   const flow = useRunFlow();
   const [row] = runRows([project], runs.data ?? [], trusted.data ?? [], PATHS_IGNORE_CASE);
+  // Until both are known, "never run" or "not trusted" could be wrong.
+  const known = runs.isSuccess && trusted.isSuccess;
 
   return (
     <Panel
       title="Builds and tests"
       meta={
-        row ? (
+        row && trusted.isSuccess ? (
           <RunActions row={row} busy={flow.busy} onRun={flow.prepare} onTrust={flow.trust} />
         ) : null
       }
     >
-      {row ? (
+      {runs.isError ? (
+        <ErrorPanel
+          title="Couldn't load the last builds"
+          error={runs.error}
+          onRetry={() => void runs.refetch()}
+        />
+      ) : null}
+      {trusted.isError ? (
+        <ErrorPanel
+          title="Couldn't load the trusted repositories"
+          error={trusted.error}
+          onRetry={() => void trusted.refetch()}
+        />
+      ) : null}
+      {row && known ? (
         <>
           <dl className="flex flex-col">
             {RUN_KINDS.map((kind) => (
@@ -41,7 +58,7 @@ export function ProjectBuildsPanel({ project }: ProjectBuildsPanelProps) {
             stack&apos;s own command.
           </p>
         </>
-      ) : (
+      ) : row ? null : (
         <p className="text-small text-muted-foreground">
           DevLab found no stack in this project, so it has nothing to build.
         </p>

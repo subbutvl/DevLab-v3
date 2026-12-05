@@ -58,6 +58,11 @@ export function ProjectTriagePanel({ project }: ProjectTriagePanelProps) {
           It isn&apos;t called at risk because it&apos;s worked on lately. Once it becomes dormant
           or stale, it will be, unless the work below is committed and pushed.
         </p>
+      ) : bucket === "at-risk" && findings.every((f) => f === "git-unknown") ? (
+        <p className="text-small text-muted-foreground">
+          Possibly at risk: DevLab couldn&apos;t check git yet, so it doesn&apos;t know whether
+          anything exists only here. Refresh the activity to find out.
+        </p>
       ) : bucket === "at-risk" ? (
         <p className="text-small text-muted-foreground">
           At risk: if this folder were lost, the work below would be lost with it. Commit and push

@@ -1,6 +1,7 @@
 import { PackageSearch, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { FlagBadge } from "@/components/common/FlagBadge";
 import { Fact, Panel } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,13 @@ export function ProjectDependenciesPanel({ project }: ProjectDependenciesPanelPr
         ) : null
       }
     >
+      {checks.isError ? (
+        <ErrorPanel
+          title="Couldn't load the last checks"
+          error={checks.error}
+          onRetry={() => void checks.refetch()}
+        />
+      ) : null}
       <dl className="flex flex-col">
         <Fact label="Runtime">
           <Runtimes runtimes={row.runtimes} />
@@ -83,6 +91,8 @@ export function ProjectDependenciesPanel({ project }: ProjectDependenciesPanelPr
               Checking…{" "}
               {progress ? `${String(progress.index + 1)} of ${String(progress.count)}` : ""}
             </span>
+          ) : checks.isPending || checks.isError ? (
+            <span className="text-muted-foreground">Unknown</span>
           ) : row.checkedAt === null ? (
             <span className="text-muted-foreground">Not checked</span>
           ) : row.failed > 0 ? (
