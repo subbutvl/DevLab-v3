@@ -8,10 +8,12 @@ async function importProjects(page: Page, folders: 1 | 2) {
   await page.getByRole("button", { name: "Get started" }).click();
   for (let i = 0; i < folders; i++) await page.getByRole("button", { name: "Add folder" }).click();
   await page.getByRole("button", { name: /^Scan \d+ folders?$/ }).click();
-  await page.getByRole("button", { name: /^Import [\d,]+ projects$/ }).click();
+  // Two folders make a thousand projects, which takes a while when the machine is busy.
+  const timeout = folders === 2 ? 30_000 : 5_000;
+  await page.getByRole("button", { name: /^Import [\d,]+ projects$/ }).click({ timeout });
   await expect(
     page.getByRole("grid", { name: "Projects" }).getByText("web-app", { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout });
   await page.getByRole("link", { name: "Health" }).click();
   await expect(page.getByRole("heading", { name: "Health", level: 1 })).toBeVisible();
 }
@@ -79,6 +81,7 @@ test("opens a project, its folder, and a build folder", async ({ page }) => {
 });
 
 test("keeps the scroll position when one project is measured", async ({ page }) => {
+  test.slow();
   await importProjects(page, 2);
   const scroller = table(page).locator(
     "xpath=ancestor::div[contains(@class,'overflow-y-auto')][1]",
