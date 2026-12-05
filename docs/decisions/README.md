@@ -19,6 +19,7 @@ Short records of decisions that are costly to reverse. Add a new one (next numbe
 | [0013](0013-template-packages.md) | Copying template packages instead of running their tool (Expo) | Accepted |
 | [0014](0014-registry-checks.md) | Checking dependencies against package registries, only on click | Accepted |
 | [0015](0015-running-project-commands.md) | Running a project's build or test command, only on click in trusted projects | Accepted |
+| [0016](0016-archiving-projects.md) | Archiving projects: an archive folder inside a scan root, rename to move, check a zip before trashing | Accepted |
 
 Template:
 ```md
