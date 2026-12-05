@@ -44,11 +44,14 @@ export interface RunRow<P extends RunsProject> {
 }
 
 /**
- * Paths compare without their case and separators, because Rust returns canonical paths and
- * Windows ignores case.
+ * Paths compare without their separators, and without their case where the file system
+ * ignores it (Windows and macOS), because Rust returns canonical paths.
  */
-export function samePath(a: string, b: string): boolean {
-  const norm = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+export function samePath(a: string, b: string, ignoreCase: boolean): boolean {
+  const norm = (path: string) => {
+    const plain = path.replaceAll("\\", "/").replace(/\/+$/, "");
+    return ignoreCase ? plain.toLowerCase() : plain;
+  };
   return norm(a) === norm(b);
 }
 
@@ -57,6 +60,7 @@ export function runRows<P extends RunsProject>(
   projects: readonly P[],
   runs: readonly StoredRun[],
   trustedPaths: readonly string[],
+  ignoreCase: boolean,
   providers?: readonly StackProvider[],
 ): RunRow<P>[] {
   return projects
@@ -90,7 +94,8 @@ export function runRows<P extends RunsProject>(
         tool: found?.tool ?? null,
         kinds: found?.kinds ?? [],
         unsupported: found ? null : [...new Set(reasons)].join(" "),
-        trusted: project.hasGit && trustedPaths.some((path) => samePath(path, project.path)),
+        trusted:
+          project.hasGit && trustedPaths.some((path) => samePath(path, project.path, ignoreCase)),
         build: last("build"),
         test: last("test"),
       };

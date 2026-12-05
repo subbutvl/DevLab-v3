@@ -16,7 +16,8 @@ export interface RunRequest {
 
 const planSchema = z.object({
   commandLine: z.string(),
-  script: z.string().nullable(),
+  /** The npm scripts that run, in order, such as `prebuild`, `build` and `postbuild`. */
+  scripts: z.array(z.object({ name: z.string(), command: z.string() })),
   target: z.string().nullable(),
 });
 
@@ -26,6 +27,8 @@ const finishedSchema = z.object({
   outcome: z.enum(["passed", "failed", "stopped", "timed-out"]),
   exitCode: z.number().int().nullable(),
   durationMs: z.number().int().nonnegative(),
+  /** The last lines, with secrets hidden by Rust. */
+  lastLines: z.array(z.string()),
 });
 
 export type RunFinished = z.infer<typeof finishedSchema>;

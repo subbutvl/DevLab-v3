@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { lastLines, type StoredRun } from "@/core/health/runs";
+import { KEPT_LINES, lastLines, type StoredRun } from "@/core/health/runs";
 import type { RunKind } from "@/core/providers/types";
 import type { Project, StackInfo } from "@/core/types";
 import { getDb } from "@/db";
@@ -69,7 +69,9 @@ export function useRunCommand() {
       setLines([]);
       const unlisten = await onRunOutput((from, line) => {
         if (from !== id) return;
+        // Only for a run that ends in an error; Rust returns the last lines otherwise.
         all.push(line);
+        if (all.length > KEPT_LINES) all.shift();
         setLines((shown) => (shown.length >= MAX_SHOWN ? shown : [...shown, line]));
       });
       const startedAt = new Date().toISOString();
@@ -86,16 +88,12 @@ export function useRunCommand() {
           durationMs: done.durationMs,
           outcome: done.outcome,
           exitCode: done.exitCode,
-          output: lastLines(all),
+          output: lastLines(done.lastLines),
         };
       } catch (error) {
         const appError = toAppError(error);
         // Nothing ran, so nothing is recorded. The dialog shows why.
-        if (
-          ["NOT_TRUSTED", "CONFLICT", "NOT_FOUND", "NOT_ALLOWED", "INVALID_INPUT"].includes(
-            appError.code,
-          )
-        ) {
+        if (["NOT_TRUSTED", "CONFLICT", "NOT_ALLOWED", "INVALID_INPUT"].includes(appError.code)) {
           throw error;
         }
         stored = {

@@ -24,7 +24,7 @@ fn run_shell(
 ) -> (AppResult<Finished>, Vec<String>) {
     let lines = Mutex::new(Vec::new());
     let on_line = |line| lines.lock().unwrap().push(line);
-    let result = block_on(run(command, cancel, limit, &on_line));
+    let result = block_on(run(command, cancel, limit, &Redactor::new([]), &on_line));
     (result, lines.into_inner().unwrap())
 }
 
@@ -47,12 +47,24 @@ fn npm_runs_only_the_scripts_named_build_and_test_as_they_are_now() {
     let dir = dunce::canonicalize(temp.path()).unwrap();
     fs::write(
         dir.join("package.json"),
-        "\u{feff}{\"scripts\":{\"build\":\"tsc -b && vite build\",\"test\":42}}",
+        "\u{feff}{\"scripts\":{\"build\":\"tsc -b && vite build\",\"postbuild\":\"node done.js\",\"pretest\":\"x\",\"test\":42}}",
     )
     .unwrap();
     let plan = plan(Tool::Npm, Kind::Build, &dir).unwrap();
     assert_eq!(plan.command_line, "npm run build");
-    assert_eq!(plan.script.as_deref(), Some("tsc -b && vite build"));
+    // npm also runs `prebuild` and `postbuild`, so they are part of what is confirmed.
+    let names: Vec<_> = plan
+        .scripts
+        .iter()
+        .map(|s| (s.name.as_str(), s.command.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("build", "tsc -b && vite build"),
+            ("postbuild", "node done.js")
+        ]
+    );
     let cli = Path::new("npm-cli.js");
     assert_eq!(
         arguments(Tool::Npm, Kind::Build, &plan, Some(cli)),
@@ -99,7 +111,7 @@ fn dotnet_names_the_solution_or_project_it_runs() {
     fs::write(dir.join("App.sln"), "").unwrap();
     let plan = plan(Tool::Dotnet, Kind::Build, &dir).unwrap();
     assert_eq!(plan.command_line, "dotnet build App.sln");
-    assert_eq!(plan.script, None);
+    assert!(plan.scripts.is_empty());
     let file = dir.join("App.sln").display().to_string();
     assert_eq!(
         arguments(Tool::Dotnet, Kind::Build, &plan, None),
@@ -170,11 +182,13 @@ fn stop_and_the_time_limit_end_it() {
     );
     assert_eq!(result.unwrap().outcome, Outcome::TimedOut);
 
+    let redactor = Redactor::new([]);
     let stopped = block_on(async {
         let running = run(
             shell("sleep 30", "Start-Sleep -Seconds 30"),
             &cancel,
             Duration::from_secs(60),
+            &redactor,
             &|_| {},
         );
         let stop = async {
@@ -199,4 +213,38 @@ fn a_program_that_cant_start_is_an_error() {
         Duration::from_secs(5),
     );
     assert_eq!(result.unwrap_err().code, ErrorCode::LaunchFailed);
+}
+
+#[test]
+fn keeps_the_last_lines_and_hides_secrets() {
+    let cancel = AtomicBool::new(false);
+    let lines = Mutex::new(Vec::new());
+    let on_line = |line| lines.lock().unwrap().push(line);
+    let redactor = Redactor::new([("MY_TOKEN".to_string(), "abcdefgh12345678".to_string())]);
+    let command = shell(
+        "i=1; while [ $i -le 2300 ]; do echo line $i; i=$((i+1)); done; echo secret abcdefgh12345678",
+        "1..2300 | ForEach-Object { \"line $_\" }; 'secret abcdefgh12345678'",
+    );
+    let finished = block_on(run(
+        command,
+        &cancel,
+        Duration::from_secs(60),
+        &redactor,
+        &on_line,
+    ))
+    .unwrap();
+    assert_eq!(finished.outcome, Outcome::Passed);
+    assert_eq!(finished.last_lines.len(), KEPT_LINES);
+    assert_eq!(
+        finished.last_lines.first().map(String::as_str),
+        Some("line 2102")
+    );
+    assert_eq!(
+        finished.last_lines.last().map(String::as_str),
+        Some("secret [hidden]")
+    );
+    let shown = lines.into_inner().unwrap();
+    assert_eq!(shown.len(), SHOWN_LINES + 1);
+    assert_eq!(shown.first().map(String::as_str), Some("line 1"));
+    assert!(shown.iter().all(|line| !line.contains("abcdefgh12345678")));
 }

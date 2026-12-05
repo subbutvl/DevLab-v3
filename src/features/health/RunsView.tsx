@@ -5,6 +5,7 @@ import { runRows, viewRunRows, type RunRow, type StoredRun } from "@/core/health
 import type { RunKind } from "@/core/providers/types";
 import type { Project } from "@/core/types";
 import type { RunPlan } from "@/lib/ipc/runs";
+import { PATHS_IGNORE_CASE } from "@/lib/utils/platform";
 import { toastError } from "@/lib/utils/toast";
 import { RunConfirm } from "./RunConfirm";
 import { RunsTable } from "./RunsTable";
@@ -48,7 +49,7 @@ export function RunsView({ projects }: RunsViewProps) {
   const [confirming, setConfirming] = useState<{ target: RunTarget; plan: RunPlan } | null>(null);
   const [active, setActive] = useState<Active | null>(null);
   const [stored, setStored] = useState<{ row: RunRow<Project>; run: StoredRun } | null>(null);
-  const rows = runRows(projects, runs.data ?? [], trusted.data ?? []);
+  const rows = runRows(projects, runs.data ?? [], trusted.data ?? [], PATHS_IGNORE_CASE);
   const shown = viewRunRows(rows, query);
   const busy = run.isPending || planRun.isPending || trust.isPending;
 

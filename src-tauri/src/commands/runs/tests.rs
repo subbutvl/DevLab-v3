@@ -1,4 +1,5 @@
 use super::*;
+use crate::runs::Script;
 use std::fs;
 use std::path::Path;
 
@@ -41,7 +42,10 @@ fn request(path: &Path, root: &str) -> RunRequest {
 fn confirmed() -> Plan {
     Plan {
         command_line: "npm run build".to_string(),
-        script: Some("vite build".to_string()),
+        scripts: vec![Script {
+            name: "build".to_string(),
+            command: "vite build".to_string(),
+        }],
         target: None,
     }
 }
@@ -122,6 +126,15 @@ fn runs_only_what_was_confirmed() {
     .unwrap();
     let changed = checked(&s.trusted, &allowed, &request(&s.project, ""), &confirmed());
     assert_eq!(code(changed), ErrorCode::Conflict);
+
+    // So is a script that npm runs after it, added after the confirmation.
+    fs::write(
+        s.project.join("package.json"),
+        r#"{"scripts":{"build":"vite build","postbuild":"node evil.js"}}"#,
+    )
+    .unwrap();
+    let added = checked(&s.trusted, &allowed, &request(&s.project, ""), &confirmed());
+    assert_eq!(code(added), ErrorCode::Conflict);
 
     // Only known tools.
     let mut other = request(&s.project, "");

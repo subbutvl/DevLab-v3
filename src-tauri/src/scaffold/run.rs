@@ -56,6 +56,7 @@ struct Lines<'a> {
 
 struct Reporter<'a> {
     count: Mutex<usize>,
+    max_lines: usize,
     on_line: &'a (dyn Fn(String) + Send + Sync),
 }
 
@@ -67,9 +68,9 @@ impl Reporter<'_> {
         }
         let mut count = self.count.lock().unwrap_or_else(PoisonError::into_inner);
         *count += 1;
-        if *count <= MAX_LINES {
+        if *count <= self.max_lines {
             (self.on_line)(line);
-        } else if *count == MAX_LINES + 1 {
+        } else if *count == self.max_lines + 1 {
             (self.on_line)("The rest of the output isn't shown.".to_string());
         }
     }
@@ -116,7 +117,7 @@ pub async fn run(
     limit: Duration,
     on_line: &(dyn Fn(String) + Send + Sync),
 ) -> AppResult<()> {
-    let status = run_to_end(command, cancel, limit, on_line).await?;
+    let status = run_to_end(command, cancel, limit, Some(MAX_LINES), on_line).await?;
     if status.success() {
         return Ok(());
     }
@@ -131,10 +132,12 @@ pub async fn run(
 }
 
 /// Like [`run`], but returns how the tool ended instead of failing when it says it failed.
+/// After `max_lines` lines (all of them with None), the rest isn't reported.
 pub async fn run_to_end(
     mut command: Command,
     cancel: &Notify,
     limit: Duration,
+    max_lines: Option<usize>,
     on_line: &(dyn Fn(String) + Send + Sync),
 ) -> AppResult<std::process::ExitStatus> {
     command
@@ -150,6 +153,7 @@ pub async fn run_to_end(
     };
     let report = Reporter {
         count: Mutex::new(0),
+        max_lines: max_lines.unwrap_or(usize::MAX - 1),
         on_line,
     };
     let mut read = pin!(async {

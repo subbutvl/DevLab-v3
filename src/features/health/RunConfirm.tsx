@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { RunPlan } from "@/lib/ipc/runs";
 import type { RunTarget } from "./runQueries";
@@ -30,16 +31,18 @@ export function RunConfirm({ target, plan, onConfirm, onClose }: RunConfirmProps
         <dd className="font-mono break-all">{plan.commandLine}</dd>
         <dt className="text-muted-foreground">Folder</dt>
         <dd className="font-mono break-all">{folder}</dd>
-        {plan.script === null ? null : (
-          <>
-            <dt className="text-muted-foreground">The script</dt>
+        {plan.scripts.map((script) => (
+          <Fragment key={script.name}>
+            <dt className="text-muted-foreground">
+              Script <span className="font-mono">{script.name}</span>
+            </dt>
             <dd>
               <pre className="max-h-32 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-caption whitespace-pre-wrap">
-                {plan.script}
+                {script.command}
               </pre>
             </dd>
-          </>
-        )}
+          </Fragment>
+        ))}
       </dl>
       <p className="text-muted-foreground">
         It stops after 20 minutes, or when you press Stop. Its output stays on this computer.

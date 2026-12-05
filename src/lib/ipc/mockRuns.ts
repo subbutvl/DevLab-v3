@@ -31,14 +31,18 @@ export function createMockRuns(isTrusted: (path: string) => boolean) {
   function plan(args: unknown) {
     const request = requestSchema.parse(z.object({ request: z.unknown() }).parse(args).request);
     if (request.tool === "dotnet") {
-      return { commandLine: `dotnet ${request.kind}`, script: null, target: null };
+      return { commandLine: `dotnet ${request.kind}`, scripts: [], target: null };
     }
     if (request.tool !== "npm")
       rejectWith("INVALID_INPUT", "DevLab can't run commands in this kind of project.");
     const script = SCRIPTS[request.path]?.[request.kind];
     if (script === undefined)
       rejectWith("NOT_FOUND", `This project has no ${request.kind} script.`);
-    return { commandLine: `npm run ${request.kind}`, script, target: null };
+    return {
+      commandLine: `npm run ${request.kind}`,
+      scripts: [{ name: request.kind, command: script }],
+      target: null,
+    };
   }
 
   return {
@@ -60,6 +64,17 @@ export function createMockRuns(isTrusted: (path: string) => boolean) {
       const state = { stopped: false };
       running.set(runId, state);
       const started = Date.now();
+      const sent: string[] = [];
+      const say = async (line: string) => {
+        sent.push(line);
+        await emit("run://output", { runId, line });
+      };
+      const end = (outcome: string, exitCode: number | null) => ({
+        outcome,
+        exitCode,
+        durationMs: Date.now() - started,
+        lastLines: sent,
+      });
       try {
         const slow = Number(localStorage.getItem(SLOW_KEY) ?? "0");
         const lines = [
@@ -73,19 +88,15 @@ export function createMockRuns(isTrusted: (path: string) => boolean) {
           while (Date.now() < until && !state.stopped) {
             await new Promise((resolve) => setTimeout(resolve, 50));
           }
-          if (state.stopped)
-            return { outcome: "stopped", exitCode: null, durationMs: Date.now() - started };
-          await emit("run://output", { runId, line });
+          if (state.stopped) return end("stopped", null);
+          await say(line);
         }
         if (localStorage.getItem(FAIL_KEY) !== null) {
-          await emit("run://output", {
-            runId,
-            line: "error TS2322: Type 'string' is not assignable.",
-          });
-          return { outcome: "failed", exitCode: 2, durationMs: Date.now() - started };
+          await say("error TS2322: Type 'string' is not assignable.");
+          return end("failed", 2);
         }
-        await emit("run://output", { runId, line: "built in 1.20s" });
-        return { outcome: "passed", exitCode: 0, durationMs: Date.now() - started };
+        await say("built in 1.20s");
+        return end("passed", 0);
       } finally {
         running.delete(runId);
         busy = false;

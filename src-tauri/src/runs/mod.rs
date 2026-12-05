@@ -9,9 +9,11 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::scaffold::run::run_to_end;
 use crate::scaffold::tools;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::process::Command;
 use tokio::sync::Notify;
@@ -20,6 +22,13 @@ use tokio::sync::Notify;
 pub const TIME_LIMIT: Duration = Duration::from_secs(20 * 60);
 const MAX_PACKAGE_JSON: u64 = 1024 * 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(100);
+/// Lines sent to the page while it runs.
+const SHOWN_LINES: usize = 2_000;
+/// The last lines, which are stored with the result.
+pub const KEPT_LINES: usize = 200;
+
+mod redact;
+pub use redact::Redactor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -61,10 +70,17 @@ impl Kind {
 pub struct Plan {
     /// Such as `npm run build`.
     pub command_line: String,
-    /// What the npm script contains. None for tools without scripts.
-    pub script: Option<String>,
+    /// The npm scripts that run, in order: `pre<kind>`, `<kind>` and `post<kind>`, as npm
+    /// runs them. Empty for tools without scripts.
+    pub scripts: Vec<Script>,
     /// The .NET solution or project that is named, if any.
     pub target: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Script {
+    pub name: String,
+    pub command: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -83,10 +99,13 @@ pub struct Finished {
     /// None if it was stopped, or a signal ended it.
     pub exit_code: Option<i32>,
     pub duration_ms: u64,
+    /// The last lines of the output, at most [`KEPT_LINES`], with secrets hidden.
+    pub last_lines: Vec<String>,
 }
 
-/// The script from the stack's `package.json`, read now. Not through a link.
-fn npm_script(dir: &Path, kind: Kind) -> AppResult<String> {
+/// The scripts that `npm run <kind>` runs, from the stack's `package.json`, read now. Not
+/// through a link. The script itself must be there.
+fn npm_scripts(dir: &Path, kind: Kind) -> AppResult<Vec<Script>> {
     let path = dir.join("package.json");
     let metadata = std::fs::symlink_metadata(&path)
         .map_err(|error| AppError::io("Couldn't read package.json.", &error))?;
@@ -101,11 +120,23 @@ fn npm_script(dir: &Path, kind: Kind) -> AppResult<String> {
         .map_err(|error| {
             AppError::invalid_input("package.json isn't valid JSON.").with_detail(error.to_string())
         })?;
-    json.get("scripts")
-        .and_then(|scripts| scripts.get(kind.name()))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| AppError::not_found(format!("This project has no {} script.", kind.name())))
+    let script = |name: &str| {
+        json.get("scripts")
+            .and_then(|scripts| scripts.get(name))
+            .and_then(serde_json::Value::as_str)
+            .map(|command| Script {
+                name: name.to_string(),
+                command: command.to_string(),
+            })
+    };
+    let main = script(kind.name()).ok_or_else(|| {
+        AppError::not_found(format!("This project has no {} script.", kind.name()))
+    })?;
+    Ok(script(&format!("pre{}", kind.name()))
+        .into_iter()
+        .chain([main])
+        .chain(script(&format!("post{}", kind.name())))
+        .collect())
 }
 
 /// What would run in `dir`. Runs nothing.
@@ -113,7 +144,7 @@ pub fn plan(tool: Tool, kind: Kind, dir: &Path) -> AppResult<Plan> {
     match tool {
         Tool::Npm => Ok(Plan {
             command_line: format!("npm run {}", kind.name()),
-            script: Some(npm_script(dir, kind)?),
+            scripts: npm_scripts(dir, kind)?,
             target: None,
         }),
         Tool::Dotnet => {
@@ -125,7 +156,7 @@ pub fn plan(tool: Tool, kind: Kind, dir: &Path) -> AppResult<Plan> {
                 .unwrap_or_default();
             Ok(Plan {
                 command_line: format!("dotnet {}{name}", kind.name()),
-                script: None,
+                scripts: Vec::new(),
                 target,
             })
         }
@@ -212,7 +243,43 @@ pub async fn start(
             command(&program, &arguments(tool, kind, plan, None), dir)
         }
     };
-    run(command, cancel, TIME_LIMIT, on_line).await
+    run(command, cancel, TIME_LIMIT, &Redactor::from_env(), on_line).await
+}
+
+/// What happens to each line: secrets are hidden, the first lines are shown, and the last
+/// ones are kept.
+struct Output<'a> {
+    redactor: &'a Redactor,
+    on_line: &'a (dyn Fn(String) + Send + Sync),
+    state: Mutex<(usize, VecDeque<String>)>,
+}
+
+impl Output<'_> {
+    fn add(&self, line: String) {
+        let line = self.redactor.line(&line);
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let (count, last) = &mut *state;
+        *count += 1;
+        if *count <= SHOWN_LINES {
+            (self.on_line)(line.clone());
+        } else if *count == SHOWN_LINES + 1 {
+            (self.on_line)(
+                "The rest of the output isn't shown here. Its last lines are kept.".to_string(),
+            );
+        }
+        if last.len() == KEPT_LINES {
+            last.pop_front();
+        }
+        last.push_back(line);
+    }
+
+    fn last_lines(self) -> Vec<String> {
+        let (_, last) = self
+            .state
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        last.into()
+    }
 }
 
 /// Runs the command until it ends, is stopped or takes too long. Only a program that
@@ -221,44 +288,48 @@ pub async fn run(
     command: Command,
     cancel: &AtomicBool,
     limit: Duration,
+    redactor: &Redactor,
     on_line: &(dyn Fn(String) + Send + Sync),
 ) -> AppResult<Finished> {
     // Never notified: stopping drops the run below, and dropping it stops everything that
     // it started (`Running`).
     let never = Notify::new();
     let started = Instant::now();
+    let output = Output {
+        redactor,
+        on_line,
+        state: Mutex::new((0, VecDeque::new())),
+    };
+    let add = |line: String| output.add(line);
     let stopped = async {
         while !cancel.load(Ordering::Relaxed) {
             tokio::time::sleep(CANCEL_POLL).await;
         }
     };
     let result = tokio::select! {
-        result = run_to_end(command, &never, limit, on_line) => result,
+        result = run_to_end(command, &never, limit, None, &add) => result,
         () = stopped => Err(AppError::new(ErrorCode::Cancelled, "Stopped.")),
     };
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    match result {
-        Ok(status) => Ok(Finished {
-            outcome: if status.success() {
+    let (outcome, exit_code) = match result {
+        Ok(status) => (
+            if status.success() {
                 Outcome::Passed
             } else {
                 Outcome::Failed
             },
-            exit_code: status.code(),
-            duration_ms,
-        }),
-        Err(error) if error.code == ErrorCode::Cancelled => Ok(Finished {
-            outcome: Outcome::Stopped,
-            exit_code: None,
-            duration_ms,
-        }),
-        Err(error) if error.code == ErrorCode::Timeout => Ok(Finished {
-            outcome: Outcome::TimedOut,
-            exit_code: None,
-            duration_ms,
-        }),
-        Err(error) => Err(error),
-    }
+            status.code(),
+        ),
+        Err(error) if error.code == ErrorCode::Cancelled => (Outcome::Stopped, None),
+        Err(error) if error.code == ErrorCode::Timeout => (Outcome::TimedOut, None),
+        Err(error) => return Err(error),
+    };
+    Ok(Finished {
+        outcome,
+        exit_code,
+        duration_ms,
+        last_lines: output.last_lines(),
+    })
 }
 
 #[cfg(test)]

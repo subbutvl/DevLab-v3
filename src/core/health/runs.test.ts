@@ -38,8 +38,13 @@ const run = (projectId: string, overrides: Partial<StoredRun> = {}): StoredRun =
 
 describe("samePath", () => {
   it("ignores case, separators and a trailing slash", () => {
-    expect(samePath("C:\\Code\\App\\", "c:/code/app")).toBe(true);
-    expect(samePath("/code/app", "/code/app2")).toBe(false);
+    expect(samePath("C:\\Code\\App\\", "c:/code/app", true)).toBe(true);
+    expect(samePath("/code/app", "/code/app2", true)).toBe(false);
+  });
+
+  it("keeps the case where the file system does", () => {
+    expect(samePath("/code/App", "/code/app", false)).toBe(false);
+    expect(samePath("/code/app/", "/code/app", false)).toBe(true);
   });
 });
 
@@ -54,7 +59,7 @@ describe("runRows", () => {
       run("app", { root: "", outcome: "failed" }),
       run("app", { root: "web", kind: "test", outcome: "stopped" }),
     ];
-    const [row] = runRows([project], runs, ["/CODE/app/"], providers);
+    const [row] = runRows([project], runs, ["/CODE/app/"], true, providers);
     expect(row?.stack?.root).toBe("web");
     expect(row?.tool).toBe("test");
     expect(row?.kinds).toEqual(["build"]);
@@ -72,6 +77,7 @@ describe("runRows", () => {
       ],
       [],
       ["/code/plain", "/code/nogit"],
+      true,
       providers,
     );
     expect(rows.map((row) => [row.stack, row.unsupported, row.trusted])).toEqual([
@@ -90,6 +96,7 @@ describe("runRows", () => {
       ],
       [],
       [],
+      true,
       providers,
     );
     expect(rows.map((row) => row.project.name)).toEqual(["kept"]);
@@ -102,6 +109,7 @@ describe("viewRunRows", () => {
       ["beta", "alpha", "gamma"].map((name) => makeProject(name)),
       [],
       [],
+      true,
       providers,
     );
     expect(viewRunRows(rows, "").map((row) => row.project.name)).toEqual([

@@ -49,6 +49,7 @@ test("runs a build only in a trusted project, after showing what runs", async ({
   await row(page, "web-app").getByRole("button", { name: "Build web-app" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("npm run build");
+  await expect(confirm).toContainText("Script build");
   await expect(confirm).toContainText("tsc -b && vite build");
   await expect(confirm).toContainText("This runs the project's own code.");
 

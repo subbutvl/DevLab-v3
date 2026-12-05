@@ -53,6 +53,7 @@ fn limits_lines_and_keeps_reading() {
     let on_line = |line| lines.lock().unwrap().push(line);
     let report = Reporter {
         count: Mutex::new(0),
+        max_lines: MAX_LINES,
         on_line: &on_line,
     };
     let mut parts = Lines {
