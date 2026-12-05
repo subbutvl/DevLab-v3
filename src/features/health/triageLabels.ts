@@ -55,3 +55,13 @@ export const FINDING_HINTS: Record<Finding, string> = {
   uncommitted: "Changed or new files that aren't committed.",
   stash: "Changes put aside with git stash, which exist only here.",
 };
+
+/** A finding's name, without counts, for explanations. */
+export const FINDING_NAMES: Record<Finding, string> = {
+  "no-git": "Not in git",
+  "git-unknown": "Git not checked",
+  "no-remote": "No remote",
+  unpushed: "Commits only here",
+  uncommitted: "Uncommitted files",
+  stash: "Stashes",
+};

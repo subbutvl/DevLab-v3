@@ -15,6 +15,7 @@ import { useActivitySettings } from "@/features/activity";
 import { useNow } from "@/lib/hooks/useNow";
 import { ArchiveDialog } from "./ArchiveDialog";
 import { useArchive } from "./archiveQueries";
+import { TriageGuide } from "./TriageGuide";
 import { TriageSummary } from "./TriageSummary";
 import { TriageTable } from "./TriageTable";
 
@@ -78,6 +79,7 @@ export function TriageView({ projects, view, onViewChange }: TriageViewProps) {
           refresh. DevLab doesn't fetch, so a remote is only as current as its last fetch. Nothing
           is changed here.
         </p>
+        <TriageGuide className="mx-4 mb-3" />
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-center text-small text-muted-foreground">
             No projects match.
