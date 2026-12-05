@@ -146,4 +146,22 @@ ALTER TABLE projects ADD COLUMN archive_kind TEXT;  -- 'marked', 'moved' or 'zip
 ALTER TABLE projects ADD COLUMN archive_path TEXT;  -- the zip; null when only marked or moved
 `,
   },
+  {
+    version: 8,
+    name: "dependency-checks",
+    sql: `
+-- The runtime version a stack asks for, as written (SPEC-phase-7.md §9). Read at the next scan.
+ALTER TABLE project_stacks ADD COLUMN runtime_version TEXT;
+
+-- The last dependency check of each stack, only after the user asked (ADR-0014).
+CREATE TABLE dependency_checks (
+  project_id  TEXT NOT NULL REFERENCES projects(id),
+  root        TEXT NOT NULL,  -- the stack's folder, relative to the project
+  stack       TEXT NOT NULL,
+  checked_at  TEXT NOT NULL,
+  report      TEXT NOT NULL,  -- JSON DependencyReport
+  PRIMARY KEY (project_id, root, stack)
+);
+`,
+  },
 ];

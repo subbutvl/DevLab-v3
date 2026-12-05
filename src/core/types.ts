@@ -27,6 +27,8 @@ export interface StackInfo {
   version: string | null;
   /** .NET target framework(s), e.g. "net8.0" or "net8.0;net9.0". */
   targetFramework: string | null;
+  /** The runtime version that the project asks for, as written, such as in `.nvmrc`. */
+  runtimeVersion: string | null;
   /** One stack that manages several packages (npm/pnpm workspaces…). */
   monorepo: boolean;
   scripts: Record<string, string>;

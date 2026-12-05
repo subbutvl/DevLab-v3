@@ -91,6 +91,7 @@ const stackRowSchema = z.object({
   manifest_description: z.string().nullable(),
   version: z.string().nullable(),
   target_framework: z.string().nullable(),
+  runtime_version: z.string().nullable(),
   monorepo: z.number(),
   scripts: jsonColumn(z.record(z.string(), z.string()), {}),
   dependencies: jsonColumn(z.array(dependencySchema), []),
@@ -107,6 +108,7 @@ function toStack(row: z.infer<typeof stackRowSchema>): StackInfo {
     manifestDescription: row.manifest_description,
     version: row.version,
     targetFramework: row.target_framework,
+    runtimeVersion: row.runtime_version,
     monorepo: row.monorepo === 1,
     scripts: row.scripts,
     dependencies: row.dependencies,
@@ -188,12 +190,13 @@ async function writeStacks(db: SqlClient, projectId: string, stacks: StackInfo[]
       stack.monorepo ? 1 : 0,
       JSON.stringify(stack.scripts),
       JSON.stringify(stack.dependencies),
+      stack.runtimeVersion,
     ];
     await db.execute(
       `INSERT INTO project_stacks (project_id, position, stack, root, framework, language,
          package_manager, manifest_name, manifest_description, version, target_framework,
-         monorepo, scripts, dependencies)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+         monorepo, scripts, dependencies, runtime_version)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       values,
     );
   }
@@ -619,6 +622,7 @@ async function removeProjectsNow(db: SqlClient, ids: readonly string[]): Promise
     await db.execute(`DELETE FROM project_stacks WHERE project_id IN (${list})`, chunk);
     await db.execute(`DELETE FROM project_tags WHERE project_id IN (${list})`, chunk);
     await db.execute(`DELETE FROM project_sizes WHERE project_id IN (${list})`, chunk);
+    await db.execute(`DELETE FROM dependency_checks WHERE project_id IN (${list})`, chunk);
     const { rowsAffected } = await db.execute(`DELETE FROM projects WHERE id IN (${list})`, chunk);
     removed += rowsAffected;
   }

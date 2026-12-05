@@ -1,6 +1,7 @@
 import { relDirname, relJoin } from "../../paths";
 import type { StackInfo } from "../../types";
 import type { DetectContext, StackProvider } from "../types";
+import { npmCheck, nodeRuntimes, readRuntimeVersion } from "./dependencies";
 import {
   declaredManager,
   dependenciesOf,
@@ -55,6 +56,7 @@ async function toStack(
     manifestDescription: pkg.description ?? null,
     version: pkg.version ?? null,
     targetFramework: null,
+    runtimeVersion: await readRuntimeVersion(ctx, root, pkg.engines?.node ?? top.engines?.node),
     monorepo,
     scripts: pkg.scripts ?? {},
     dependencies,
@@ -104,4 +106,6 @@ export const nodeProvider: StackProvider = {
   ],
   iconFor: (stack) => frameworkIcon(stack.framework),
   detect,
+  runtimes: nodeRuntimes,
+  dependencyCheck: npmCheck,
 };

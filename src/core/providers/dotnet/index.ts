@@ -1,6 +1,7 @@
 import { basename, relDirname } from "../../paths";
 import type { StackInfo } from "../../types";
 import type { DetectContext, StackProvider } from "../types";
+import { dotnetCheck, dotnetRuntimes } from "./dependencies";
 import {
   dotnetFramework,
   frameworkRank,
@@ -45,6 +46,7 @@ async function detect(ctx: DetectContext): Promise<StackInfo[] | null> {
       manifestDescription: null,
       version: null,
       targetFramework: project.targetFramework,
+      runtimeVersion: null,
       monorepo: false,
       scripts: {},
       dependencies: project.packages,
@@ -67,4 +69,6 @@ export const dotnetProvider: StackProvider = {
   artifactDirs: ["bin", "obj"],
   iconFor: () => "dotnet",
   detect,
+  runtimes: dotnetRuntimes,
+  dependencyCheck: dotnetCheck,
 };

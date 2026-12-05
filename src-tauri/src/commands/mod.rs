@@ -5,6 +5,7 @@ pub mod archive;
 pub mod cleanup;
 pub mod context;
 pub mod data;
+pub mod deps;
 pub mod desktop;
 pub mod files;
 pub mod fs;

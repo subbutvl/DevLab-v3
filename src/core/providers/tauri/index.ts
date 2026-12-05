@@ -38,6 +38,7 @@ async function detectOne(ctx: DetectContext, configPath: string): Promise<StackI
     manifestDescription: cargo?.description ?? null,
     version: tauriDependency?.version || null,
     targetFramework: null,
+    runtimeVersion: null,
     monorepo: false,
     scripts: {},
     dependencies: cargo?.dependencies ?? [],
@@ -61,4 +62,6 @@ export const tauriProvider: StackProvider = {
   artifactDirs: ["target"],
   iconFor: () => "tauri",
   detect,
+  runtimes: () => [],
+  dependencyCheck: () => ({ unsupported: "Cargo packages can't be checked yet." }),
 };

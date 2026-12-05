@@ -1,4 +1,4 @@
-import { HardDrive, ListChecks, Square, Trash2 } from "lucide-react";
+import { HardDrive, ListChecks, Package, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -6,6 +6,7 @@ import { ErrorPanel } from "@/components/common/ErrorPanel";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { DEFAULT_DEPENDENCY_VIEW, type DependencyView } from "@/core/health/dependencies";
 import { DEFAULT_SIZE_VIEW, sizeRows, sizeTotals, type SizeView } from "@/core/health/sizes";
 import { DEFAULT_TRIAGE_VIEW, type TriageView as TriageViewState } from "@/core/health/triage";
 import type { Project } from "@/core/types";
@@ -14,22 +15,25 @@ import { useProjects } from "@/features/projects";
 import { formatBytes, pluralize } from "@/lib/utils/format";
 import { useCleanup } from "./cleanupQueries";
 import { CleanupView } from "./CleanupView";
+import { DependenciesView } from "./DependenciesView";
 import { useMeasureSizes, useProjectSizes, type MeasureOutcome } from "./queries";
 import { DiskView } from "./DiskView";
 import { TriageView } from "./TriageView";
 
-type View = "triage" | "disk" | "cleanup";
+type View = "triage" | "disk" | "cleanup" | "dependencies";
 
 const VIEWS = [
   { value: "triage", label: "Triage", icon: ListChecks },
   { value: "disk", label: "Disk", icon: HardDrive },
   { value: "cleanup", label: "Cleanup", icon: Trash2 },
+  { value: "dependencies", label: "Dependencies", icon: Package },
 ] as const;
 
 /**
- * Health (SPEC-phase-7.md §4, §5, §7): which projects are at risk or safe to archive, how much
- * space each one takes, and cleaning up build folders. Only the cleanup changes anything,
- * after a confirmation.
+ * Health (SPEC-phase-7.md §4 to §9): which projects are at risk or safe to archive, how much
+ * space each one takes, cleaning up build folders, and dependencies. Only cleaning up and
+ * archiving change anything, and only checking dependencies uses the network, each after a
+ * confirmation.
  */
 export function HealthPage() {
   const projects = useProjects();
@@ -39,6 +43,7 @@ export function HealthPage() {
   const [view, setView] = useState<View>("triage");
   const [triageView, setTriageView] = useState<TriageViewState>(DEFAULT_TRIAGE_VIEW);
   const [sizeView, setSizeView] = useState<SizeView>(DEFAULT_SIZE_VIEW);
+  const [depsView, setDepsView] = useState<DependencyView>(DEFAULT_DEPENDENCY_VIEW);
   const { reveal } = useLauncher();
   const [lastFailed, setLastFailed] = useState<MeasureOutcome["failed"]>([]);
   const list = projects.data ?? [];
@@ -170,6 +175,9 @@ export function HealthPage() {
           measuring={busy}
           onMeasure={start}
         />
+      </div>
+      <div hidden={view !== "dependencies"} className="flex min-h-0 flex-1 flex-col">
+        <DependenciesView projects={list} view={depsView} onViewChange={setDepsView} />
       </div>
     </div>
   );
